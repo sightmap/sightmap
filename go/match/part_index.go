@@ -268,6 +268,11 @@ type queryIndex struct {
 	parts     []*sightmap.PartMatcher // part id -> its prepared matcher
 	byKey     [][]int                 // key -> queries whose first part has it, ascending
 	universal []int                   // queries whose first part has no key, ascending
+	// bySubject and subjectUniversal bucket the queries by their last part,
+	// the one an element must match itself, for resolving an element from its
+	// ancestors (subjects).
+	bySubject        [][]int
+	subjectUniversal []int
 	// walkers pools walk scratch sized to this index (see walkMatches).
 	walkers sync.Pool
 }
@@ -294,6 +299,7 @@ func newQueryIndex(queries []MatchQuery) *queryIndex {
 	}
 	ix.keys.finish()
 	ix.byKey = make([][]int, ix.keys.n)
+	ix.bySubject = make([][]int, ix.keys.n)
 	for qi, k := range first {
 		if len(queries[qi].Parts) == 0 {
 			continue // nothing to match (ParseQueries never builds one)
@@ -303,8 +309,39 @@ func newQueryIndex(queries []MatchQuery) *queryIndex {
 		} else {
 			ix.byKey[k] = append(ix.byKey[k], qi)
 		}
+		if sk := ix.partKey[int(ix.partBase[qi])+len(queries[qi].Parts)-1]; sk == noKey {
+			ix.subjectUniversal = append(ix.subjectUniversal, qi)
+		} else {
+			ix.bySubject[sk] = append(ix.bySubject[sk], qi)
+		}
 	}
 	return ix
+}
+
+// subjects appends to out, in ascending query order, every query whose last
+// part could match an element with keys nodeKeys.
+func (ix *queryIndex) subjects(nodeKeys []int32, out []int) []int {
+	n := len(out)
+	out = append(out, ix.subjectUniversal...)
+	for _, k := range nodeKeys {
+		out = append(out, ix.bySubject[k]...)
+	}
+	// Buckets are each in query order but interleave, and a class repeated on
+	// the element hits its bucket twice.
+	added := out[n:]
+	slices.Sort(added)
+	return out[:n+len(slices.Compact(added))]
+}
+
+// admits reports whether an element with keys nodeKeys meets every key part
+// needs: a cheap necessary condition checked before matching the part in full.
+func (ix *queryIndex) admits(part int32, nodeKeys []int32) bool {
+	for _, need := range ix.partNeeds[part] {
+		if !slices.Contains(nodeKeys, need) {
+			return false
+		}
+	}
+	return true
 }
 
 // fresh appends to out, in ascending query order, every query whose first
