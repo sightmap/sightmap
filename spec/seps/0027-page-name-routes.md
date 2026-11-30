@@ -16,11 +16,17 @@ A page URL whose path has no leading `/` is a **page name**: the name an app giv
 
 ## Motivation
 
-Some capture pipelines record a name the app chose for the page, and have no URL to record. A native app calls the SDK's page-naming API with a string such as `Shop`, `Order Details` or `App.ProductViewController`, and the pipeline stores it as a page property. A consumer of that session, such as a replay or review tool, then asks the corpus which view the page is. The string has no scheme and no leading slash.
+Some capture pipelines record a name the app gives the page it is showing, and have no URL to record. A native app calls the SDK's page-naming API with a string such as `Shop` or `Order Details`, and the pipeline stores it with the page, next to whatever screen identifier the platform reports. For example, a navigation event in such a session might carry:
+
+```json
+{ "type": "navigate", "screen_class": "App.HostingController", "page_name": "Shop" }
+```
+
+A consumer of that session, such as a replay or review tool, then asks the corpus which view the page is, passing `Shop` as the page URL. The name has no scheme and no leading slash.
 
 [Route matching](../v1/schema.md#route-matching) anchors every route at `/`, so under the current rules no route can match it. Only global components apply, and every view-scoped component silently fails to match. Authors work around it by making every component global, which loses the view structure the corpus exists to describe.
 
-A page name exists only where the app names its pages. An app that never does has no page name, only whatever screen identifier the platform reports, which is not an identity an author can rely on. SEP-0024's `screen` selector, which identifies a view by an element in the tree, is the way to identify a native view with no help from the app. This SEP covers the case where the app supplies a name, and composes with it (see below).
+A page name exists only where the app names its pages. An app that never does has no page name, only whatever screen identifier the platform reports (`screen_class` above), which is not an identity an author can rely on: an app whose screens share one hosting controller reports the same identifier on every screen. This SEP is about names the app sets. A consumer that passes a platform screen identifier as the page URL gets the same matching, since the rule below depends only on the string's shape, but a corpus should not route on one. SEP-0024's `screen` selector, which identifies a view by an element in the tree, is the way to identify a native view with no help from the app. This SEP covers the case where the app supplies a name, and composes with it (see below).
 
 ## Proposal
 
@@ -33,8 +39,8 @@ version: 1
 views:
   - name: Shop
     route: /Shop
-  - name: Product
-    route: /*ProductViewController
+  - name: Order
+    route: /Order *
   - name: ShopGifts
     route: /Shop?tab=gift
 ```
@@ -45,7 +51,7 @@ views:
 |---|---|---|
 | `Shop` | page name | Shop |
 | `shop` | page name | none (case-sensitive) |
-| `App.ProductViewController` | page name | Product |
+| `Order Details` | page name | Order |
 | `/Shop` | URL path | Shop |
 | `/shop` | URL path | none (case-sensitive) |
 | `https://example.com/Shop` | URL path | Shop |

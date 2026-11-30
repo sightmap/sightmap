@@ -41,20 +41,20 @@ func TestMatchRouteTrailingSlash(t *testing.T) {
 
 // ---- Route matching: slashless page names ----------------------------------
 
-// Native apps report a page name as their page URL: no scheme and no leading
-// slash, such as a view-controller name. It is matched as if rooted, and stays
+// Native apps report the name they give a page as its page URL: no scheme and
+// no leading slash. It is matched as if rooted, and stays
 // case-sensitive like any other path.
 func TestMatchRoutePageName(t *testing.T) {
 	cases := []struct {
 		pattern, path string
 		want          bool
 	}{
-		{"/App.ProductViewController", "App.ProductViewController", true},
-		{"/*ProductViewController", "App.ProductViewController", true},
-		{"/*", "App.ProductViewController", true},
-		{"/**/App.ProductViewController", "App.ProductViewController", true},
-		{"/App", "App.ProductViewController", false},
-		{"/", "App.ProductViewController", false},
+		{"/Order Details", "Order Details", true},
+		{"/Order *", "Order Details", true},
+		{"/*", "Order Details", true},
+		{"/**/Order Details", "Order Details", true},
+		{"/Order", "Order Details", false},
+		{"/", "Order Details", false},
 		{"/Shop", "Shop", true},
 		{"/Shop", "Shop/", true},
 		{"/Shop/:id", "Shop/42", true},
@@ -88,22 +88,22 @@ func TestMatchRoutePageName(t *testing.T) {
 func TestViewForURLPageName(t *testing.T) {
 	c := &sightmap.Corpus{
 		Views: []sightmap.ViewDef{
-			{Name: "Product", Route: "/App.ProductViewController"},
+			{Name: "OrderDetails", Route: "/Order Details"},
 			{Name: "Shop", Route: "/Shop"},
 			{Name: "ShopTab", Route: "/Shop?tab=x"},
 			{Name: "ShopCart", Route: "/Shop:Cart"},
 			{Name: "Discount", Route: "/50% off"},
 			{Name: "Cart", Route: "/Shopping Cart"},
-			{Name: "Any", Route: "/*ViewController"},
+			{Name: "AnyOrder", Route: "/Order *"},
 			{Name: "Root", Route: "/"},
 		},
 	}
 	cases := []struct {
 		url, want string
 	}{
-		{"App.ProductViewController", "Product"},
-		{"App.HomeViewController", "Any"},
-		{"App.Unrelated", ""},
+		{"Order Details", "OrderDetails"},
+		{"Order Summary", "AnyOrder"},
+		{"Orders", ""},
 		{"SHOP", ""},
 		{"shop", ""},
 		{"Shop?tab=1#top", "Shop"},

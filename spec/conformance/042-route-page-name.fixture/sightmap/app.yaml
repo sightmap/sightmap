@@ -4,8 +4,8 @@ views:
   # matched as if rooted, and stays case-sensitive.
   - name: Shop
     route: /Shop
-  - name: Product
-    route: /*ProductViewController
+  - name: Order
+    route: /Order *
   # A page name's query string is read by query conditions (SEP-0025) as a URL's
   # is. The broader route is declared first: the condition wins by specificity.
   - name: ShopGifts

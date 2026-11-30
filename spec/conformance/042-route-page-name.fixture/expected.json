@@ -38,12 +38,12 @@
     {
       "command": "match",
       "args": {
-        "url": "App.ProductViewController"
+        "url": "Order Details"
       },
       "expected": {
         "result": {
           "view": {
-            "name": "Product"
+            "name": "Order"
           }
         }
       }
