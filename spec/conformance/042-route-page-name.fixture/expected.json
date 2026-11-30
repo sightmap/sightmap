@@ -147,6 +147,71 @@
           }
         }
       }
+    },
+    {
+      "command": "match",
+      "args": {
+        "url": "Shop?tab=gift"
+      },
+      "expected": {
+        "result": {
+          "view": {
+            "name": "ShopGifts"
+          }
+        }
+      }
+    },
+    {
+      "command": "match",
+      "args": {
+        "url": "Shop?tab=gift#top"
+      },
+      "expected": {
+        "result": {
+          "view": {
+            "name": "ShopGifts"
+          }
+        }
+      }
+    },
+    {
+      "command": "match",
+      "args": {
+        "url": "Shop?tab=other"
+      },
+      "expected": {
+        "result": {
+          "view": {
+            "name": "Shop"
+          }
+        }
+      }
+    },
+    {
+      "command": "match",
+      "args": {
+        "url": "/Shop?tab=gift"
+      },
+      "expected": {
+        "result": {
+          "view": {
+            "name": "ShopGifts"
+          }
+        }
+      }
+    },
+    {
+      "command": "match",
+      "args": {
+        "url": "Shop?other=gift"
+      },
+      "expected": {
+        "result": {
+          "view": {
+            "name": "Shop"
+          }
+        }
+      }
     }
   ]
 }

@@ -4,7 +4,7 @@ title: Routes match slashless page names
 author: Chandler Van De Water (@chandlervdw)
 status: Draft
 created: 2026-11-02
-updated: 2026-11-04
+updated: 2026-11-30
 spec-version-target: 1
 related-issues: []
 related-discussions: []
@@ -35,6 +35,8 @@ views:
     route: /Shop
   - name: Product
     route: /*ProductViewController
+  - name: ShopGifts
+    route: /Shop?tab=gift
 ```
 
 ### Match inputs and expected results
@@ -47,16 +49,20 @@ views:
 | `/Shop` | URL path | Shop |
 | `/shop` | URL path | none (case-sensitive) |
 | `https://example.com/Shop` | URL path | Shop |
+| `Shop?tab=gift` | page name with a query | ShopGifts (`/Shop?tab=gift`) |
+| `Shop?tab=other` | page name with a query | Shop |
 
 ### Semantics
 
-A page URL is a **page name** when it does not start with `/` and does not contain `://`. A page name is taken as reported, minus any query (`?`) and fragment (`#`). It is not parsed as a URL, so `:`, `%`, and spaces are ordinary characters in it: `Shop:Cart` is a page name, not a URL with scheme `shop`, and `50% off` is a page name, not a malformed escape.
+A page URL is a **page name** when it does not start with `/` and does not contain `://`. A page name is split as a URL path is: its fragment (from the first `#`) is dropped, and what follows its first `?` is its query string. What remains is the name, taken as reported. A page name is not parsed as a URL, so `:`, `%`, and spaces are ordinary characters in it: `Shop:Cart` is a page name, not a URL with scheme `shop`, and `50% off` is a page name, not a malformed escape.
 
 Any other page URL is parsed as a URL, and its path is the URL path. A URL whose path is empty (a bare origin such as `https://example.com`) is the root, as before.
 
 When matching a route against a page name, an SDK roots the path by prepending `/`, normalizes trailing slashes as for any path, and matches the route exactly as it would a URL path, with `*`, `**`, and `:param` keeping their meaning.
 
 A route must start with `/`. A route that does not is an error (`route-not-rooted`), so a corpus never relies on a pattern being rooted implicitly. No existing corpus is affected: every route in the spec's examples and fixtures already starts with `/`.
+
+A route may carry [query conditions](0025-query-route-conditions.md). A page name's query string is read as a URL's is: a condition holds against the first value of its key, decoded as `url.query` decodes it, and `Shop?tab=gift` meets `/Shop?tab=gift`. A page name with no query string meets no condition, and a route without conditions matches whatever the page name's query string holds, as for a URL. Everything else in SEP-0025 (scoring, validation, `route-conflict`) applies to the route unchanged.
 
 Specificity is computed from the route alone and does not change. Requests are matched by the same rule, though request URLs are full URLs in practice and so always have URL paths.
 
@@ -68,6 +74,7 @@ Both SEPs feed the same question: does a view hold? A declared `route` holds whe
 
 - An SDK MUST match a page name as specified above: rooted, then like any other path.
 - An SDK MUST continue to match a path that starts with `/` as before.
+- An SDK MUST read a page name's query string as it reads a URL's, so that SEP-0025 query conditions apply to a page name.
 - An SDK MUST decide whether a page URL is a page name by the rule above, without parsing it as a URL, and before rooting it. A page name and the URL path it roots to (`Shop` and `/Shop`) are different inputs but match the same routes.
 
 ## Alternatives considered
@@ -84,7 +91,7 @@ Both SEPs feed the same question: does a view hold? A declared `route` holds whe
 
 ## Migration
 
-A sightmap whose route lacks a leading `/` now fails validation; adding the slash is the fix. Otherwise no existing sightmap needs to change. Web page URLs always have a path starting with `/` (or empty), so they match exactly as before. SDKs that rejected or failed to match slashless paths now match them. The reference CLI implements this rule. The browser extension is unaffected, since a browser pathname always starts with `/`; conformance fixture `040-route-page-name` covers it.
+A sightmap whose route lacks a leading `/` now fails validation; adding the slash is the fix. Otherwise no existing sightmap needs to change. Web page URLs always have a path starting with `/` (or empty), so they match exactly as before. SDKs that rejected or failed to match slashless paths now match them. The reference CLI implements this rule. The browser extension is unaffected, since a browser pathname always starts with `/`; conformance fixture `042-route-page-name` covers it.
 
 ## Open questions
 

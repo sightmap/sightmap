@@ -8,16 +8,21 @@ import (
 )
 
 // Matcher is the matching engine for a Corpus. It compiles the corpus's
-// component definitions into NFA queries — lazily, cached per page URL — and
+// component definitions into NFA queries — lazily, cached per view — and
 // runs them against a live component tree. The Corpus itself is pure data; build
 // a Matcher when you need to match against it.
 //
-// A Matcher holds a per-URL compiled-query cache and is safe for concurrent use.
+// A Matcher holds a per-view compiled-query cache and is safe for concurrent use.
 // Create one per Corpus and reuse it so the cache is shared across calls.
 type Matcher struct {
 	corpus *sightmap.Corpus
 	mu     sync.Mutex
-	cache  map[string]*queryCacheEntry
+	// cache is keyed by the view a URL selects (Corpus.ViewIndexForURL;
+	// -1: none, globals only): what is compiled depends on nothing else,
+	// and a site has many more URLs than views. views memoizes URL -> view, one
+	// small int per distinct URL string for the matcher's lifetime.
+	cache map[int]*queryCacheEntry
+	views map[string]int
 }
 
 // NewMatcher returns a Matcher bound to corpus.
@@ -26,19 +31,23 @@ func NewMatcher(corpus *sightmap.Corpus) *Matcher {
 }
 
 // queryCacheEntry stores the merged component list and compiled queries for one
-// page URL. Compilation is the expensive step, so it is cached per URL.
+// view. Compilation is the expensive step, so it is cached per view.
 type queryCacheEntry struct {
 	components []sightmap.ComponentDef
 	queries    []MatchQuery
-	index      *firstPartIndex
+	index      *queryIndex
 	capture    *captureSet
 	// combined is queries followed by the capture rules, so Match resolves
 	// names, privacy and watch in one traversal.
 	combined      []MatchQuery
-	combinedIndex *firstPartIndex
+	combinedIndex *queryIndex
 	// narrow orders this entry's queries by selector specificity, so a node
 	// claimed by several definitions goes to the most specific (SEP-0023).
 	narrow specificity
+	// set is combined as a missingSet, with its key ids in setFor
+	// (MatchConflictsCached).
+	set    *missingSet
+	setFor *ClaimCache
 }
 
 // entryFor returns the cached (or freshly compiled) queries for pageURL.
@@ -46,9 +55,15 @@ func (m *Matcher) entryFor(pageURL string) *queryCacheEntry {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.cache == nil {
-		m.cache = make(map[string]*queryCacheEntry)
+		m.cache = make(map[int]*queryCacheEntry)
+		m.views = make(map[string]int)
 	}
-	if e, ok := m.cache[pageURL]; ok {
+	v, ok := m.views[pageURL]
+	if !ok {
+		v = m.corpus.ViewIndexForURL(pageURL)
+		m.views[pageURL] = v
+	}
+	if e, ok := m.cache[v]; ok {
 		return e
 	}
 	compList := m.corpus.ComponentsForURL(pageURL)
@@ -56,12 +71,12 @@ func (m *Matcher) entryFor(pageURL string) *queryCacheEntry {
 	e := &queryCacheEntry{
 		components: compList,
 		queries:    queries,
-		index:      newFirstPartIndex(queries),
+		index:      newQueryIndex(queries),
 		capture:    compileCapture(captureDefsForURL(m.corpus, pageURL)),
 	}
 	e.combined = append(append([]MatchQuery(nil), queries...), e.capture.queries...)
-	e.combinedIndex = newFirstPartIndex(e.combined)
-	m.cache[pageURL] = e
+	e.combinedIndex = newQueryIndex(e.combined)
+	m.cache[v] = e
 	return e
 }
 
@@ -70,11 +85,53 @@ func (m *Matcher) entryFor(pageURL string) *queryCacheEntry {
 // queries if not already cached, then runs the NFA matcher over root. Returns
 // nil when root is nil or no queries apply.
 func (m *Matcher) Match(root *sightmap.ComponentNode, pageURL string) map[*sightmap.ComponentNode]*sightmap.ComponentMatch {
+	result, _ := m.match(root, pageURL, false)
+	return result
+}
+
+// MatchConflicts is Match and Conflicts in one traversal of root: the same
+// two answers, for half the walking.
+func (m *Matcher) MatchConflicts(root *sightmap.ComponentNode, pageURL string) (map[*sightmap.ComponentNode]*sightmap.ComponentMatch, []sightmap.Conflict) {
+	return m.match(root, pageURL, true)
+}
+
+// match is Match, and with conflicts also what Conflicts reports: a capture
+// rule never names a node, so the naming claims a node collects here are the
+// claims Conflicts walks for, in the same order.
+func (m *Matcher) match(root *sightmap.ComponentNode, pageURL string, conflicts bool) (map[*sightmap.ComponentNode]*sightmap.ComponentMatch, []sightmap.Conflict) {
+	if root == nil {
+		return nil, nil
+	}
+	var result map[*sightmap.ComponentNode]*sightmap.ComponentMatch
+	var out []sightmap.Conflict
+	eachDoc(root, pageURL, func(d frameDoc) []frameDoc {
+		r, c, frames := m.matchDoc(d, conflicts)
+		out = append(out, c...)
+		switch {
+		case r == nil:
+		case result == nil:
+			result = r
+		default:
+			for n, cm := range r {
+				result[n] = cm
+			}
+		}
+		return frames
+	})
+	return result, out
+}
+
+// matchDoc is match for one document, without descending into the frame
+// documents it hosts: it returns them for the caller to match in their turn.
+func (m *Matcher) matchDoc(d frameDoc, conflicts bool) (map[*sightmap.ComponentNode]*sightmap.ComponentMatch, []sightmap.Conflict, []frameDoc) {
+	root, pageURL := d.root, d.url
 	entry := m.entryFor(pageURL)
-	if root == nil || len(entry.queries) == 0 {
-		return nil
+	if len(entry.queries) == 0 {
+		return nil, nil, framesIn(root, d.inherit)
 	}
 
+	var out []sightmap.Conflict
+	var frames []frameDoc
 	result := make(map[*sightmap.ComponentNode]*sightmap.ComponentMatch)
 	defByNode := make(map[*sightmap.ComponentNode]*sightmap.ComponentDef)
 
@@ -89,6 +146,10 @@ func (m *Matcher) Match(root *sightmap.ComponentNode, pageURL string) map[*sight
 		watched  []string                 // watched components matching the node
 		watchDef []*sightmap.ComponentDef // their definitions, for identity dedup
 		eff      []int                    // effective privacy by depth
+		// declared is the strictest privacy declared on each node that has one.
+		// A form control's name is vetted against unnamed nodes too, whose
+		// effective privacy the resolver folds from these on demand.
+		declared map[*sightmap.ComponentNode]int
 	)
 	onMatch := func(node *sightmap.ComponentNode, q *MatchQuery) {
 		if q.privacyRank != rankNone || q.watch {
@@ -105,15 +166,27 @@ func (m *Matcher) Match(root *sightmap.ComponentNode, pageURL string) map[*sight
 		claims = append(claims, q)
 	}
 	onNode := func(node *sightmap.ComponentNode, depth int) {
-		parent := rankNone
+		parent := d.inherit
 		if depth > 0 {
 			parent = eff[depth-1]
 		}
 		e := foldRank(parent, local)
 		eff = append(eff[:depth], e)
+		frames = append(frames, framesOf(node, e)...)
+		if local != rankNone {
+			if declared == nil {
+				declared = map[*sightmap.ComponentNode]int{}
+			}
+			declared[node] = local
+		}
 		// The most specific claim names the node; among claims the selector text
 		// cannot order, the first in match order does, as before.
-		if claims = entry.narrow.mostSpecific(claims); len(claims) > 0 {
+		if claims = entry.narrow.mostSpecific(claims); conflicts && len(claims) >= 2 {
+			if c, ok := conflictAt(node, claims); ok {
+				out = append(out, c)
+			}
+		}
+		if len(claims) > 0 {
 			q := claims[0]
 			named = &sightmap.ComponentMatch{Name: q.Name}
 			if q.Def != nil {
@@ -135,14 +208,8 @@ func (m *Matcher) Match(root *sightmap.ComponentNode, pageURL string) map[*sight
 	// Declared component properties resolve over the matched tree (SEP-0010):
 	// dom.* sources read the node itself; component and component.exists resolve
 	// a descendant matched component. No live DOM is required.
-	privacy := func(n *sightmap.ComponentNode) string {
-		if cm := result[n]; cm != nil {
-			return cm.Privacy
-		}
-		return ""
-	}
-	resolveComponentProperties(result, defByNode, privacy)
-	return result
+	resolveComponentProperties(&propResolver{root: root, result: result, defByNode: defByNode, declared: declared, rootRank: d.inherit})
+	return result, out, frames
 }
 
 // Components returns the merged component list for pageURL (view components plus
@@ -169,42 +236,58 @@ func (m *Matcher) Components(pageURL string) []sightmap.ComponentDef {
 // still counts once, since they are one definition, and so do a global and its
 // $ref expansions, which are copies of one definition.
 func (m *Matcher) Conflicts(root *sightmap.ComponentNode, pageURL string) []sightmap.Conflict {
-	entry := m.entryFor(pageURL)
-	if root == nil || len(entry.queries) == 0 {
+	if root == nil {
 		return nil
 	}
-
-	byNode := make(map[*sightmap.ComponentNode][]*MatchQuery)
-	var order []*sightmap.ComponentNode
-	findAllMatches(root, entry.queries, entry.index, func(node *sightmap.ComponentNode, q *MatchQuery) {
-		if _, ok := byNode[node]; !ok {
-			order = append(order, node)
-		}
-		byNode[node] = append(byNode[node], q)
-	})
-
 	var out []sightmap.Conflict
-	for _, node := range order {
-		var c sightmap.Conflict
-		for _, q := range entry.narrow.mostSpecific(byNode[node]) {
-			dup := false
-			for i, d := range c.Defs {
-				if sameClaimant(d, q.Def, c.Names[i], q.Name) {
-					dup = true
-					break
+	eachDoc(root, pageURL, func(d frameDoc) []frameDoc {
+		entry := m.entryFor(d.url)
+		if len(entry.queries) == 0 {
+			return framesIn(d.root, rankNone)
+		}
+		// A node's matches all arrive before onNode fires for it, so each node's
+		// claims are resolved there, in depth-first order, without a map.
+		var frames []frameDoc
+		var claims []*MatchQuery
+		onMatch := func(_ *sightmap.ComponentNode, q *MatchQuery) { claims = append(claims, q) }
+		onNode := func(node *sightmap.ComponentNode, _ int) {
+			frames = append(frames, framesOf(node, rankNone)...)
+			if len(claims) >= 2 {
+				if c, ok := conflictAt(node, entry.narrow.mostSpecific(claims)); ok {
+					out = append(out, c)
 				}
 			}
-			if !dup {
-				c.Defs = append(c.Defs, q.Def)
-				c.Names = append(c.Names, q.Name)
+			claims = claims[:0]
+		}
+		walkMatches(d.root, entry.queries, entry.index, onMatch, onNode)
+		return frames
+	})
+	return out
+}
+
+// conflictAt reports the conflict on node among claims, its most specific
+// claims: one entry per distinct definition, a conflict when there are two or
+// more.
+func conflictAt(node *sightmap.ComponentNode, claims []*MatchQuery) (sightmap.Conflict, bool) {
+	var c sightmap.Conflict
+	for _, q := range claims {
+		dup := false
+		for i, d := range c.Defs {
+			if sameClaimant(d, q.Def, c.Names[i], q.Name) {
+				dup = true
+				break
 			}
 		}
-		if len(c.Defs) >= 2 {
-			c.Node = node
-			out = append(out, c)
+		if !dup {
+			c.Defs = append(c.Defs, q.Def)
+			c.Names = append(c.Names, q.Name)
 		}
 	}
-	return out
+	if len(c.Defs) < 2 {
+		return sightmap.Conflict{}, false
+	}
+	c.Node = node
+	return c, true
 }
 
 // sameClaimant reports whether two claims on a node come from one definition.

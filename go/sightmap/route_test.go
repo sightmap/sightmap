@@ -66,6 +66,14 @@ func TestMatchRoutePageName(t *testing.T) {
 		// A rooted path is a URL path, matched the same way.
 		{"/Shop", "/Shop", true},
 		{"/shop", "/Shop", false},
+		// SEP-0025 query conditions read a page name's query string as a URL's.
+		{"/Shop?tab=x", "Shop?tab=x", true},
+		{"/Shop?tab=x", "Shop?tab=x#top", true},
+		{"/Shop?tab=x", "Shop?tab=y", false},
+		{"/Shop?tab=x", "Shop", false},
+		{"/Shop?tab=:t", "Shop?tab=y", true},
+		{"/Shop?tab=x", "/Shop?tab=x", true},
+		{"/Shop", "Shop?tab=x", true},
 	}
 	for _, tc := range cases {
 		if got := sightmap.MatchRoute(tc.pattern, tc.path); got != tc.want {
@@ -82,6 +90,7 @@ func TestViewForURLPageName(t *testing.T) {
 		Views: []sightmap.ViewDef{
 			{Name: "Product", Route: "/App.ProductViewController"},
 			{Name: "Shop", Route: "/Shop"},
+			{Name: "ShopTab", Route: "/Shop?tab=x"},
 			{Name: "ShopCart", Route: "/Shop:Cart"},
 			{Name: "Discount", Route: "/50% off"},
 			{Name: "Cart", Route: "/Shopping Cart"},
@@ -98,6 +107,14 @@ func TestViewForURLPageName(t *testing.T) {
 		{"SHOP", ""},
 		{"shop", ""},
 		{"Shop?tab=1#top", "Shop"},
+		// A query condition reads the page name's query string, and the more
+		// specific view wins although the broader one is declared first.
+		{"Shop?tab=x", "ShopTab"},
+		{"Shop?tab=x#top", "ShopTab"},
+		{"Shop?tab=y", "Shop"},
+		{"Shop?other=x", "Shop"},
+		{"/Shop?tab=x", "ShopTab"},
+		{"Shop:Cart?tab=x", "ShopCart"},
 		{"Shop:Cart", "ShopCart"},
 		{"50% off", "Discount"},
 		{"Shopping Cart", "Cart"},
@@ -211,5 +228,33 @@ func TestViewForURLTieBreakDeclarationOrder(t *testing.T) {
 			got = v.Name
 		}
 		t.Errorf("ViewForURL(/a/b) = %q, want First (declaration-order tiebreak)", got)
+	}
+}
+
+// TestViewForURLMixedWildcardSegmentScoresAsLiteral pins the spec rule that a
+// segment mixing literal text with a wildcard scores 3, so a suffix catch-all
+// ties an exact route and declaration order decides.
+func TestViewForURLMixedWildcardSegmentScoresAsLiteral(t *testing.T) {
+	const url = "/account-settings"
+	exact := sightmap.ViewDef{Name: "AccountSettings", Route: url}
+	catchAll := sightmap.ViewDef{Name: "AnySettings", Route: "/*-settings"}
+
+	cases := []struct {
+		name  string
+		views []sightmap.ViewDef
+		want  string
+	}{
+		{"exact declared first", []sightmap.ViewDef{exact, catchAll}, "AccountSettings"},
+		{"catch-all declared first", []sightmap.ViewDef{catchAll, exact}, "AnySettings"},
+	}
+	for _, tc := range cases {
+		c := &sightmap.Corpus{Views: tc.views}
+		got := ""
+		if v := c.ViewForURL(url); v != nil {
+			got = v.Name
+		}
+		if got != tc.want {
+			t.Errorf("%s: ViewForURL(%q) = %q, want %q", tc.name, url, got, tc.want)
+		}
 	}
 }
