@@ -537,7 +537,7 @@ See [SEP-0008](../seps/0008-url-properties.md).
 
 ## Route matching
 
-Routes use glob patterns against the URL pathname, optionally followed by [query conditions](#query-conditions).
+Routes use glob patterns against the URL pathname, optionally followed by [query conditions](#query-conditions). A route must start with `/`.
 
 - `*` matches exactly one path segment: `/users/*` matches `/users/42`, not `/users/42/edit`
 - `**` is a globstar: **as a whole path segment** it matches zero or more segments, so `/admin/**` matches `/admin`, `/admin/users`, and `/admin/users/42/edit`, and `/a/**/b` matches `/a/b`, `/a/x/b`, …
@@ -546,6 +546,8 @@ Routes use glob patterns against the URL pathname, optionally followed by [query
 - Matching is case-sensitive
 - The fragment is ignored. The query string is read only by a route's [query conditions](#query-conditions); a route without them matches whatever the query string holds
 - Trailing slashes are normalized away before matching
+
+A **page name** is a page URL that starts with neither `/` nor contains `://`, such as the name a native app gives the page it is showing, in place of a URL (`Shop`, `Order Details`). Its fragment is dropped and what follows its first `?` is its query string, which [query conditions](#query-conditions) read as they read a URL's (`/Shop?tab=gift` matches `Shop?tab=gift`). The rest is taken as reported and not parsed as a URL, so `:`, `%` and spaces are ordinary characters in it. It is matched as if rooted (`Shop` as `/Shop`) and, like any other path, case-sensitively. A view routed `/Shop` therefore matches `Shop`, and `/Order *` matches `Order Details`, but `/shop` does not match `Shop`. Specificity is computed from the route alone and is unaffected. See [SEP-0027](../seps/0027-page-name-routes.md).
 
 For requests, Express-style `:param` segments are normalized to `*`. These are equivalent:
 

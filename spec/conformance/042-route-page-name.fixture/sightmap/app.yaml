@@ -1,0 +1,19 @@
+version: 1
+views:
+  # An app can report a page name (no leading slash) in place of a URL. It is
+  # matched as if rooted, and stays case-sensitive.
+  - name: Shop
+    route: /Shop
+  - name: Order
+    route: /Order *
+  # A page name's query string is read by query conditions (SEP-0025) as a URL's
+  # is. The broader route is declared first: the condition wins by specificity.
+  - name: ShopGifts
+    route: /Shop?tab=gift
+  # Characters that would change how a URL parses are ordinary in a page name.
+  - name: ShopCart
+    route: /Shop:Cart
+  - name: Discount
+    route: /50% off
+  - name: Cart
+    route: /Shopping Cart

@@ -1,7 +1,6 @@
 package sightmap
 
 import (
-	"net/url"
 	"strings"
 )
 
@@ -92,11 +91,10 @@ type Field struct {
 // Global requests are returned first (corpus-file order), then view-scoped
 // requests in view-declaration order. All matches apply — there is no winner.
 func (c *Corpus) RequestsForURL(requestURL, method string) []RequestDef {
-	u, err := url.Parse(requestURL)
-	if err != nil {
+	path, q, ok := splitPageURL(requestURL)
+	if !ok {
 		return nil
 	}
-	path, q := normalizeRoutePath(u.Path), u.Query()
 
 	var out []RequestDef
 	appendMatches := func(defs []RequestDef) {

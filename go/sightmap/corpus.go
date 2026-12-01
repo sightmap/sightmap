@@ -232,11 +232,10 @@ func (c *Corpus) ViewForURL(pageURL string) *ViewDef {
 // -1 when none matches: a stable key for what a URL selects (ViewForURL
 // returns a fresh copy each call).
 func (c *Corpus) ViewIndexForURL(pageURL string) int {
-	u, err := url.Parse(pageURL)
-	if err != nil {
+	path, q, ok := splitPageURL(pageURL)
+	if !ok {
 		return -1
 	}
-	path, q := normalizeRoutePath(u.Path), u.Query()
 
 	best := -1
 	bestScore := -1
@@ -258,11 +257,10 @@ func (c *Corpus) ViewIndexForURL(pageURL string) int {
 // depends on the exact URL, so it can't be caught statically). Length 0 or 1
 // means no conflict. Names are in declaration order.
 func (c *Corpus) TiedViews(pageURL string) []string {
-	u, err := url.Parse(pageURL)
-	if err != nil {
+	path, q, ok := splitPageURL(pageURL)
+	if !ok {
 		return nil
 	}
-	path, q := normalizeRoutePath(u.Path), u.Query()
 	topScore := -1
 	var names []string
 	for i := range c.Views {
@@ -299,6 +297,10 @@ func (c *Corpus) TiedViews(pageURL string) []string {
 // read against the query string of path ("/profile?section=gift-cards"). A
 // path with no query string meets no condition. A fragment ("#...") on path is
 // ignored.
+//
+// A path without a leading slash is a page name (see splitPageURL), not a URL
+// path: it is matched as if rooted, so "/Shop" matches "Shop" and
+// "/Shop?tab=x" matches "Shop?tab=x". Matching stays case-sensitive.
 func MatchRoute(pattern, path string) bool {
 	path, _, _ = strings.Cut(path, "#")
 	p, rawQuery, _ := strings.Cut(path, "?")
@@ -306,10 +308,41 @@ func MatchRoute(pattern, path string) bool {
 	return matchRouteURL(pattern, p, q)
 }
 
-// matchRoutePath reports whether a route's path part matches a URL path.
+// matchRoutePath reports whether a route's path part matches a URL path. A path
+// that is a page name (see splitPageURL) is rooted first, so "/Shop" matches
+// "Shop".
 func matchRoutePath(pattern, path string) bool {
 	re := regexp.MustCompile(routeToRegex(normalizeRoutePath(pattern)))
+	if isPageName(path) {
+		path = "/" + path
+	}
 	return re.MatchString(normalizeRoutePath(path))
+}
+
+// splitPageURL splits a page URL into the path to match routes against and the
+// query values its conditions read (SEP-0025). A page URL is a page name unless
+// it starts with "/" or contains "://". A page name is split as reported, with no
+// URL parsing, so that ":", "%" and spaces in a screen name are ordinary
+// characters; its fragment is dropped, and what follows its first "?" is its
+// query string, exactly as for a URL path. ok is false when a URL does not parse.
+func splitPageURL(pageURL string) (path string, q url.Values, ok bool) {
+	if !strings.HasPrefix(pageURL, "/") && !strings.Contains(pageURL, "://") {
+		name, _, _ := strings.Cut(pageURL, "#")
+		name, rawQuery, _ := strings.Cut(name, "?")
+		q, _ = url.ParseQuery(rawQuery)
+		return name, q, true
+	}
+	u, err := url.Parse(pageURL)
+	if err != nil {
+		return "", nil, false
+	}
+	return u.Path, u.Query(), true
+}
+
+// isPageName reports whether path, as returned by splitPageURL, is a page name.
+// The empty path (a bare origin) is the root, not a page name.
+func isPageName(path string) bool {
+	return path != "" && path[0] != '/'
 }
 
 // normalizeRoutePath strips a trailing slash from a URL path or route pattern so
@@ -427,11 +460,10 @@ func pathSpecificity(pattern string) int {
 // win identity. Matching follows TiedViews: same parse, same path normalization,
 // so all three agree on trailing slashes and param segments.
 func (c *Corpus) TagsForURL(pageURL string) []string {
-	u, err := url.Parse(pageURL)
-	if err != nil {
+	path, q, ok := splitPageURL(pageURL)
+	if !ok {
 		return nil
 	}
-	path, q := normalizeRoutePath(u.Path), u.Query()
 	seen := map[string]bool{}
 	var out []string
 	for i := range c.Views {
