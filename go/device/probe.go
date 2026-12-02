@@ -96,8 +96,16 @@ func ProbeSocketPath(udid string) string {
 
 // ProbeLaunchEnv is the launch environment that loads the probe. SwiftUI
 // builds its view debug graph only when SWIFTUI_VIEW_DEBUG is set at launch.
+//
+// SIGHTMAP_PROBE_GRAPH in sightmap's own environment is passed on: =json makes
+// the probe read the graph through SwiftUI's encoder, the fallback for an iOS
+// whose graph layout the Mirror reader no longer knows.
 func ProbeLaunchEnv(dylib, socket string) []string {
-	return []string{"DYLD_INSERT_LIBRARIES=" + dylib, "SWIFTUI_VIEW_DEBUG=" + swiftUIDebugMask, "SIGHTMAP_PROBE_SOCKET=" + socket}
+	env := []string{"DYLD_INSERT_LIBRARIES=" + dylib, "SWIFTUI_VIEW_DEBUG=" + swiftUIDebugMask, "SIGHTMAP_PROBE_SOCKET=" + socket}
+	if g := os.Getenv("SIGHTMAP_PROBE_GRAPH"); g != "" {
+		env = append(env, "SIGHTMAP_PROBE_GRAPH="+g)
+	}
+	return env
 }
 
 // SWIFTUI_VIEW_DEBUG is a bit mask of what the graph records. Type and value
@@ -112,6 +120,8 @@ type ProbeDump struct {
 	Meta struct {
 		Screen Size               `json:"screen"`
 		Timing map[string]float64 `json:"timing"`
+		// OS is the simulator runtime, e.g. "iOS 26.2".
+		OS string `json:"os"`
 		// Skipped counts hosting views left out of an onScreen dump.
 		Skipped int          `json:"skipped"`
 		AX      []*ProbeAX   `json:"ax"`
@@ -150,6 +160,9 @@ type ProbeHost struct {
 		F     [4]float64 `json:"f"`
 		MS    float64    `json:"ms"`
 		Bytes int        `json:"bytes"`
+		// GraphError says why the probe could not read this host's view graph:
+		// which assumption about SwiftUI's private layout failed.
+		GraphError string `json:"graphError"`
 	} `json:"info"`
 	Graph json.RawMessage `json:"graph"`
 }

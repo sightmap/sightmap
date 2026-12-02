@@ -9,9 +9,11 @@
 // 3 position, 4 size) and `children`, and values as `name` / `type` /
 // `readableType` / `value` / `subattributes`. Package device reads that shape.
 //
-// It relies on two private stored properties of `_ViewDebug.Data`, `data` and
-// `childData`, so a new iOS can break it; it then returns nil and the host is
-// left out of the dump, rather than crashing.
+// It relies on the private layout of `_ViewDebug.Data` (stored properties
+// `data`, a dictionary keyed by `_ViewDebug.Property`, and `childData`, an
+// array of the same type), so a new iOS can break it. It then reports what it
+// found instead (`lastError`), the dump carries that, and the session tells the
+// user what broke and how to work around it; it never guesses.
 import Foundation
 import SwiftUI
 import UIKit
@@ -28,7 +30,11 @@ public final class SightmapViewGraph: NSObject {
   /// or the graph's layout is not the one this reader knows.
   @objc(jsonForView:)
   @MainActor public static func json(for view: UIView) -> Data? {
-    guard let host = view as? DebugDataHost else { return nil }
+    lastError = nil
+    guard let host = view as? DebugDataHost else {
+      lastError = "\(Swift.type(of: view)) is not a _UIHostingView, so it has no _viewDebugData()"
+      return nil
+    }
     var budget = Budget()
     var nodes: [Any] = []
     for data in host._viewDebugData() {
@@ -36,6 +42,20 @@ public final class SightmapViewGraph: NSObject {
       nodes.append(n)
     }
     return try? JSONSerialization.data(withJSONObject: nodes)
+  }
+
+  /// Why the last `json(for:)` returned nil: which assumption about SwiftUI's
+  /// private layout no longer holds, and what was there instead.
+  @MainActor @objc public static var lastError: String?
+
+  /// The layout this reader expects, for error messages.
+  static let expected = "_ViewDebug.Data { data: [_ViewDebug.Property: Any], childData: [_ViewDebug.Data] }"
+
+  /// What a value's stored properties are, as "name: Type", for error messages.
+  private static func describeFields(_ v: Any) -> String {
+    let m = Mirror(reflecting: v)
+    let fields = m.children.map { "\($0.label ?? "_"): \(String(reflecting: Swift.type(of: $0.value)))" }
+    return "\(String(reflecting: Swift.type(of: v))) { \(fields.joined(separator: ", ")) }"
   }
 
   /// Bounds the walk: values can be large (a model array) or cyclic (class
@@ -57,7 +77,18 @@ public final class SightmapViewGraph: NSObject {
       default: break
       }
     }
-    guard let dict, let kids else { return nil }
+    guard let dict, let kids else {
+      MainActor.assumeIsolated {
+        lastError = "SwiftUI's view debug data no longer has the layout the probe reads. Expected \(expected); found \(describeFields(data))"
+      }
+      return nil
+    }
+    if let key = dict.keys.first, !(key.base is _ViewDebug.Property) {
+      MainActor.assumeIsolated {
+        lastError = "SwiftUI's view debug data is keyed by \(String(reflecting: Swift.type(of: key.base))), not _ViewDebug.Property. Expected \(expected)"
+      }
+      return nil
+    }
     var properties: [[String: Any]] = []
     var typeName = ""
     for (key, v) in dict {

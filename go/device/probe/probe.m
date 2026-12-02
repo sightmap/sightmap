@@ -40,6 +40,7 @@ static SEL debugSel(void) { return NSSelectorFromString(@"makeViewDebugData"); }
 // encoder, which traps on some values and takes the app down.
 @interface SightmapViewGraph : NSObject
 + (nullable NSData *)jsonForView:(UIView *)view;
+@property(class, readonly, nullable) NSString *lastError;
 @end
 
 // viewGraph returns a host's debug graph as JSON. SIGHTMAP_PROBE_GRAPH=json
@@ -189,13 +190,15 @@ static NSData *dump(NSDictionary *args, NSNumber *rid, int fd) {
       double t = nowMS();
       NSData *d = viewGraph(h);
       double ms = nowMS() - t;
-      [hostInfo addObject:@{
+      NSMutableDictionary *info = [@{
         @"cls" : NSStringFromClass([h class]),
         @"ptr" : ptr(h),
         @"f" : rect(f),
         @"ms" : @(ms),
         @"bytes" : @(d.length)
-      }];
+      } mutableCopy];
+      if (!d && SightmapViewGraph.lastError) info[@"graphError"] = SightmapViewGraph.lastError;
+      [hostInfo addObject:info];
       [graphs addObject:d.length ? d : [@"[]" dataUsingEncoding:NSUTF8StringEncoding]];
     }
   }
@@ -204,6 +207,7 @@ static NSData *dump(NSDictionary *args, NSNumber *rid, int fd) {
   meta[@"skipped"] = @(skipped);
   meta[@"excluded"] = @(excluded);
   meta[@"swiftuiDebug"] = NSProcessInfo.processInfo.environment[@"SWIFTUI_VIEW_DEBUG"] ?: @"";
+  meta[@"os"] = [NSString stringWithFormat:@"%@ %@", UIDevice.currentDevice.systemName, UIDevice.currentDevice.systemVersion];
 
   NSMutableData *out = [NSMutableData data];
   append(out, [NSString stringWithFormat:@"{\"id\":%@,\"ok\":true,\"result\":{\"meta\":", rid ?: @0]);

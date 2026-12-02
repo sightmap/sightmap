@@ -32,6 +32,24 @@ type ProbeStatus struct {
 	// Excluded are the hosting view classes left out of dumps because the app
 	// exited while SwiftUI serialized one of them.
 	Excluded []string `json:"excluded,omitempty"`
+	// GraphError is set when the probe could not read SwiftUI's view graph,
+	// usually because a new iOS changed its private layout: what broke, on which
+	// iOS, and the workaround. Snapshots still get the accessibility tree.
+	GraphError string `json:"graphError,omitempty"`
+}
+
+// graphError is the report for a dump whose hosts' view graphs could not be
+// read, or "" when they all could.
+func graphError(dump *ProbeDump) string {
+	for _, h := range dump.Hosts {
+		if h.Info.GraphError != "" {
+			return fmt.Sprintf("the probe could not read SwiftUI's view graph on %s: %s. App view types and per-Text nodes are missing. "+
+				"Report this with the iOS version. Until it is fixed, `sightmap device stop`, then `SIGHTMAP_PROBE_GRAPH=json sightmap device start --probe …` "+
+				"reads the graph through SwiftUI's own encoder instead, which works on most screens but crashes apps that use SwiftData @Query in a NavigationStack or TabView",
+				cmp.Or(dump.Meta.OS, "this iOS"), h.Info.GraphError)
+		}
+	}
+	return ""
 }
 
 // ProbeStat describes one dump.
@@ -261,6 +279,15 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 	if err != nil {
 		s.Log("probe: " + err.Error())
 		return false
+	}
+	if ge := graphError(&dump); ge != "" {
+		p.mu.Lock()
+		first := p.status.GraphError == ""
+		p.status.GraphError = ge
+		p.mu.Unlock()
+		if first {
+			s.Log("probe: " + ge)
+		}
 	}
 	stat := &ProbeStat{Hosts: len(dump.Hosts), Skipped: dump.Meta.Skipped, InAppMS: int64(dump.Meta.Timing["total"]), Items: len(items)}
 	for _, h := range dump.Hosts {

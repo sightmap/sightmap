@@ -312,3 +312,46 @@ func TestProbeCrashFromAnEarlierLaunchIsIgnored(t *testing.T) {
 		t.Fatalf("a stale dump's crash reached the new launch: %+v", st)
 	}
 }
+
+func TestProbeGraphLayoutChangeIsReportedWithAWorkaround(t *testing.T) {
+	s, _ := newProbeSession(t)
+	p := startFakeProbe(t, s.UDID, 42)
+	// A new iOS whose view graph the Mirror reader no longer knows: the host
+	// comes back without a graph and says why.
+	var dump map[string]any
+	if err := json.Unmarshal(p.dump, &dump); err != nil {
+		t.Fatal(err)
+	}
+	dump["meta"].(map[string]any)["os"] = "iOS 27.0"
+	for _, h := range dump["hosts"].([]any) {
+		host := h.(map[string]any)
+		host["graph"] = []any{}
+		host["info"].(map[string]any)["graphError"] = "SwiftUI's view debug data no longer has the layout the probe reads"
+	}
+	p.dump, _ = json.Marshal(dump)
+	if _, err := handle(t, s, "launch", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.probeWait(5 * time.Second)
+	r, err := handle(t, s, "snapshot", SnapshotArgs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := r["text"].(string)
+	for _, want := range []string{"[Probe]", "iOS 27.0", "no longer has the layout", "SIGHTMAP_PROBE_GRAPH=json"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("snapshot does not say %q:\n%s", want, text)
+		}
+	}
+	if st := s.ProbeStatus(); !strings.Contains(st.GraphError, "iOS 27.0") {
+		t.Errorf("status GraphError = %q", st.GraphError)
+	}
+}
+
+func TestProbeLaunchEnvPassesTheGraphFallbackOn(t *testing.T) {
+	t.Setenv("SIGHTMAP_PROBE_GRAPH", "json")
+	env := strings.Join(ProbeLaunchEnv("/p.dylib", "/p.sock"), " ")
+	if !strings.Contains(env, "SIGHTMAP_PROBE_GRAPH=json") {
+		t.Errorf("launch env %q does not carry SIGHTMAP_PROBE_GRAPH", env)
+	}
+}
