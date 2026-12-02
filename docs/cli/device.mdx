@@ -212,7 +212,7 @@ How it works and what it costs:
 - If the app never loads the probe (an app signed with the hardened runtime, or one that clears `DYLD_*` variables), `start` says why, snapshots carry a `[Probe]` note and are the plain accessibility tree, and `status` and `doctor` report it.
 - Field values go through the same redaction as [network entries](#redaction): a field whose name contains `token`, `password`, `secret` or `key` reads `<redacted>`, as do a URL's credential query parameters. `--probe-fields none` leaves fields out entirely. The run log never records a probe node's text.
 
-The probe reads SwiftUI's view debug data, which is undocumented and can change with any Xcode release; when it does, snapshots fall back to the plain tree. SwiftUI's serializer for that data can also crash the app: it does reliably on a screen that shows SwiftData `@Query` results. The session then reports which hosting view it was serializing, leaves that kind of view out of later reads, and you relaunch the app. UIKit-only screens gain nothing from it yet.
+The probe reads SwiftUI's view debug data, which is undocumented and can change with any Xcode release; when it does, snapshots fall back to the plain tree. The probe reads it with Swift's `Mirror` rather than SwiftUI's own JSON encoder, which traps on some screens (a SwiftData `@Query` inside a `NavigationStack` or `TabView`) and takes the app down. If a read still ends the app, the session reports which hosting view it was reading, leaves that kind of view out of later reads, and you relaunch the app. UIKit-only screens gain nothing from it yet.
 
 ---
 

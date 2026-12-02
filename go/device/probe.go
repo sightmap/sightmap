@@ -23,8 +23,14 @@ import (
 // session merges onto the out-of-process tree. Like the helper, it ships as
 // source and is compiled with the local Xcode, then cached by content hash.
 //
+// probe.m serves the trees; graph.swift reads SwiftUI's view graph with
+// Mirror, since SwiftUI's own JSON encoding of it traps on some values.
+//
 //go:embed probe/probe.m
 var probeSource []byte
+
+//go:embed probe/graph.swift
+var probeGraphSource []byte
 
 // BuildProbe returns the path of the probe dylib, compiling it on first use.
 // $SIGHTMAP_DEVICE_PROBE names a prebuilt dylib to use instead.
@@ -35,7 +41,7 @@ func BuildProbe(ctx context.Context) (string, error) {
 		}
 		return path, nil
 	}
-	sum := sha256.Sum256(probeSource)
+	sum := sha256.Sum256(append(append([]byte(nil), probeSource...), probeGraphSource...))
 	dir := filepath.Join(CacheDir(), "probe", hex.EncodeToString(sum[:])[:16])
 	dylib := filepath.Join(dir, "sightmap-probe.dylib")
 	if _, err := os.Stat(dylib); err == nil {
@@ -44,23 +50,36 @@ func BuildProbe(ctx context.Context) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	// Two starts may build at once; each writes its own files and the rename
-	// is atomic.
-	src := filepath.Join(dir, fmt.Sprintf("probe-%d.m", os.Getpid()))
-	tmp := dylib + fmt.Sprintf(".%d.tmp", os.Getpid())
-	defer os.Remove(src)
-	if err := os.WriteFile(src, probeSource, 0o644); err != nil {
+	// Two starts may build at once; each builds in its own directory and the
+	// rename is atomic.
+	work, err := os.MkdirTemp(dir, "build-")
+	if err != nil {
 		return "", err
 	}
-	// The linker's ad-hoc signature is enough for dyld in the simulator; no
-	// codesign step, and the app itself is never re-signed.
-	out, err := exec.CommandContext(ctx, "xcrun", "-sdk", "iphonesimulator", "clang", "-arch", "arm64",
-		"-mios-simulator-version-min=17.0", "-dynamiclib", "-fobjc-arc", "-framework", "UIKit", "-framework", "CoreGraphics", "-framework", "Foundation",
-		"-o", tmp, src).CombinedOutput()
-	if err != nil {
-		os.Remove(tmp)
-		return "", withHint("probe_build_failed", "check that Xcode's iOS Simulator SDK is installed (`xcrun -sdk iphonesimulator --show-sdk-path`)",
+	defer os.RemoveAll(work)
+	srcM, srcSwift, obj := filepath.Join(work, "probe.m"), filepath.Join(work, "graph.swift"), filepath.Join(work, "probe.o")
+	if err := os.WriteFile(srcM, probeSource, 0o644); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(srcSwift, probeGraphSource, 0o644); err != nil {
+		return "", err
+	}
+	tmp := filepath.Join(work, "sightmap-probe.dylib")
+	fail := func(err error, out []byte) error {
+		return withHint("probe_build_failed", "check that Xcode's iOS Simulator SDK is installed (`xcrun -sdk iphonesimulator --show-sdk-path`)",
 			"probe build failed: %v\n%s", err, tail(string(out), 15))
+	}
+	if out, err := exec.CommandContext(ctx, "xcrun", "-sdk", "iphonesimulator", "clang", "-arch", "arm64",
+		"-mios-simulator-version-min=17.0", "-fobjc-arc", "-c", "-o", obj, srcM).CombinedOutput(); err != nil {
+		return "", fail(err, out)
+	}
+	// swiftc compiles graph.swift and links both into the dylib, with the Swift
+	// runtime. The linker's ad-hoc signature is enough for dyld in the
+	// simulator; no codesign step, and the app itself is never re-signed.
+	if out, err := exec.CommandContext(ctx, "xcrun", "-sdk", "iphonesimulator", "swiftc", "-target", "arm64-apple-ios17.0-simulator",
+		"-parse-as-library", "-module-name", "SightmapProbe", "-O", "-emit-library", "-o", tmp, srcSwift, obj,
+		"-framework", "UIKit", "-framework", "CoreGraphics", "-framework", "Foundation").CombinedOutput(); err != nil {
+		return "", fail(err, out)
 	}
 	return dylib, os.Rename(tmp, dylib)
 }
