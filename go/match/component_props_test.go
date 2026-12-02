@@ -85,6 +85,29 @@ func TestResolveRawText(t *testing.T) {
 	}
 }
 
+// TestDOMAttrReadsIdAndClassLikeSelectors: a native element (sightmap device,
+// a lidar mobile tree) carries its id only in Element.Id. A component selected
+// by [id^="menu.tab."] must also extract that id with { from: dom.attr, path:
+// id }, as it does on the web where id is also an attribute.
+func TestDOMAttrReadsIdAndClassLikeSelectors(t *testing.T) {
+	defs := []sightmap.ComponentDef{{
+		Name:      "CategoryTab",
+		Selectors: []string{`[id^="menu.tab."]`},
+		Properties: []sightmap.ComponentPropertyDef{
+			{Name: "category", Extract: sightmap.Extract{From: sightmap.FromDOMAttr, Path: "id", Pattern: `menu\.tab\.(.+)`}},
+			{Name: "kind", Extract: sightmap.Extract{From: sightmap.FromDOMAttr, Path: "class"}},
+		},
+	}}
+	tab := &sightmap.ComponentNode{Id: "5", Name: "Bowls", Element: &sightmap.Element{Tag: "button", Id: "menu.tab.bowls", Classes: []string{"pill"}}}
+	res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(tab, "")
+	if v, ok := propVal(res[tab], "category"); !ok || v != "bowls" {
+		t.Errorf("category = %q, %v; want \"bowls\"", v, ok)
+	}
+	if v, ok := propVal(res[tab], "kind"); !ok || v != "pill" {
+		t.Errorf("kind (class) = %q, %v; want \"pill\"", v, ok)
+	}
+}
+
 func propVal(cm *sightmap.ComponentMatch, name string) (string, bool) {
 	if cm == nil {
 		return "", false

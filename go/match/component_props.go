@@ -170,7 +170,11 @@ func (r *propResolver) resolveExtract(node *sightmap.ComponentNode, e sightmap.E
 		if node.Element == nil {
 			return unresolved
 		}
-		return found(refine(e, node.Element.Attrs[e.Path]))
+		// Read the attribute the way selector matching does: id and class may live
+		// only in Element.Id and Classes (native trees keep an element's id there),
+		// so [id^="x"] and { from: dom.attr, path: id } see the same value.
+		v, _ := node.Element.Attr(e.Path)
+		return found(refine(e, v))
 
 	case sightmap.FromDOMHas:
 		// Presence, as HTML reads a boolean attribute: carried at all, even with
