@@ -84,7 +84,7 @@ Every property reads with one object, `extract: { from, path, pattern, join }`
 |--------|--------|--------|
 | `dom.text` | — | the node's accessible name, falling back to its rendered text |
 | `dom.raw_text` | — | the node's own text nodes only |
-| `dom.attr` | attribute name | that attribute as the markup states it |
+| `dom.attr` | attribute name | that attribute as the markup states it; `id` and `class` read the element's id and classes wherever the consumer keeps them, as attribute selectors do |
 | `dom.state` | `checked` / `selected` / `disabled` / `expanded` | the control's current state, `"true"`/`"false"` |
 | `component` | `Child.prop` | a descendant component's own extracted property |
 | `component.exists` | `Child` | `"true"` if the descendant matched, else omitted (boolean state flag) |
