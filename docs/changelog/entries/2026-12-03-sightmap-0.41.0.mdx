@@ -1,0 +1,53 @@
+---
+label: "sightmap 0.41.0"
+date: "2026-12-03"
+tags: ["cli"]
+---
+
+`sightmap browser` gains commands that read and check component state from the corpus, so an agent
+verifies an app without `eval` scripts or `sleep`s: `get QUERY` prints a component's corpus
+properties and text as JSON lines; `expect [QUERY] --prop k=v / --text / --count / --gone /
+--focused / --url / --title` waits until every condition holds and on timeout prints what it saw;
+`keys` sends a key sequence and typed text in one call; `run FILE` runs browser steps from a file
+and stops at the first failing one with the page it was on. Actions (`navigate`, `click`, `fill`,
+`keypress`, `keys`, `drag`) take `--settle` to wait until the DOM is quiet with no fetch in
+flight; `eval` prints a hint naming the command that does what its script does. The
+`sightmap-browser` skill leads with the observe, act, check loop.
+
+Add `sightmap device`: drive a native iOS app in the local iOS Simulator the way `sightmap browser` drives Chrome. `snapshot` annotates the app's accessibility tree with your `.sightmap/` corpus using sightmap's own matcher, `click` / `fill` / `scroll` act on snapshot ids, accessibility identifiers, component queries or selectors, and `console` and the run log (`.sightmap/.device-runs/`) record what happened. The simulator helper is embedded as source and built with the local Xcode on first use; `sightmap device doctor` checks the Mac and builds it. Ships with the `sightmap-device` skill.
+
+Add `sightmap device network list|get`: the iOS app's requests in the local Simulator, matched against the corpus's `requests:` and with their `properties:` extracted, like `sightmap browser network list|get`. `device start --network auto|har|rn-cdp|summary|off` picks the source: CFNetwork's HAR log (full URL, headers and bodies; needs the `get-task-allow` entitlement, which Debug builds signed for development have), Metro's DevTools proxy for a React Native Debug build, or CFNetwork's summary log (status, timing and host only). `status` and `doctor` report the active source and why the others are not used. Credentials in headers, query strings and bodies are redacted unless `--unredacted`.
+
+`sightmap device start --probe` loads an optional in-app probe into the simulator app. Snapshots then carry a `view[type="…"]` node for each of the app's SwiftUI view types (stored fields as redacted attributes) and one `text` node per Text, with `field`, and for formatted Texts the unformatted `value` and a `format`. The `view` node is experimental: SwiftUI names app views only sometimes, so don't write definitions by `view[type]`. Corpora can read the fields of a row whose accessibility label joins them exactly, through child components. No app changes or `get-task-allow` are needed. `doctor` builds the probe and `status` reports its state. If the app doesn't load the probe, snapshots fall back to the plain tree with a note.
+
+Component properties can read `extract: { from: dom.has, path: ATTR }`: `"true"` when the node carries the attribute at all, even with an empty value, and `"false"` otherwise. This reads boolean attributes such as `data-selected=""`, which `dom.attr` omits because their value is empty.
+
+`sightmap browser get` and `expect` read each match's box (`left`/`x`, `top`/`y`, `width`, `height`, `right`, `bottom`, viewport CSS pixels), and `expect --prop` compares numbers: `width=720~2` (within a tolerance), `>=`, `<=`, `>`, `<`. Layout rules no longer need an eval of `getBoundingClientRect`.
+
+`sightmap browser expect` takes list conditions on one property across the matches, in document order: `--seq NAME=a,b,c` (exactly this list), `--set` (exactly these, any order), `--contains` (each present) and `--order` (these, in this relative order). A failure prints the list it saw and, for `--contains`/`--order`, which values are missing. `NAME|OTHER` takes each match's first of several properties, for a list that mixes kinds of rows.
+
+`sightmap browser expect` adds `--query NAME=VALUE` for one parameter of the page URL's query string (`NAME=` means absent, `NAME!=VALUE` differs), since `--url` compares only the path, and `--no-text S` for a substring no match's text may contain.
+
+`sightmap browser expect` asserts timing: `--for MS` (the conditions hold now and keep holding, sampled every 100 ms, failing with when they broke) and `--not-before MS` (they must not hold before MS, and must by `--timeout-ms`). Rules such as "still unread at once, read after about a second" or "the row stays" no longer need sleeps in an eval.
+
+`sightmap browser run` scripts can keep a value for later steps: `get Q --count --as N`, or `get Q --props FIELD --as V` for one match's field. Later steps read `$N`, which shadows the environment, and `$((...))` does integer arithmetic (`expect InboxRow --count $((N - 1))`). Steps are split when they run, so a variable set earlier expands.
+
+`sightmap browser click` no longer scrolls a target that is already wholly visible (in the viewport and every clipping ancestor; one an overlay covers is reported as covered, not scrolled), and scrolls an off-screen one into view only as far as needed horizontally. Centering it scrolled every scrollable ancestor, including an `overflow: hidden` one widened only by an open tooltip; the tooltip then closed, the scroll snapped back, and a repeated click on the same control could land on its neighbour.
+
+`sightmap device --probe` no longer crashes apps that use SwiftData `@Query` inside a `NavigationStack` or `TabView`: the probe reads SwiftUI's view graph with `Mirror` instead of SwiftUI's JSON encoder, which trapped on those screens. Snapshots are unchanged. Building the probe now also needs the Swift compiler, which Xcode includes.
+
+`extract: { from: dom.attr, path: id }` (and `path: class`) now reads the element's id and classes the way an attribute selector does, so it resolves on trees that keep the id only as the element's id, such as `sightmap device` snapshots and native trees from other consumers. Before, a component selected by `[id^="menu.tab."]` extracted nothing from its own id.
+
+Selectors the CLI writes for an element's id now escape punctuation instead of emitting `"#" + id`. An id such as `product.1` comes out as `#product\.1` rather than `#product.1` (a parse error) or, for `checkout.submit`, `#checkout.submit` (id `checkout` plus class `submit`, which matches nothing). A leading digit gets a hex escape, as `CSS.escape` writes it: `1.circle` comes out as `#\31 \.circle`. This covers coverage hook candidates, `suggest`, the `sel-probe` and `explain` element lines, the selector hints in `snapshot` and `inspect` output, and the selector the browser's click and scroll fallbacks pass to `querySelector`. The new `sightmap.IDSelector` builds these selectors for library consumers.
+
+View routes now match slashless page names, such as the name a native app gives the page it is showing, reported as its page URL (`Shop`, `Order Details`). A page name is rooted before matching, so a view routed `/Shop` matches `Shop`. Matching stays case-sensitive. A page name's query string is read by query conditions as a URL's is (`Shop?tab=gift` matches `/Shop?tab=gift`). A view or request route that does not start with `/` is now a `route-not-rooted` error.
+
+`sightmap browser navigate` no longer waits a fixed 2 s after every page load for a client-side
+redirect. When the corpus recognises the page, it watches for a redirect until the app has
+rendered a known component and gone quiet, and for at least 1 s after load (a redirect from a
+short timer fires after the first render), and with `--settle` that same quiet period is the
+settle. A navigate on a fast local app drops from about 2.5 s to about 1 s, and a redirect the
+app makes later than 2 s while still booting is now reported instead of missed. A page the
+corpus doesn't recognise keeps the old 2 s watch.
+
+`sightmap browser expect --prop NAME=` (an empty value) now means no match has the property, and `NAME!=` that every match has a non-empty one, the same reading `--query` gives an empty value. Before, `NAME=` compared with the empty string, which an omitted property never equals.
