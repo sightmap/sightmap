@@ -691,3 +691,13 @@ func TestLiveDeviceSessionDropsAStaleRecord(t *testing.T) {
 		t.Error("the stale record was not removed")
 	}
 }
+
+func TestAppGoneIgnoresAndroidPids(t *testing.T) {
+	s, _ := newTestSession(t, "describe-simple")
+	s.Platform = PlatformAndroid
+	s.AppPID = 4242
+	s.pidAlive = func(int) bool { return false }
+	if err := s.appGone(); err != nil {
+		t.Errorf("an emulator pid is not a Mac process; appGone = %v", err)
+	}
+}
