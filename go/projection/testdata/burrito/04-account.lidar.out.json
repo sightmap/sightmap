@@ -25,12 +25,14 @@
    "kind": "switch",
    "id": "account.switch.pickupReminders",
    "text": "Pickup reminders",
+   "type": "LabeledSwitch",
    "kids": []
   },
   {
    "kind": "switch",
    "id": "account.switch.emailReceipts",
    "text": "Email receipts",
+   "type": "LabeledSwitch",
    "kids": []
   },
   {
@@ -39,9 +41,10 @@
    "text": "Spice level",
    "kids": [
     {
-     "kind": "tablist",
+     "kind": "group",
      "id": "",
      "text": "",
+     "type": "SegmentedControl",
      "kids": [
       {
        "kind": "button",

@@ -6,17 +6,25 @@
 //
 // The rule it implements: a node is a component iff it can be perceived or
 // operated as its own thing. That is a control, a node with text of its own, a
-// node that carries an app identifier, or a named structural container (a tab
-// list, a navigation bar). Everything else is scaffolding, and its children
-// move up to its parent. A producer may add nodes the other cannot see (a
-// decoration the accessibility tree hides), but never invents a role.
+// node that carries an app identifier or an app type name, or a named
+// structural container (a tab list, a navigation bar). Everything else is
+// scaffolding, and its children move up to its parent. A producer may add nodes
+// the other cannot see (a decoration the accessibility tree hides), but never
+// invents a role.
 //
-// Producers adapt their tree to Node first: Kind is one of the roles below,
-// and ID must be an identifier the app set, not one the platform derived.
-// Project returns a new tree and leaves its input alone. A node's ID and Text
-// in the result may come from a node the rules folded into it; its Ref stays
-// the survivor's own.
+// Producers adapt their tree to Node first. Kind is the producer's role name:
+// Project maps the names either producer uses to one vocabulary (see
+// CanonicalKind), so both publish the same kinds. ID must be an identifier the
+// app set, not one the platform derived. Type is the app view type the node
+// stands for, as the producer recorded it (`Burrito.LabeledSwitch`), and only
+// when the producer records type names reliably; it is never inferred.
+//
+// Project returns a new tree and leaves its input alone. A node's ID, Text and
+// Type in the result may come from a node the rules folded into it; its Ref
+// stays the survivor's own.
 package projection
+
+import "strings"
 
 // Kinds the rules distinguish. A producer may use others; they are treated as
 // opaque containers or leaves.
@@ -40,11 +48,62 @@ const (
 	KindNavigation = "navigation"
 )
 
+// kindAliases maps the role names the producers use for the same thing to the
+// one kind the projection publishes. `sightmap device` names roles after the
+// accessibility element types (tabbar, navbar, image, textfield); lidar names
+// them after ARIA (tablist, navigation, img, textbox), which is the vocabulary
+// kept.
+var kindAliases = map[string]string{
+	"application":     KindRoot,
+	"other":           KindGroup,
+	"generic":         KindGroup,
+	"swiftui":         KindGroup, // the plugin's layer for a SwiftUI view with no role of its own
+	"statictext":      KindText,
+	"image":           KindImage,
+	"icon":            KindImage,
+	"tabbar":          KindTabList,
+	"navbar":          KindNavigation,
+	"navigationbar":   KindNavigation,
+	"textfield":       KindTextbox,
+	"securetextfield": KindTextbox,
+	"searchfield":     KindTextbox,
+	"textview":        KindTextbox,
+	"toggle":          KindSwitch,
+}
+
+// CanonicalKind returns the projection's kind for a producer's role name.
+// Names it does not know pass through, lowercased.
+func CanonicalKind(role string) string {
+	r := strings.ToLower(role)
+	if k, ok := kindAliases[r]; ok {
+		return k
+	}
+	return r
+}
+
+// TypeName returns the unqualified name of a recorded app type: the module
+// prefix and generic arguments are removed (`Burrito.LabeledSwitch` and
+// `Burrito.LabeledSwitch<EmptyView>` are both `LabeledSwitch`). A name with no
+// module prefix is returned as is.
+func TypeName(recorded string) string {
+	t := recorded
+	if i := strings.IndexByte(t, '<'); i >= 0 {
+		t = t[:i]
+	}
+	if i := strings.IndexByte(t, '.'); i >= 0 {
+		t = t[i+1:]
+	}
+	return t
+}
+
 // Node is a component in the neutral shape both producers convert to.
 type Node struct {
-	Kind string  `json:"kind"`
-	ID   string  `json:"id"`
-	Text string  `json:"text"`
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	// Type is an app view type name (see the package comment). In the result
+	// it is unqualified.
+	Type string  `json:"type,omitempty"`
 	Kids []*Node `json:"kids"`
 	// Ref is the producer's own element, carried through untouched: a node
 	// that survives keeps its Ref, and a node the rules build from another
@@ -74,8 +133,17 @@ func Project(root *Node) *Node {
 	return p
 }
 
+// clone copies the tree in the projection's vocabulary. A node that carries a
+// type name has no role of its own: an app view is not a control, so a role a
+// producer derived from its name (lidar reads `switch` in LabeledSwitch) is
+// dropped, and the node is a group until it folds onto the element it renders.
 func clone(n *Node) *Node {
 	c := *n
+	c.Kind = CanonicalKind(n.Kind)
+	if c.Type != "" {
+		c.Type = TypeName(c.Type)
+		c.Kind = KindGroup
+	}
 	c.Kids = make([]*Node, len(n.Kids))
 	for i, k := range n.Kids {
 		c.Kids[i] = clone(k)
@@ -108,11 +176,11 @@ func fold(n *Node) *Node {
 	}
 
 	// A leaf that repeats an earlier sibling exactly adds nothing.
-	type key struct{ kind, id, text string }
+	type key struct{ kind, id, text, typ string }
 	seen := map[key]bool{}
 	var uniq []*Node
 	for _, k := range n.Kids {
-		kk := key{k.Kind, k.ID, k.Text}
+		kk := key{k.Kind, k.ID, k.Text, k.Type}
 		if seen[kk] && isLeaf(k) {
 			continue
 		}
@@ -135,39 +203,62 @@ func fold(n *Node) *Node {
 		}
 	}
 
-	// An id-only group over one anonymous node hands its id to it.
-	if n.Kind == KindGroup && n.ID != "" && n.Text == "" && len(n.Kids) == 1 && n.Kids[0].ID == "" {
+	// A type name names the element its view renders: a typed group over one
+	// node folds onto it, and the node keeps its own kind, id and text. A typed
+	// group around several nodes stays, as the container the view is.
+	if n.Type != "" && len(n.Kids) == 1 && n.Kids[0].Type == "" {
 		c := n.Kids[0]
-		c.ID = n.ID
-		return c
-	}
-
-	// A parent and its only child with the same id are one node.
-	if n.ID != "" && len(n.Kids) == 1 && n.Kids[0].ID == n.ID {
-		c := n.Kids[0]
+		c.Type = n.Type
+		if c.ID == "" {
+			c.ID = n.ID
+		}
 		if c.Text == "" {
 			c.Text = n.Text
 		}
 		return c
 	}
 
+	// An id-only group over one anonymous node hands its id to it.
+	if n.Kind == KindGroup && n.ID != "" && n.Text == "" && n.Type == "" && len(n.Kids) == 1 && n.Kids[0].ID == "" {
+		c := n.Kids[0]
+		c.ID = n.ID
+		return c
+	}
+
+	// A parent and its only child with the same id are one node. (A producer
+	// may copy an id up a chain of single-child ancestors; this keeps one.)
+	if n.ID != "" && len(n.Kids) == 1 && n.Kids[0].ID == n.ID && !(n.Type != "" && n.Kids[0].Type != "") {
+		c := n.Kids[0]
+		if c.Text == "" {
+			c.Text = n.Text
+		}
+		if c.Type == "" {
+			c.Type = n.Type
+		}
+		return c
+	}
+
 	// A parent and its only child of the same kind with the same (or no) text
-	// are one node, unless both carry different ids.
+	// are one node, unless both carry different ids or types. A typed child
+	// doesn't take its parent's text: a view's label is not its parent's.
 	if len(n.Kids) == 1 {
 		c := n.Kids[0]
-		if c.Kind == n.Kind && (c.Text == "" || c.Text == n.Text) && !(n.ID != "" && c.ID != "" && n.ID != c.ID) {
+		if c.Kind == n.Kind && (c.Text == "" || c.Text == n.Text) && !(n.ID != "" && c.ID != "" && n.ID != c.ID) && !(n.Type != "" && c.Type != "") && !(c.Type != "" && c.Text != n.Text) {
 			if c.ID == "" {
 				c.ID = n.ID
 			}
 			if c.Text == "" {
 				c.Text = n.Text
 			}
+			if c.Type == "" {
+				c.Type = n.Type
+			}
 			return c
 		}
 	}
 
 	// An unnamed group is scaffolding.
-	if n.Kind == KindGroup && n.ID == "" && n.Text == "" && len(n.Kids) > 0 {
+	if n.Kind == KindGroup && n.ID == "" && n.Text == "" && n.Type == "" && len(n.Kids) > 0 {
 		return &Node{Kind: splice, Kids: n.Kids}
 	}
 
@@ -208,7 +299,7 @@ func fold(n *Node) *Node {
 			if text == "" {
 				text = n.Text
 			}
-			return &Node{Kind: KindButton, ID: n.ID, Text: text, Ref: n.Ref}
+			return &Node{Kind: KindButton, ID: n.ID, Text: text, Type: n.Type, Ref: n.Ref}
 		}
 	}
 
@@ -237,12 +328,12 @@ func fold(n *Node) *Node {
 	}
 
 	// An anonymous node over one child of its own kind is that child.
-	if n.ID == "" && n.Text == "" && len(n.Kids) == 1 && n.Kids[0].Kind == n.Kind {
+	if n.ID == "" && n.Text == "" && n.Type == "" && len(n.Kids) == 1 && n.Kids[0].Kind == n.Kind {
 		return n.Kids[0]
 	}
 
 	// A bare group over one child is that child.
-	if n.Kind == KindGroup && n.ID == "" && n.Text == "" && len(n.Kids) == 1 {
+	if n.Kind == KindGroup && n.ID == "" && n.Text == "" && n.Type == "" && len(n.Kids) == 1 {
 		return n.Kids[0]
 	}
 	return n

@@ -59,6 +59,19 @@ func TestBurritoFixtures(t *testing.T) {
 	}
 }
 
+func TestTypeName(t *testing.T) {
+	for in, want := range map[string]string{
+		"Burrito.LabeledSwitch":              "LabeledSwitch",
+		"Burrito.LabeledSwitch<EmptyView>":   "LabeledSwitch",
+		"LabeledSwitch":                      "LabeledSwitch",
+		"MyApp.Rows<Swift.Array<MyApp.Row>>": "Rows",
+	} {
+		if got := TypeName(in); got != want {
+			t.Errorf("TypeName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestProjectLeavesInputAlone(t *testing.T) {
 	in := &Node{Kind: KindRoot, Kids: []*Node{{Kind: KindGroup, Kids: []*Node{{Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}}}
 	Project(in)
@@ -88,6 +101,26 @@ func TestRules(t *testing.T) {
 			[]string{`navigation "Cart"`}},
 		{"nodes with an app id stay", root(&Node{Kind: KindGroup, ID: "menu.list", Kids: []*Node{{Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}),
 			[]string{`group#menu.list`, `  text "a"`, `  text "b"`}},
+		// The account screen's switch as the plugin capture records it: the type
+		// tag on a wrapper above the element with the id. Lidar names the wrapper
+		// `switch` from the type name; the role comes from the element.
+		{"type wrapper folds onto its element", root(&Node{Kind: KindSwitch, Type: "Burrito.LabeledSwitch", Kids: []*Node{
+			{Kind: "swiftui", ID: "account.switch.pickupReminders", Text: "Pickup reminders", Kids: []*Node{
+				{Kind: "toggle", Text: "Pickup reminders", Kids: []*Node{{Kind: KindSwitch, Kids: []*Node{{Kind: KindImage}}}}}}}}}),
+			[]string{`switch#account.switch.pickupReminders[LabeledSwitch] "Pickup reminders"`}},
+		{"type wrapper around several elements stays", root(&Node{Kind: KindTabList, Type: "Burrito.SegmentedControl", Kids: []*Node{
+			{Kind: KindButton, ID: "account.spice.mild", Text: "Mild"}, {Kind: KindButton, ID: "account.spice.hot", Text: "Hot"}}}),
+			[]string{`group[SegmentedControl]`, `  button#account.spice.mild "Mild"`, `  button#account.spice.hot "Hot"`}},
+		{"nested type wrappers both stay", root(&Node{Kind: KindGroup, Type: "App.MenuCard", Kids: []*Node{
+			{Kind: KindGroup, Type: "App.PriceTag", Kids: []*Node{{Kind: KindText, Text: "$9"}}}}}),
+			[]string{`group[MenuCard]`, `  text[PriceTag] "$9"`}},
+		{"an id copied up a chain is one node", root(&Node{Kind: KindGroup, ID: "login.password", Kids: []*Node{
+			{Kind: KindGroup, ID: "login.password", Kids: []*Node{{Kind: KindTextbox, ID: "login.password", Text: "Password"}}}}}),
+			[]string{`textbox#login.password "Password"`}},
+		{"device role names map to the shared kinds", root(&Node{Kind: "tabbar", Text: "Tab Bar", Kids: []*Node{
+			{Kind: KindTab, ID: "tab.menu", Text: "Menu"}, {Kind: KindTab, ID: "tab.account", Text: "Account"}}},
+			&Node{Kind: "securetextfield", ID: "signin.password"}),
+			[]string{`tablist "Tab Bar"`, `  tab#tab.menu "Menu"`, `  tab#tab.account "Account"`, `textbox#signin.password`}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -104,6 +137,9 @@ func render(n *Node, depth int, out []string) []string {
 		s := strings.Repeat("  ", depth) + n.Kind
 		if n.ID != "" {
 			s += "#" + n.ID
+		}
+		if n.Type != "" {
+			s += "[" + n.Type + "]"
 		}
 		if n.Text != "" {
 			s += ` "` + n.Text + `"`

@@ -84,7 +84,8 @@
           }
          ]
         }
-       ]
+       ],
+       "type": "Burrito.LabeledSwitch"
       }
      ]
     }
@@ -132,7 +133,8 @@
           }
          ]
         }
-       ]
+       ],
+       "type": "Burrito.LabeledSwitch"
       }
      ]
     }
@@ -204,7 +206,8 @@
             }
            ]
           }
-         ]
+         ],
+         "type": "Burrito.SegmentedControl"
         }
        ]
       }
