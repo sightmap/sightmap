@@ -163,6 +163,9 @@ type ProbeHost struct {
 		// GraphError says why the probe could not read this host's view graph:
 		// which assumption about SwiftUI's private layout failed.
 		GraphError string `json:"graphError"`
+		// Truncated is set when the graph hit a size limit, so some values (an app
+		// view's fields) were left out.
+		Truncated bool `json:"truncated"`
 	} `json:"info"`
 	Graph json.RawMessage `json:"graph"`
 }

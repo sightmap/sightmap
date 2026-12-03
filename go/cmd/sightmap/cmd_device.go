@@ -1142,6 +1142,9 @@ func probeStatusLine(p device.ProbeStatus) string {
 		line += fmt.Sprintf(" (%d dumps, %d cache hits", p.Dumps, p.CacheHits)
 		if p.LastDump != nil {
 			line += fmt.Sprintf("; last %d hosts, %d skipped off screen, %d KB, %d ms", p.LastDump.Hosts, p.LastDump.Skipped, p.LastDump.Bytes/1024, p.LastDump.TotalMS)
+			if p.LastDump.Truncated > 0 {
+				line += fmt.Sprintf(", %d hit the size limit (some app view fields left out)", p.LastDump.Truncated)
+			}
 		}
 		if p.WarmupMS > 0 {
 			line += fmt.Sprintf("; warm-up %d ms", p.WarmupMS)

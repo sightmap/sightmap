@@ -41,6 +41,7 @@ static SEL debugSel(void) { return NSSelectorFromString(@"makeViewDebugData"); }
 @interface SightmapViewGraph : NSObject
 + (nullable NSData *)jsonForView:(UIView *)view;
 @property(class, readonly, nullable) NSString *lastError;
+@property(class, readonly) BOOL truncated;
 @end
 
 // viewGraph returns a host's debug graph as JSON. SIGHTMAP_PROBE_GRAPH=json
@@ -198,6 +199,7 @@ static NSData *dump(NSDictionary *args, NSNumber *rid, int fd) {
         @"bytes" : @(d.length)
       } mutableCopy];
       if (!d && SightmapViewGraph.lastError) info[@"graphError"] = SightmapViewGraph.lastError;
+      if (d && SightmapViewGraph.truncated) info[@"truncated"] = @YES;
       [hostInfo addObject:info];
       [graphs addObject:d.length ? d : [@"[]" dataUsingEncoding:NSUTF8StringEncoding]];
     }

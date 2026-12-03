@@ -31,6 +31,7 @@ public final class SightmapViewGraph: NSObject {
   @objc(jsonForView:)
   @MainActor public static func json(for view: UIView) -> Data? {
     lastError = nil
+    truncated = false
     guard let host = view as? DebugDataHost else {
       lastError = "\(Swift.type(of: view)) is not a _UIHostingView, so it has no _viewDebugData()"
       return nil
@@ -41,12 +42,22 @@ public final class SightmapViewGraph: NSObject {
       guard let n = node(data, &budget) else { return nil }
       nodes.append(n)
     }
-    return try? JSONSerialization.data(withJSONObject: nodes)
+    truncated = budget.truncated
+    do {
+      return try JSONSerialization.data(withJSONObject: nodes)
+    } catch {
+      lastError = "the probe could not write the view graph as JSON: \(error.localizedDescription)"
+      return nil
+    }
   }
 
   /// Why the last `json(for:)` returned nil: which assumption about SwiftUI's
   /// private layout no longer holds, and what was there instead.
   @MainActor @objc public static var lastError: String?
+
+  /// Whether the last `json(for:)` hit a size limit, so some values (an app
+  /// view's fields, in a large value) were left out.
+  @MainActor @objc public static var truncated = false
 
   /// The layout this reader expects, for error messages.
   static let expected = "_ViewDebug.Data { data: [_ViewDebug.Property: Any], childData: [_ViewDebug.Data] }"
@@ -62,6 +73,7 @@ public final class SightmapViewGraph: NSObject {
   /// references), and only a few kinds of value are ever read.
   struct Budget {
     var attrs = 0
+    var truncated = false
     static let maxAttrs = 200_000
     static let maxDepth = 10
     static let maxValueAttrs = 400
@@ -99,11 +111,25 @@ public final class SightmapViewGraph: NSObject {
           properties.append(["id": 0, "attribute": ["type": typeName, "readableType": readable(typeName)]])
         }
       case "position":
-        if let p = v as? CGPoint { properties.append(["id": 3, "attribute": ["value": [Double(p.x), Double(p.y)]]]) }
+        // A NaN or infinite coordinate can't be written as JSON; leave the
+        // geometry out rather than lose the host.
+        if let p = v as? CGPoint, p.x.isFinite, p.y.isFinite {
+          properties.append(["id": 3, "attribute": ["value": [Double(p.x), Double(p.y)]]])
+        }
       case "size":
-        if let s = v as? CGSize { properties.append(["id": 4, "attribute": ["value": [Double(s.width), Double(s.height)]]]) }
+        if let s = v as? CGSize, s.width.isFinite, s.height.isFinite {
+          properties.append(["id": 4, "attribute": ["value": [Double(s.width), Double(s.height)]]])
+        }
       default: break
       }
+    }
+    // Keys are matched by their description. Every node SwiftUI records has a
+    // type, so a node without one means a key was renamed.
+    if typeName.isEmpty {
+      MainActor.assumeIsolated {
+        lastError = "a SwiftUI view debug node has no `type` property; its keys are \(dict.keys.map { "\($0)" }.sorted())"
+      }
+      return nil
     }
     if let v = dict.first(where: { "\($0.key)" == "value" })?.value, wantsValue(typeName, v) {
       var left = Budget.maxValueAttrs
@@ -163,7 +189,10 @@ public final class SightmapViewGraph: NSObject {
       guard let some = m.children.first else { return nil }
       return attr(some.value, name: name, depth: depth, left: &left, &budget)
     }
-    guard left > 0, budget.attrs < Budget.maxAttrs else { return nil }
+    guard left > 0, budget.attrs < Budget.maxAttrs else {
+      budget.truncated = true
+      return nil
+    }
     left -= 1
     budget.attrs += 1
     let typeName = String(reflecting: Swift.type(of: v))
@@ -197,6 +226,9 @@ public final class SightmapViewGraph: NSObject {
       a["value"] = String(String(describing: v).prefix(200))
       return a
     }
+    // Not counted as truncation: the values read (a Text's storage, an
+    // identifier, an app view's fields) sit well above this depth, and what
+    // reaches it is a whole view held as a value (a navigation destination).
     guard depth < Budget.maxDepth else { return a }
     var sub: [[String: Any]] = []
     for (i, c) in m.children.enumerated() {
