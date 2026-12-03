@@ -4,7 +4,7 @@ title: Views identified by a screen selector
 author: Chandler Van De Water (@chandlervdw)
 status: Draft
 created: 2026-10-29
-updated: 2026-11-30
+updated: 2026-12-03
 spec-version-target: 1
 related-issues: []
 related-discussions: []
@@ -18,7 +18,7 @@ A view may declare `screen`, a selector that identifies it by an element present
 
 The spec defines a view as "a named screen in the app, identified by a URL route", requires `route` on every view, and selects the current view by matching the URL path. A native app on iOS or Android, including one built with React Native, has screens but no URL. SEP-0014 already lets a corpus declare native environments (`platform: ios`, `app_id`), so the spec admits native apps as deploy targets, but gives their views nothing to be identified by.
 
-The reference CLI is gaining `sightmap device`, which snapshots a running app in the iOS Simulator as a sightmap component tree. Each node carries a role tag (`button`, `text`, `textfield`, `tab`, `other`, …) and the attributes `identifier` (the platform accessibility identifier, or a React Native `testID`; `testid` is accepted as an alias), `text` (the accessibility label) and `value`. Components match that tree with ordinary selectors (`button[identifier="login-submit"]`). Views cannot:
+The reference CLI's `sightmap device` snapshots a running iOS or Android app as a sightmap component tree, in which an element's platform identifier (an `accessibilityIdentifier`, an Android resource-id, a React Native `testID`) is its id. Components match that tree with ordinary selectors (`[id="login-submit"]`). Views cannot:
 
 ```yaml
 views:
@@ -26,7 +26,7 @@ views:
     route: /login        # nothing produces or reads this
     components:
       - name: SubmitButton
-        selector: 'button[identifier="login-submit"]'
+        selector: '[id="login-submit"]'
   - name: Products
     route: /products     # nor this
 ```
@@ -51,7 +51,7 @@ views:
     route: /login
     components:
       - name: SubmitButton
-        selector: 'button[identifier="login-submit"]'
+        selector: '[id="login-submit"]'
   - name: Products
     route: /products
 
@@ -63,13 +63,13 @@ environments:
     app_id: com.example.shop
 views:
   - name: Login
-    screen: '[identifier="login-screen"]'
+    screen: '[id="login-screen"]'
     environments: [ios-dev]
     components:
       - name: SubmitButton
-        selector: 'button[identifier="login-submit"]'
+        selector: '[id="login-submit"]'
   - name: Products
-    screen: ['[identifier="products-screen"]', 'heading[text="Products"]']
+    screen: ['[id="products-screen"]', 'heading[text="Products"]']
     environments: [ios-dev]
 ```
 
@@ -112,7 +112,7 @@ With no URL and no page name, as in a native snapshot, a view that declares only
 3. Screen specificity, by the ordering [SEP-0023](0023-most-specific-definition-wins.md) defines for component selectors, comparing the alternatives that matched: a view whose screen selector is strictly more specific than another's beats it.
 4. First declared.
 
-Rule 3 is sound for the same reason it is for components. If A's selector implies B's, every tree where A matches is a tree where B matches, so A's view is a refinement of B's: `[identifier="cart"] [identifier="coupon-sheet"]` describes a state of the cart, and should win over `[identifier="cart"]` whenever both hold. Most pairs of screen selectors are unordered (`[identifier="cart"]` and `[identifier="coupon-sheet"]`), and those fall to declaration order, the same fallback routes use. Should SEP-0023 not be accepted, rule 3 is dropped and declaration order decides directly; nothing else in this SEP depends on it.
+Rule 3 is sound for the same reason it is for components. If A's selector implies B's, every tree where A matches is a tree where B matches, so A's view is a refinement of B's: `[id="cart"] [id="coupon-sheet"]` describes a state of the cart, and should win over `[id="cart"]` whenever both hold. Most pairs of screen selectors are unordered (`[id="cart"]` and `[id="coupon-sheet"]`), and those fall to declaration order, the same fallback routes use. Should SEP-0023 not be accepted, rule 3 is dropped and declaration order decides directly; nothing else in this SEP depends on it.
 
 Rule 1 keeps the web behaviour predictable: at `/checkout`, `CheckoutPaymentSheet` names the page while the sheet is open and `Checkout` names it otherwise, regardless of which is declared first or whose route scores higher.
 
@@ -166,7 +166,6 @@ Tooling: `schema.md` (View table, View matching, Memory, Tags, Signal), `sightma
 ## Open questions
 
 - **Component names as screens.** Should `screen` also accept a global component name, matched by that component's selector? It avoids repeating a selector the corpus already has, at the cost of a second lookup space for `screen`.
-- **Android.** The device tree is defined today from the iOS accessibility tree. Android's resource IDs and content descriptions map onto `identifier` and `text`, but the role vocabulary is not yet fixed. That is a question for the snapshot format rather than for this SEP, which only needs some tree to match.
 - **Visibility.** A native tree can include screens that are pushed but covered, such as the screen under a modal or a previous tab. Should a screen selector match only on-screen elements? This SEP matches the tree as captured and leaves pruning to the snapshot.
 - **Rule 1 on the web.** Should a screen-bearing view with a less specific route (`/checkout/**`) beat a route-only view with a more specific one (`/checkout/payment`)? Rule 1 says yes. The alternative, route specificity first, is less surprising for existing route hierarchies but lets a broad route hide an open modal.
 

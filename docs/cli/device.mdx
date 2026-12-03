@@ -201,7 +201,7 @@ A corpus then reads each field exactly through child components, commas and all:
     - { name: Price, selector: 'text[field="item.price"]', properties: [{ name: value, extract: { from: dom.attr, path: value } }] }
 ```
 
-Without `--probe` the same corpus still names each row; the properties read from its Texts are absent. The Text nodes are proposed in SEP-0026 (draft), which also records the planned form for type names.
+Without `--probe` the same corpus still names each row; the properties read from its Texts are absent. The Text nodes are `--probe` output and experimental.
 
 The accessibility tree stays the source of truth for what is on screen and tappable: the probe only adds nodes under elements whose label already contains their text, never duplicates a text the tree reports separately, and adds nothing under a secure field. Its `text` nodes have real frames, so `click` can target them.
 
