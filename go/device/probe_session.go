@@ -32,6 +32,24 @@ type ProbeStatus struct {
 	// Excluded are the hosting view classes left out of dumps because the app
 	// exited while SwiftUI serialized one of them.
 	Excluded []string `json:"excluded,omitempty"`
+	// GraphError is set when the probe could not read SwiftUI's view graph,
+	// usually because a new iOS changed its private layout: what broke, on which
+	// iOS, and the workaround. Snapshots still get the accessibility tree.
+	GraphError string `json:"graphError,omitempty"`
+}
+
+// graphError is the report for a dump whose hosts' view graphs could not be
+// read, or "" when they all could.
+func graphError(dump *ProbeDump) string {
+	for _, h := range dump.Hosts {
+		if h.Info.GraphError != "" {
+			return fmt.Sprintf("the probe could not read SwiftUI's view graph on %s: %s. App view types and per-Text nodes are missing. "+
+				"Report this with the iOS version. Until it is fixed, `sightmap device stop`, then `SIGHTMAP_PROBE_GRAPH=json sightmap device start --probe …` "+
+				"reads the graph through SwiftUI's own encoder instead, which works on most screens but crashes apps that use SwiftData @Query in a NavigationStack or TabView",
+				cmp.Or(dump.Meta.OS, "this iOS"), h.Info.GraphError)
+		}
+	}
+	return ""
 }
 
 // ProbeStat describes one dump.
@@ -42,6 +60,9 @@ type ProbeStat struct {
 	InAppMS int64 `json:"inAppMs"`
 	TotalMS int64 `json:"totalMs"`
 	Items   int   `json:"items"`
+	// Truncated counts hosts whose graph hit a size limit, so some app view
+	// fields are missing from this dump.
+	Truncated int `json:"truncated,omitempty"`
 }
 
 type probeState struct {
@@ -113,8 +134,12 @@ func (s *Session) probeWarmup(gen, pid int, ready chan struct{}) {
 		return
 	}
 	ms := time.Since(started).Milliseconds()
-	s.probeSet(gen, func(st *ProbeStatus) { st.WarmupMS = ms })
+	ge := graphError(&dump)
+	s.probeSet(gen, func(st *ProbeStatus) { st.WarmupMS, st.GraphError = ms, ge })
 	s.Log(fmt.Sprintf("probe: loaded; warm-up dump %d ms", ms))
+	if ge != "" {
+		s.Log("probe: " + ge)
+	}
 }
 
 func (s *Session) probeSet(gen int, f func(*ProbeStatus)) {
@@ -262,17 +287,32 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 		s.Log("probe: " + err.Error())
 		return false
 	}
+	ge := graphError(&dump)
 	stat := &ProbeStat{Hosts: len(dump.Hosts), Skipped: dump.Meta.Skipped, InAppMS: int64(dump.Meta.Timing["total"]), Items: len(items)}
 	for _, h := range dump.Hosts {
 		stat.Bytes += h.Info.Bytes
+		if h.Info.Truncated {
+			stat.Truncated++
+		}
 	}
 	MergeProbe(d, items, s.mergeOptions())
 	stat.TotalMS = time.Since(started).Milliseconds()
+	// Publish this dump's results, its graph error included (empty when the
+	// graph read cleanly), only if the app it came from is still the one
+	// running: a dump that ends after a relaunch says nothing about the new app.
 	p.mu.Lock()
-	p.key, p.items = key, items
-	p.status.LastDump = stat
-	p.status.Dumps++
+	logErr := false
+	if p.gen == gen {
+		logErr = ge != "" && ge != p.status.GraphError
+		p.key, p.items = key, items
+		p.status.LastDump = stat
+		p.status.GraphError = ge
+		p.status.Dumps++
+	}
 	p.mu.Unlock()
+	if logErr {
+		s.Log("probe: " + ge)
+	}
 	s.Log(fmt.Sprintf("probe: dump of %d hosts (%d off screen skipped), %d bytes; in-app %d ms, total %d ms, %d items",
 		stat.Hosts, stat.Skipped, stat.Bytes, stat.InAppMS, stat.TotalMS, stat.Items))
 	return true

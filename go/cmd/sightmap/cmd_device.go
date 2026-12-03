@@ -1142,6 +1142,9 @@ func probeStatusLine(p device.ProbeStatus) string {
 		line += fmt.Sprintf(" (%d dumps, %d cache hits", p.Dumps, p.CacheHits)
 		if p.LastDump != nil {
 			line += fmt.Sprintf("; last %d hosts, %d skipped off screen, %d KB, %d ms", p.LastDump.Hosts, p.LastDump.Skipped, p.LastDump.Bytes/1024, p.LastDump.TotalMS)
+			if p.LastDump.Truncated > 0 {
+				line += fmt.Sprintf(", %d hit the size limit (some app view fields left out)", p.LastDump.Truncated)
+			}
 		}
 		if p.WarmupMS > 0 {
 			line += fmt.Sprintf("; warm-up %d ms", p.WarmupMS)
@@ -1151,13 +1154,18 @@ func probeStatusLine(p device.ProbeStatus) string {
 	if len(p.Excluded) > 0 {
 		line += "; left out after a crash: " + strings.Join(p.Excluded, ", ")
 	}
+	if p.GraphError != "" {
+		line += "\n  ⚠ " + p.GraphError
+	}
 	return line
 }
 
 // probeCheck is doctor's report on a running session's in-app probe.
 func probeCheck(p device.ProbeStatus) device.Check {
-	c := device.Check{Name: "probe", OK: p.State != "unavailable", Detail: strings.TrimPrefix(probeStatusLine(p), "  probe:   ")}
-	if !c.OK {
+	c := device.Check{Name: "probe", OK: p.State != "unavailable" && p.GraphError == "", Detail: strings.TrimPrefix(probeStatusLine(p), "  probe:   ")}
+	if p.GraphError != "" {
+		c.Fix = "the workaround is in the message above"
+	} else if !c.OK {
 		c.Fix = "snapshots fall back to the plain accessibility tree; fix the cause above, then `sightmap device restart`"
 	}
 	return c

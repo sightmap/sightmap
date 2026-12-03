@@ -36,6 +36,27 @@ static NSString *ptr(id o) { return [NSString stringWithFormat:@"%p", o]; }
 
 static SEL debugSel(void) { return NSSelectorFromString(@"makeViewDebugData"); }
 
+// graph.swift reads the same graph with Mirror instead of SwiftUI's JSON
+// encoder, which traps on some values and takes the app down.
+@interface SightmapViewGraph : NSObject
++ (nullable NSData *)jsonForView:(UIView *)view;
+@property(class, readonly, nullable) NSString *lastError;
+@property(class, readonly) BOOL truncated;
+@end
+
+// viewGraph returns a host's debug graph as JSON. SIGHTMAP_PROBE_GRAPH=json
+// asks SwiftUI to encode it instead (the old path, for comparison).
+static NSData *viewGraph(UIView *h) {
+  static BOOL useJSON;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    const char *g = getenv("SIGHTMAP_PROBE_GRAPH");
+    useJSON = g && strcmp(g, "json") == 0;
+  });
+  if (useJSON) return ((NSData * (*)(id, SEL)) objc_msgSend)(h, debugSel());
+  return [SightmapViewGraph jsonForView:h];
+}
+
 static NSArray<UIWindow *> *windows(void) {
   NSMutableArray *out = [NSMutableArray array];
   for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
@@ -168,15 +189,18 @@ static NSData *dump(NSDictionary *args, NSNumber *rid, int fd) {
       }
       sendLine(fd, json(@{@"progress" : @{@"cls" : cls}}));
       double t = nowMS();
-      NSData *d = ((NSData * (*)(id, SEL)) objc_msgSend)(h, debugSel());
+      NSData *d = viewGraph(h);
       double ms = nowMS() - t;
-      [hostInfo addObject:@{
+      NSMutableDictionary *info = [@{
         @"cls" : NSStringFromClass([h class]),
         @"ptr" : ptr(h),
         @"f" : rect(f),
         @"ms" : @(ms),
         @"bytes" : @(d.length)
-      }];
+      } mutableCopy];
+      if (!d && SightmapViewGraph.lastError) info[@"graphError"] = SightmapViewGraph.lastError;
+      if (d && SightmapViewGraph.truncated) info[@"truncated"] = @YES;
+      [hostInfo addObject:info];
       [graphs addObject:d.length ? d : [@"[]" dataUsingEncoding:NSUTF8StringEncoding]];
     }
   }
@@ -185,6 +209,7 @@ static NSData *dump(NSDictionary *args, NSNumber *rid, int fd) {
   meta[@"skipped"] = @(skipped);
   meta[@"excluded"] = @(excluded);
   meta[@"swiftuiDebug"] = NSProcessInfo.processInfo.environment[@"SWIFTUI_VIEW_DEBUG"] ?: @"";
+  meta[@"os"] = [NSString stringWithFormat:@"%@ %@", UIDevice.currentDevice.systemName, UIDevice.currentDevice.systemVersion];
 
   NSMutableData *out = [NSMutableData data];
   append(out, [NSString stringWithFormat:@"{\"id\":%@,\"ok\":true,\"result\":{\"meta\":", rid ?: @0]);

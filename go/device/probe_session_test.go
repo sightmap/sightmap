@@ -251,6 +251,49 @@ func TestBuildProbeCompilesAndLinks(t *testing.T) {
 	}
 }
 
+// TestProbeReadableTypeNames checks graph.swift's readable() against the
+// readableType SwiftUI's own encoder wrote for the same types (from a Burrito
+// dump taken with SIGHTMAP_PROBE_GRAPH=json, testdata/readable-types.json), so
+// the Mirror path names types as the JSON path did. It compiles readable()
+// from the embedded source with the local swiftc.
+func TestProbeReadableTypeNames(t *testing.T) {
+	if _, err := exec.LookPath("swiftc"); err != nil || runtime.GOOS != "darwin" {
+		t.Skip("needs swiftc")
+	}
+	src := string(probeGraphSource)
+	start := strings.Index(src, "  static func readable(")
+	if start < 0 {
+		t.Fatal("graph.swift has no readable()")
+	}
+	// The function ends at the first line that closes it at its own indentation.
+	end := strings.Index(src[start:], "\n  }\n")
+	if end < 0 {
+		t.Fatal("readable() has no end")
+	}
+	fn := src[start : start+end+len("\n  }\n")]
+	dir := t.TempDir()
+	main := "import Foundation\nenum G {\n" + fn + `}
+let d = try! JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: CommandLine.arguments[1])!) as! [String: String]
+var bad = 0
+for (k, v) in d.sorted(by: { $0.key < $1.key }) where G.readable(k) != v {
+  bad += 1
+  print("readable(\(k))\n  = \(G.readable(k))\n  want \(v)")
+}
+exit(bad == 0 ? 0 : 1)
+`
+	if err := os.WriteFile(filepath.Join(dir, "main.swift"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "readable")
+	if out, err := exec.Command("swiftc", "-o", bin, filepath.Join(dir, "main.swift")).CombinedOutput(); err != nil {
+		t.Fatalf("swiftc: %v\n%s", err, out)
+	}
+	golden, _ := filepath.Abs("testdata/readable-types.json")
+	if out, err := exec.Command(bin, golden).CombinedOutput(); err != nil {
+		t.Errorf("readable() differs from SwiftUI's readableType:\n%s", out)
+	}
+}
+
 func TestProbeDumpThatTakesTheAppDownExcludesThatHostClass(t *testing.T) {
 	s, _ := newProbeSession(t)
 	p := startFakeProbe(t, s.UDID, 42)
@@ -310,5 +353,80 @@ func TestProbeCrashFromAnEarlierLaunchIsIgnored(t *testing.T) {
 	s.probeFailed(old, &ProbeCrash{Class: "OldHostingView", Err: io.EOF})
 	if st := s.ProbeStatus(); len(st.Excluded) != 0 || strings.Contains(st.Reason, "OldHostingView") {
 		t.Fatalf("a stale dump's crash reached the new launch: %+v", st)
+	}
+}
+
+func TestProbeGraphLayoutChangeIsReportedWithAWorkaround(t *testing.T) {
+	s, _ := newProbeSession(t)
+	p := startFakeProbe(t, s.UDID, 42)
+	// A new iOS whose view graph the Mirror reader no longer knows: the host
+	// comes back without a graph and says why.
+	var dump map[string]any
+	if err := json.Unmarshal(p.dump, &dump); err != nil {
+		t.Fatal(err)
+	}
+	dump["meta"].(map[string]any)["os"] = "iOS 27.0"
+	for _, h := range dump["hosts"].([]any) {
+		host := h.(map[string]any)
+		host["graph"] = []any{}
+		host["info"].(map[string]any)["graphError"] = "SwiftUI's view debug data no longer has the layout the probe reads"
+	}
+	p.dump, _ = json.Marshal(dump)
+	if _, err := handle(t, s, "launch", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.probeWait(5 * time.Second)
+	r, err := handle(t, s, "snapshot", SnapshotArgs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := r["text"].(string)
+	for _, want := range []string{"[Probe]", "iOS 27.0", "no longer has the layout", "SIGHTMAP_PROBE_GRAPH=json"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("snapshot does not say %q:\n%s", want, text)
+		}
+	}
+	if st := s.ProbeStatus(); !strings.Contains(st.GraphError, "iOS 27.0") {
+		t.Errorf("status GraphError = %q", st.GraphError)
+	}
+}
+
+// The warning describes the latest dump: the warm-up sets it on its own, and a
+// dump that reads cleanly clears it.
+func TestProbeGraphErrorFollowsTheLatestDump(t *testing.T) {
+	s, h := newProbeSession(t)
+	p := startFakeProbe(t, s.UDID, 42)
+	clean := p.dump
+	var dump map[string]any
+	if err := json.Unmarshal(p.dump, &dump); err != nil {
+		t.Fatal(err)
+	}
+	for _, hh := range dump["hosts"].([]any) {
+		host := hh.(map[string]any)
+		host["graph"] = []any{}
+		host["info"].(map[string]any)["graphError"] = "no longer has the layout"
+	}
+	p.dump, _ = json.Marshal(dump)
+	if _, err := handle(t, s, "launch", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.probeWait(5 * time.Second)
+	waitFor(t, "the warm-up's graph error", func() bool { return s.ProbeStatus().GraphError != "" })
+
+	p.dump = clean
+	h.describe.Root.Children[0].Label += " changed" // a new layout, so the next read dumps
+	if _, err := handle(t, s, "snapshot", SnapshotArgs{}); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.ProbeStatus(); st.GraphError != "" {
+		t.Errorf("a clean dump left the warning: %q", st.GraphError)
+	}
+}
+
+func TestProbeLaunchEnvPassesTheGraphFallbackOn(t *testing.T) {
+	t.Setenv("SIGHTMAP_PROBE_GRAPH", "json")
+	env := strings.Join(ProbeLaunchEnv("/p.dylib", "/p.sock"), " ")
+	if !strings.Contains(env, "SIGHTMAP_PROBE_GRAPH=json") {
+		t.Errorf("launch env %q does not carry SIGHTMAP_PROBE_GRAPH", env)
 	}
 }

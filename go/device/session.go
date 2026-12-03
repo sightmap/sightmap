@@ -810,6 +810,8 @@ func (s *Session) snapshot(ctx context.Context, a SnapshotArgs) (*SnapshotResult
 	text := snap.Render(RenderOpts{IncludeOffscreen: a.IncludeOffscreen, UDID: s.UDID, AccessibilityOn: s.accessibilityOn(ctx)})
 	if st := s.ProbeStatus(); st != nil && !snap.ProbeMerged && !snap.Overlay {
 		text += "\n\n" + probeNote(st)
+	} else if st != nil && st.GraphError != "" && !snap.Overlay {
+		text += "\n\n[Probe] " + st.GraphError
 	}
 	if a.Out != "" {
 		if err := writeFileAtomic(a.Out, []byte(text+"\n")); err != nil {
