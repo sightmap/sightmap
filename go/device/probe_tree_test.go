@@ -52,13 +52,44 @@ func outline(n *RawElement, depth int, out *[]string) {
 	}
 }
 
+// findByID returns the first element at or under e with identifier id.
+func findByID(e *RawElement, id string) *RawElement {
+	if e.Identifier == id {
+		return e
+	}
+	for _, c := range e.Children {
+		if f := findByID(c, id); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// hasLabel reports whether an element below e has the label.
+func hasLabel(e *RawElement, label string) bool {
+	for _, c := range e.Children {
+		if c.Label == label || hasLabel(c, label) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestProbeTreeBurrito(t *testing.T) {
 	for _, screen := range []string{"01-signin", "02-menu", "03-orders", "04-account", "05-cart"} {
 		d := burritoDump(t, screen)
 		root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d.Meta.AX, d.Meta.Screen)
 		var lines []string
 		outline(root, 0, &lines)
-		t.Logf("%s\n%s", screen, strings.Join(lines, "\n"))
+		got := strings.Join(lines, "\n")
+		if len(lines) == 0 {
+			t.Errorf("%s: empty tree", screen)
+		}
+		for _, bad := range []string{"AdditionalDimmingOverlay", "#🌯 Burrito Co."} {
+			if strings.Contains(got, bad) {
+				t.Errorf("%s: tree has %q:\n%s", screen, bad, got)
+			}
+		}
 	}
 }
 
@@ -72,10 +103,33 @@ func TestProbeTreeBurritoMenu(t *testing.T) {
 	var lines []string
 	outline(root, 0, &lines)
 	got := strings.Join(lines, "\n")
-	for _, want := range []string{"group#menu.list", "  group#menu.card.classic-burrito", "button#menu.tab.all", "    button#menu.cart", "button#tab.menu"} {
-		if !strings.Contains(got, strings.TrimLeft(want, " ")) {
+	for _, want := range []string{"group#menu.list", "group#menu.card.classic-burrito", "button#menu.tab.all", "button#menu.cart", "button#tab.menu"} {
+		if !strings.Contains(got, want) {
 			t.Errorf("tree has no %q:\n%s", want, got)
 		}
+	}
+	// The cards are inside the list, and a card holds its own texts: that
+	// nesting is what the change is for, and a flat Contains check can't see it.
+	list := findByID(root, "menu.list")
+	if list == nil {
+		t.Fatalf("no menu.list:\n%s", got)
+	}
+	var cards []*RawElement
+	var collect func(e *RawElement)
+	collect = func(e *RawElement) {
+		if strings.HasPrefix(e.Identifier, "menu.card.") {
+			cards = append(cards, e)
+		}
+		for _, c := range e.Children {
+			collect(c)
+		}
+	}
+	collect(list)
+	if len(cards) != 6 {
+		t.Errorf("menu.list holds %d cards, want 6:\n%s", len(cards), got)
+	}
+	if burrito := findByID(list, "menu.card.classic-burrito"); burrito == nil || !hasLabel(burrito, "Classic Burrito") {
+		t.Errorf("the Classic Burrito card does not hold its own text:\n%s", got)
 	}
 	for _, bad := range []string{"AdditionalDimmingOverlay", "#🌯 Burrito Co."} {
 		if strings.Contains(got, bad) {

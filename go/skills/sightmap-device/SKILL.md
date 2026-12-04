@@ -263,10 +263,12 @@ views:
   knows under the row: an experimental `view[type="ProductRow"]` node with the
   view's stored fields as attributes, and one `text` node per Text with
   `field="<stored field>"` (plus the unformatted `value` and a `format` for
-  `Text(value, format:)`). Don't write definitions by `view[type=…]`: SwiftUI's
+  `Text(value, format:)`). The snapshot is also built from the app's own
+  accessibility tree, so its container ids (`menu.list`, `menu.card.*`) and
+  nesting appear only with `--probe`; without it a selector on one of those
+  ids finds nothing. Don't write definitions by `view[type=…]`: SwiftUI's
   graph inlines your views and names them only sometimes, so the node is
-  missing on some screens, and it is expected to go when `device` builds its
-  tree from the view graph. Read the Texts through child components, exactly:
+  missing on some screens. Read the Texts through child components, exactly:
 
   ```yaml
   - name: ProductRow
