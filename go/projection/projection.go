@@ -281,12 +281,13 @@ func fold(n *Node) *Node {
 		n.Kind = KindText
 	}
 
-	// An id group of identical (or unnamed) buttons is that one button.
+	// An id group of identical (or unnamed) buttons is that one button. A
+	// button with an id of its own is a control the app named, so it stays.
 	if n.Kind == KindGroup && n.ID != "" && len(n.Kids) > 0 {
 		all, text := true, ""
 		names := map[string]bool{}
 		for _, k := range n.Kids {
-			if k.Kind != KindButton || !isLeaf(k) {
+			if k.Kind != KindButton || !isLeaf(k) || (k.ID != "" && k.ID != n.ID) {
 				all = false
 				break
 			}

@@ -34,10 +34,10 @@ func normalize(n *Node) {
 
 // TestBurritoFixtures projects each screen's two producers' inputs (the probe's
 // in-process accessibility tree, and a Fullstory capture read by lidar) and
-// checks the result against the expected tree. The expected trees were produced
-// by the reference implementation (a Python prototype) and reviewed by hand;
-// they differ between producers only where one sees something the other cannot
-// (see TestBurritoProducersAgree).
+// checks the result against the expected tree. The expected trees were first
+// produced by a Python prototype that is not in this repo, so they are
+// maintained by hand; they differ between producers only where one sees
+// something the other cannot (see TestBurritoProducersAgree).
 func TestBurritoFixtures(t *testing.T) {
 	ins, _ := filepath.Glob("testdata/burrito/*.in.json")
 	if len(ins) == 0 {
@@ -99,6 +99,9 @@ func TestRules(t *testing.T) {
 			[]string{`text#t "a"`}},
 		{"navigation takes its heading", root(&Node{Kind: KindNavigation, Kids: []*Node{{Kind: KindHeading, Text: "Cart"}}}),
 			[]string{`navigation "Cart"`}},
+		{"an id group of buttons with ids of their own stays", root(&Node{Kind: KindGroup, ID: "list", Kids: []*Node{
+			{Kind: KindButton, ID: "a", Text: "Delete"}, {Kind: KindButton, ID: "b", Text: "Delete"}}}),
+			[]string{`group#list`, `  button#a "Delete"`, `  button#b "Delete"`}},
 		{"nodes with an app id stay", root(&Node{Kind: KindGroup, ID: "menu.list", Kids: []*Node{{Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}),
 			[]string{`group#menu.list`, `  text "a"`, `  text "b"`}},
 		// The account screen's switch as the plugin capture records it: the type
@@ -174,7 +177,7 @@ func keys(n *Node, m map[string]int) {
 // fixtures carry them as they came off the screen.
 var residuals = map[string][]string{
 	"02-menu": {
-		"device only: text:Three soft corn tortillas with…", // AX truncates a long label; capture has it whole
+		"device only: text:Three soft corn tortillas with…", // the capture cuts a long label to "..."; the accessibility tree has it whole
 		"lidar only: text:🌯 Burrito Co.",                    // navigation title drawn by UIKit
 		"lidar only: text:Three soft corn tortillas with",
 		"lidar only: text:Cart",
@@ -224,8 +227,8 @@ func TestBurritoProducersAgree(t *testing.T) {
 	}
 }
 
-// prefixed reports whether d matches a residual up to a truncated label: AX
-// shortens long labels with an ellipsis, so the text key differs in its tail.
+// prefixed reports whether d matches a residual up to a truncated label: the
+// capture cuts a long label to "...", so the two text keys differ in their tail.
 func prefixed(want map[string]bool, d string) bool {
 	for w := range want {
 		a, b := strings.TrimSuffix(w, "…"), strings.TrimSuffix(d, "…")
