@@ -72,6 +72,8 @@ type probeState struct {
 	ready  chan struct{}
 	key    string
 	items  []*probeItem
+	ax     []*ProbeAX // the dump's accessibility trees, one per window
+	screen Size
 	// excluded outlives launches: a class that took the app down once would
 	// again.
 	excluded []string
@@ -88,7 +90,7 @@ func (s *Session) probeLaunched(pid int) {
 	gen := p.gen
 	ready := make(chan struct{})
 	p.ready = ready
-	p.key, p.items = "", nil
+	p.key, p.items, p.ax = "", nil, nil
 	p.status = ProbeStatus{State: "starting", Dylib: s.Probe, Socket: s.probeSocket(), Excluded: p.excluded}
 	p.mu.Unlock()
 	go s.probeWarmup(gen, pid, ready)
@@ -225,7 +227,7 @@ const (
 func (s *Session) probeDumpArgs() map[string]any {
 	s.probe.mu.Lock()
 	defer s.probe.mu.Unlock()
-	return map[string]any{"swiftui": true, "onScreen": true, "skipClasses": append([]string{}, s.probe.excluded...)}
+	return map[string]any{"ax": true, "swiftui": true, "onScreen": true, "skipClasses": append([]string{}, s.probe.excluded...)}
 }
 
 // probeFailed records a dump that took the app down, so later dumps leave that
@@ -259,10 +261,10 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 	p := &s.probe
 	p.mu.Lock()
 	if p.key == key && p.items != nil {
-		items := p.items
+		items, ax, screen := p.items, p.ax, p.screen
 		p.status.CacheHits++
 		p.mu.Unlock()
-		MergeProbe(d, items, s.mergeOptions())
+		s.applyProbe(d, items, ax, screen)
 		return true
 	}
 	state, gen := p.status.State, p.gen
@@ -295,7 +297,7 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 			stat.Truncated++
 		}
 	}
-	MergeProbe(d, items, s.mergeOptions())
+	s.applyProbe(d, items, dump.Meta.AX, dump.Meta.Screen)
 	stat.TotalMS = time.Since(started).Milliseconds()
 	// Publish this dump's results, its graph error included (empty when the
 	// graph read cleanly), only if the app it came from is still the one
@@ -304,7 +306,7 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 	logErr := false
 	if p.gen == gen {
 		logErr = ge != "" && ge != p.status.GraphError
-		p.key, p.items = key, items
+		p.key, p.items, p.ax, p.screen = key, items, dump.Meta.AX, dump.Meta.Screen
 		p.status.LastDump = stat
 		p.status.GraphError = ge
 		p.status.Dumps++
@@ -318,17 +320,31 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 	return true
 }
 
+// applyProbe shapes d with a dump: the in-process accessibility tree replaces
+// the out-of-process one, which cannot see an element's container ids, and the
+// SwiftUI graph's app views and Texts are merged under its elements.
+func (s *Session) applyProbe(d *Describe, items []*probeItem, ax []*ProbeAX, screen Size) {
+	if root := ProbeTree(d.Root, ax, cmp.Or(screen, d.Screen)); root != nil {
+		d.Root = root
+	}
+	MergeProbe(d, items, s.mergeOptions())
+}
+
 func (s *Session) mergeOptions() MergeOptions {
 	return MergeOptions{Fields: s.ProbeFields != ProbeFieldsNone}
 }
 
 // describeKey fingerprints the out-of-process tree: every element's role,
-// identifier, label, value and frame. A dump is reused while it is unchanged.
+// identifier, label, value, frame, enabled state and traits. A dump is reused
+// while it is unchanged. Enabled and traits are in the key because the cached
+// dump's tree supplies them (a disabled button, the selected tab): a change
+// that moves nothing, like Checkout becoming enabled, must still re-dump.
 func describeKey(d *Describe) string {
 	h := fnv.New64a()
 	var walk func(e *RawElement)
 	walk = func(e *RawElement) {
-		fmt.Fprintf(h, "%s|%s|%s|%s|%s|%.0f,%.0f,%.0f,%.0f\n", e.Type, e.Role, e.Identifier, e.Label, e.Value, e.Frame.X, e.Frame.Y, e.Frame.W, e.Frame.H)
+		enabled := e.Enabled == nil || *e.Enabled
+		fmt.Fprintf(h, "%s|%s|%s|%s|%s|%.0f,%.0f,%.0f,%.0f|%t|%s\n", e.Type, e.Role, e.Identifier, e.Label, e.Value, e.Frame.X, e.Frame.Y, e.Frame.W, e.Frame.H, enabled, strings.Join(e.Traits, ","))
 		for _, c := range e.Children {
 			walk(c)
 		}
