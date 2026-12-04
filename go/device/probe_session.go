@@ -335,12 +335,16 @@ func (s *Session) mergeOptions() MergeOptions {
 }
 
 // describeKey fingerprints the out-of-process tree: every element's role,
-// identifier, label, value and frame. A dump is reused while it is unchanged.
+// identifier, label, value, frame, enabled state and traits. A dump is reused
+// while it is unchanged. Enabled and traits are in the key because the cached
+// dump's tree supplies them (a disabled button, the selected tab): a change
+// that moves nothing, like Checkout becoming enabled, must still re-dump.
 func describeKey(d *Describe) string {
 	h := fnv.New64a()
 	var walk func(e *RawElement)
 	walk = func(e *RawElement) {
-		fmt.Fprintf(h, "%s|%s|%s|%s|%s|%.0f,%.0f,%.0f,%.0f\n", e.Type, e.Role, e.Identifier, e.Label, e.Value, e.Frame.X, e.Frame.Y, e.Frame.W, e.Frame.H)
+		enabled := e.Enabled == nil || *e.Enabled
+		fmt.Fprintf(h, "%s|%s|%s|%s|%s|%.0f,%.0f,%.0f,%.0f|%t|%s\n", e.Type, e.Role, e.Identifier, e.Label, e.Value, e.Frame.X, e.Frame.Y, e.Frame.W, e.Frame.H, enabled, strings.Join(e.Traits, ","))
 		for _, c := range e.Children {
 			walk(c)
 		}

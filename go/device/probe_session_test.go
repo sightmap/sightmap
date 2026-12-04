@@ -169,6 +169,17 @@ func TestProbeSessionWarmsUpCachesAndRefetchesOnChange(t *testing.T) {
 	if n := p.dumps.Load(); n != 3 {
 		t.Fatalf("dumps after the layout changed = %d, want 3", n)
 	}
+
+	// So is a state change that moves nothing: the cached dump's tree carries
+	// enabled and Selected, so reusing it would show the old state.
+	off := false
+	h.describe.Root.Children[3].Enabled = &off
+	if _, err := handle(t, s, "snapshot", SnapshotArgs{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := p.dumps.Load(); n != 4 {
+		t.Fatalf("dumps after a row was disabled = %d, want 4", n)
+	}
 }
 
 func TestProbeTargetOnlyTheProbeShowsIsResolvedAndKeptOutOfTheRunLog(t *testing.T) {
