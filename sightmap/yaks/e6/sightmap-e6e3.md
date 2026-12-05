@@ -20,11 +20,11 @@ Review requested of you by @chandlervdw: https://github.com/sightmap/sightmap/pu
 
 *delta*
 
-Re-requested after `sightmap-1add` was sheared (that yak held the earlier look at these three; its checklist is in [iOS view trees, sightmap and Fullstory](/doks/topics/ios-view-trees.md)). Triage from PR metadata only, no diff read:
+Re-requested after `sightmap-1add` was sheared (that yak held the earlier look at these three; its checklist is in [iOS view trees, sightmap and Fullstory](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-view-trees.md)). Triage from PR metadata only, no diff read:
 
 - #522 is the base of the iOS half: +10266/-53, so the biggest thing in the queue. Chandler and `indent` have each commented several times, and `jurassix` is also requested.
 - #523 (+2928/-28) and #532 (+2677/-23) sit on it. #532 is all green; #523 has one check still pending.
-- Order: #522, then #523, then #532. Landing order of the whole stack is still an open item in [iOS: aligning sightmap device and lidar component trees](/doks/topics/ios-device-lidar-alignment.md).
+- Order: #522, then #523, then #532. Landing order of the whole stack is still an open item in [iOS: aligning sightmap device and lidar component trees](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-device-lidar-alignment.md).
 
 #### 2026-12-02T17:13:01Z
 

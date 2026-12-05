@@ -6,5 +6,7 @@ type: task
 priority: 2
 created: '2026-09-20T14:46:45Z'
 tags:
-- snapshot,capture,cleanup
+- snapshot
+- capture
+- cleanup
 ---

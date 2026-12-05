@@ -6,7 +6,8 @@ type: docs
 priority: 2
 created: '2026-09-02T17:56:36Z'
 tags:
-- docs,authoring
+- docs
+- authoring
 source: https://github.com/sightmap/sightmap/issues/307
 ---
 

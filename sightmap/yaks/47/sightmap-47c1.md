@@ -13,7 +13,7 @@ tags:
 source: https://fullstory.atlassian.net/browse/FSNEXT-770
 ---
 
-Question from the iOS review ([sightmap-1add](/sightmap/yaks/1a/sightmap-1add.md)): is there a viable path to congruent trees from the simulator without the Fullstory SDK? Our measurements say the CALayer tree, Fullstory's recorded tree and the accessibility tree are projections of one structure (see [How congruent are the trees?](/doks/topics/ios-view-trees.md#how-congruent-are-the-trees)), and the layer dump has no identifiers or text.
+Question from the iOS review ([sightmap-1add](/sightmap/yaks/1a/sightmap-1add.md)): is there a viable path to congruent trees from the simulator without the Fullstory SDK? Our measurements say the CALayer tree, Fullstory's recorded tree and the accessibility tree are projections of one structure (see [How congruent are the trees?](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-view-trees.md#how-congruent-are-the-trees)), and the layer dump has no identifiers or text.
 
 Prototype, in throwaway copies only: join the in-process accessibility elements to the layer dump by frame, and measure against Fullstory's recorded tree on the potemkin Burrito apps (FS-free) and Storefront. Success is how often the join puts the right identifier on the right layer, and what is left over.
 

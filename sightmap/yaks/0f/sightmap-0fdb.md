@@ -65,7 +65,7 @@ moved: hairy -> shaving
 
 *delta:iOS-Sightmaps*
 
-Written up for Chandler and Maciej: [iOS: aligning sightmap device and lidar component trees](/doks/topics/ios-device-lidar-alignment.md): the Burrito menu three ways, ids reaching each tool (device 59 of 59, stock SDK 26, plugin 59), the four changes, caveats. PRs: #561 (projection package, draft, one commit + a small follow-up), #562 (device builds its tree from the in-process tree, draft, stacked on #532, also carries #561 until it lands).
+Written up for Chandler and Maciej: [iOS: aligning sightmap device and lidar component trees](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-device-lidar-alignment.md): the Burrito menu three ways, ids reaching each tool (device 59 of 59, stock SDK 26, plugin 59), the four changes, caveats. PRs: #561 (projection package, draft, one commit + a small follow-up), #562 (device builds its tree from the in-process tree, draft, stacked on #532, also carries #561 until it lands).
 
 #### 2026-11-24T22:23:12Z
 

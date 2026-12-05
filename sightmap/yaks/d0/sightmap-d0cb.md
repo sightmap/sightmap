@@ -7,7 +7,8 @@ priority: 2
 created: '2026-09-02T12:59:17Z'
 parent: sightmap-5a89
 tags:
-- browser,dx
+- browser
+- dx
 ---
 
 Two coupled footguns in cmd_browser_start.go extension handling, hit loading multiple extensions into a CfT instance (sightmap overlay + sightkick + a Web Store tool):

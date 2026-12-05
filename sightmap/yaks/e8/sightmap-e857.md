@@ -15,7 +15,7 @@ source: https://fullstory.atlassian.net/browse/FSNEXT-769
 
 Found while reviewing the iOS stack ([sightmap-1add](/sightmap/yaks/1a/sightmap-1add.md)). `sightmap device start --probe` takes Storefront down every time it reads the product detail screen or the Favorites tab: SwiftUI traps in `_ViewDebug.Data.SerializedAttribute.encode` (`JSONEncoder.unkeyedContainer()`), inside the probe's `makeViewDebugData` call.
 
-Findings so far are in [the wiki page](/doks/topics/ios-view-trees.md#the-probe-crash). Goal: find the exact trigger, and decide what the probe (or the PR's docs) should do about it. Experiments run on a local branch of the sightmap worktree and in throwaway copies of Storefront; nothing is pushed.
+Findings so far are in [the wiki page](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-view-trees.md#the-probe-crash). Goal: find the exact trigger, and decide what the probe (or the PR's docs) should do about it. Experiments run on a local branch of the sightmap worktree and in throwaway copies of Storefront; nothing is pushed.
 
 #### 2026-11-03T17:41:47Z
 

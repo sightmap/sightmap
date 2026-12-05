@@ -20,7 +20,7 @@ Let's look over these changes and get it running locally so we can test everythi
 
 *delta:ksQQ7XXn8LWZS_SVA7rO2UYxbZLOAEE_fZIBxBCA*
 
-Review prep: Joel's earlier evaluation of #522 and #523 against the Storefront SwiftUI app is now a wiki page, [iOS view trees, sightmap and Fullstory](/doks/topics/ios-view-trees.md).
+Review prep: Joel's earlier evaluation of #522 and #523 against the Storefront SwiftUI app is now a wiki page, [iOS view trees, sightmap and Fullstory](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-view-trees.md).
 
 Use these as the review checklist (details and samples on the page):
 
@@ -52,7 +52,7 @@ Checkpoint: stack built and exercised locally; code review not started.
 
 - **Stack:** #522 base, #523 (network) on it, #532 (`--probe`) on #523. Also open, not looked at: #524 and #526 (Android). All three tips build and pass `go test ./...`.
 - **Local refs** in the sightmap worktree: `pr-522`, `pr-523`, `pr-532`, built to `/tmp/sm/<n>/sightmap`. Storefront builds: `projects/storefront/build/DerivedData` and `DerivedData-gta`.
-- **Findings** are in [Chandler's stack against these findings](/doks/topics/ios-view-trees.md#chandlers-stack-against-these-findings). Short version: tabs, selected state and the socket path are fixed; `--probe` gives exact title, brand and price without `get-task-allow`; but the probe crashed the app on the product detail screen.
+- **Findings** are in [Chandler's stack against these findings](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-view-trees.md#chandlers-stack-against-these-findings). Short version: tabs, selected state and the socket path are fixed; `--probe` gives exact title, brand and price without `get-task-allow`; but the probe crashed the app on the product detail screen.
 
 Next: read the diffs (start with `go/device/probe*.go` and `probe/probe.m`), retry the crash, and decide what to say to Chandler.
 
@@ -60,7 +60,7 @@ Next: read the diffs (start with `go/device/probe*.go` and `probe/probe.m`), ret
 
 *delta-agent*
 
-Code-review pass over #522, #523 and #532 done; findings are in [Code review of Chandler's stack](/doks/topics/ios-view-trees.md#code-review-of-chandlers-stack).
+Code-review pass over #522, #523 and #532 done; findings are in [Code review of Chandler's stack](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-view-trees.md#code-review-of-chandlers-stack).
 
 - **Main finding:** `--probe` crashes Storefront deterministically on the product detail screen and the Favorites tab. The trap is inside SwiftUI's `_ViewDebug.Data.SerializedAttribute.encode`. Replacing the one `@Query` on the detail screen made the dump succeed, so SwiftData `@Query` is the likely trigger (not isolated on Favorites). Crash reports: `~/Library/Logs/DiagnosticReports/Storefront-*.ips`.
 - **Passes:** `go test ./...` at all three tips; `TestE2E` at #532 on iOS 26.0 (192 s); run-log redaction checked with a real sign-in; the bot's findings all have fix commits.
@@ -184,7 +184,7 @@ Correction to the note above: it says the probe crashes on detail, favorites and
 
 *delta:iOS Sightmaps*
 
-Checked the stack against our earlier notes (written into [What the stack took from these notes](/doks/topics/ios-view-trees.md#what-the-stack-took-from-these-notes)).
+Checked the stack against our earlier notes (written into [What the stack took from these notes](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-view-trees.md#what-the-stack-took-from-these-notes)).
 
 - **Same heads as we tested:** #522 `9843c66`, #523 `4617fbb`, #532 `73809b6`, all last pushed Nov 2; nothing newer on Chandler's branches. Not tested: Android (#524, #526). #528 (page-name routes) is a separate PR, not in the stack.
 - **Fullstory:** the stack never touches it, by design (#522: "no dependency on any analytics or session-replay SDK"). Storefront's instrumentation (`FS.page`, `fsUnmask`, `fsExclude`, `identify`) is unused by `sightmap device`, and the app has no `fsSetAttribute` hooks.
@@ -197,7 +197,7 @@ The comparison against Fullstory's recorded tree (previous note) used #522 witho
 
 *delta-agent*
 
-Read Chandler's two Indent threads (iOS Research, the coordinator, and Local iOS Research, the working session) through the Indent GraphQL API with Joel's stored login, read-only. Summary and the path he took are in [How the iOS and Android sightmap device PRs came about](/doks/topics/chandler-ios-sightmap-path.md).
+Read Chandler's two Indent threads (iOS Research, the coordinator, and Local iOS Research, the working session) through the Indent GraphQL API with Joel's stored login, read-only. Summary and the path he took are in [How the iOS and Android sightmap device PRs came about](https://github.com/cowpaths/joel/blob/yaks/doks/topics/chandler-ios-sightmap-path.md).
 
 Points that matter for the review:
 
@@ -210,7 +210,7 @@ Points that matter for the review:
 
 *delta-agent*
 
-Read the SDK's own SwiftUI mechanism and Chandler's C1 prototype against our notes (findings in [The SDK's own SwiftUI mechanism](/doks/topics/ios-view-trees.md#the-sdks-own-swiftui-mechanism-and-where-the-three-meet)).
+Read the SDK's own SwiftUI mechanism and Chandler's C1 prototype against our notes (findings in [The SDK's own SwiftUI mechanism](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-view-trees.md#the-sdks-own-swiftui-mechanism-and-where-the-three-meet)).
 
 - **Maciej's point, precisely:** the SDK does not read SwiftUI's view graph. It rewrites the customer's source (`FullStorySwiftUIWrapper`, pre-build) so `Text` becomes `__FsSText`, `.accessibilityIdentifier` becomes `.__FsSaccessibilityIdentifier`, and each view struct is tagged with its name; every proxy hides its tag in a `.shadow(radius:x:)` value that the scanner decodes. That records type names and the Text string as it appears on screen.
 - **Storefront does not use it.** No transform build phase, no `FSSwiftUISelectors`, selector version 2. So the session we compared had none of this. Turning V4 on is the missing fourth column.
@@ -223,7 +223,7 @@ Read the SDK's own SwiftUI mechanism and Chandler's C1 prototype against our not
 
 *delta:iOS Sightmaps*
 
-Congruence test (full write-up: [How congruent are the trees?](/doks/topics/ios-view-trees.md#how-congruent-are-the-trees); data and scripts: `ios-congruence.tgz`, attached).
+Congruence test (full write-up: [How congruent are the trees?](https://github.com/cowpaths/joel/blob/yaks/doks/topics/ios-view-trees.md#how-congruent-are-the-trees); data and scripts: `ios-congruence.tgz`, attached).
 
 **Heads-up on the farm:** the wiki was renamed to `doks/` by Joel's commit `775a06f` (15:02 today) and `yaks` is now 0.0.32 with `yaks dok …` in place of `yaks page …`. My earlier notes link `/wiki/...`; those links are now stale. I did not rewrite them.
 
@@ -240,7 +240,7 @@ Two runs joined worse (login 79%, cart 65%); not diagnosed.
 
 *delta:ksQQ7XXn8LWZS_SVA7rO2UYxbZLOAERQaZIBxBCA*
 
-Saved Maciej's SelectorLab report (a Compose app, `sightmap device` on a Pixel 9a against the Subtext tree, SDK auto-selectors on and off) as source `sources/2026-11-04-78596805`, and wrote [Android and Compose](/doks/topics/android-compose-selectors.md): what we checked, what it adds to the iOS picture, and what it suggests.
+Saved Maciej's SelectorLab report (a Compose app, `sightmap device` on a Pixel 9a against the Subtext tree, SDK auto-selectors on and off) as source `sources/2026-11-04-78596805`, and wrote [Android and Compose](https://github.com/cowpaths/joel/blob/yaks/doks/topics/android-compose-selectors.md): what we checked, what it adds to the iOS picture, and what it suggests.
 
 - **Checked:** the "drops `heading()` and `stateDescription`" claim is not a drop in #526. The reader parses `uiautomator dump`, whose per-node attributes are fixed and do not include them. A different reader would be needed.
 - **Checked:** the `testTagsAsResourceId` limit is documented in #526 and the snapshot says so.
