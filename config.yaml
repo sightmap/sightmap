@@ -1,8 +1,7 @@
-herd: yak
+herd: sightmap
 default_type: task
 default_priority: 3
 vim_mode: true
 
 herds:
   sightmap:
-  yak:
