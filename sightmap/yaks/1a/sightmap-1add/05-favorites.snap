@@ -1,0 +1,16 @@
+[No view matched]
+
+--- component tree ---
+
+1 application "Storefront"
+  2 heading "Favorites"
+  3 text "No Favorites"
+  4 text "Tap the heart on a product to save it here."
+  5 other "Tab Bar"
+    6 tab[identifier="bag"] "Shop" value="0"
+    7 tab[identifier="heart"] "Favorites" value="1" (selected)
+    8 tab[identifier="cart"] "Cart" value="0"
+    9 tab[identifier="person.crop.circle"] "Account" value="0"
+
+[Coverage] (visible only)
+4 interactive · 0 direct T1 (0%) · 0 scoped T2 (0%) · 4 orphaned T3 ✗

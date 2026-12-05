@@ -1,0 +1,23 @@
+---
+id: sightmap-b688
+title: 'get/expect: built-in value (a form control''s live value, the spec''s reserved AX fallback)'
+status: hairy
+type: task
+priority: 3
+created: '2026-11-26T01:36:25Z'
+parent: sightmap-cd4b
+tags:
+- plumb-pilot
+---
+
+#### 2026-11-26T01:36:26Z
+
+*tracker-design*
+
+field() in cmd_browser_state.go offers text, visible, focused and the box, but not value, although the extracted tree carries ComponentNode.Value (a control's live value) and the schema reserves 'value' as the AX-value fallback 'even without a declaration'. A corpus property with from: dom.attr path: value reads the initial attribute, not what the user typed; dom.state has no value. So checks eval input.value (8 checks in one ledger file). Fix: componentState gets Value from n.Value (for a component whose root isn't the control, the first descendant control's value, like focused counts descendants); field() serves it after corpus props; get prints it when non-empty; expect --prop value=... and get --as work. Test on an input, a textarea and a select, and on a wrapper component holding one.
+
+#### 2026-12-03T23:56:29Z
+
+*tracker-design*
+
+Still the largest blocker by count: ~51 checks read an input's value through eval (structured-design schema pass, 2026-12-03).

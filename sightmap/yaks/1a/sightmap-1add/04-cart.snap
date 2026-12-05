@@ -1,0 +1,17 @@
+[No view matched]
+
+--- component tree ---
+
+1 application "Storefront"
+  2 heading "Cart"
+  3 text "Your Cart Is Empty"
+  4 text "Products you add will appear here."
+  5 button[identifier="cart.checkout"] "Checkout" (disabled)
+  6 other "Tab Bar"
+    7 tab[identifier="bag"] "Shop" value="0"
+    8 tab[identifier="heart"] "Favorites" value="0"
+    9 tab[identifier="cart"] "Cart" value="1" (selected)
+    10 tab[identifier="person.crop.circle"] "Account" value="0"
+
+[Coverage] (visible only)
+5 interactive · 0 direct T1 (0%) · 0 scoped T2 (0%) · 5 orphaned T3 ✗

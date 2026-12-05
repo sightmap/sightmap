@@ -1,0 +1,91 @@
+---
+id: sightmap-cd4b
+title: browser gaps from the Plumb T1 pilot
+status: shaving
+type: task
+priority: 2
+created: '2026-11-16T21:48:47Z'
+tags:
+- browser
+- plumb-pilot
+prs:
+- https://github.com/sightmap/sightmap/pull/564
+- https://github.com/sightmap/sightmap/pull/565
+- https://github.com/sightmap/sightmap/pull/566
+---
+
+Workarounds needed while validating Plumb (potemkin village/plumb) journeys and rubric with sightmap browser at main@1bbc75f. One child per gap; each says what I had to do instead. Context: potemkin-b126 (journeys), potemkin-3d72 (rubric audit). Related earlier umbrella: [sightmap-530e](/sightmap/yaks/53/sightmap-530e.md) (Voyager run).
+
+#### 2026-11-21T16:23:17Z
+
+*Joel Webber · kind: move · from: hairy · to: shaving*
+
+moved: hairy -> shaving
+
+#### 2026-11-21T22:24:15Z
+
+*tracker-design*
+
+locateForClick did scrollIntoView(inline:center), which scrolls overflow:hidden ancestors. A tooltip (500 ms hover) overflowing the toolbar widened it, the scroll moved the content, the tooltip closed, scroll snapped back, and the click landed 68px left (Display instead of Details). Fixed on branch click-stays-put (3d74a6e, stacked on expect-lists): on-screen targets are not scrolled; others use inline:nearest. Verified 4/4 alternating clicks on the Plumb cycle Details toggle (was 1/2). Found by the census pre-pass (potemkin-816a); the old check had worked around it with eval.
+
+#### 2026-11-21T22:24:17Z
+
+*tracker-design*
+
+Session started at http://localhost:6810/inbox; 'navigate /team/WEB/cycles?latency=0 --settle' printed nothing useful and the page stayed on /inbox (second relative navigate after the first). With the absolute URL it worked. Expected: resolve against the current origin, or fail loudly. Seen 2026-11-21 while smoke-testing the pre-pass binary (expect-lists).
+
+#### 2026-11-21T22:24:34Z
+
+*tracker-design*
+
+(The two notes above at 22:24 were meant for [sightmap-6a9d](/sightmap/yaks/6a/sightmap-6a9d.md) and [sightmap-f7ab](/sightmap/yaks/f7/sightmap-f7ab.md); ignore them here.)
+
+#### 2026-11-24T17:51:58Z
+
+*Joel Webber · kind: move · from: shaving · to: hairy*
+
+moved: shaving -> hairy
+
+#### 2026-11-24T18:04:23Z
+
+*tracker-design*
+
+2026-11-24: #560 merged (squash, 8286231). Restacked the 9 follow-up branches onto main as a straight chain (navigate-redirect-wait < dom-has < expect-lists < click-stays-put < expect-query-negation < expect-geometry < run-variables < prop-presence < expect-timing, tip e688333), resolving main's review changes (first-operator-wins in propCondition, now also for numeric ops; slices.Sorted). go test ./... green, skills regenerated, no drift; bake-off wording removed from one commit message. Pushed (force-with-lease) to origin and local. No PRs yet. Old SHAs (bc69f75 etc.) are only in the potemkin records.
+
+#### 2026-11-24T18:15:54Z
+
+*tracker-design · kind: move · from: hairy · to: shaving · child: sightmap-7422 · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAHRPMpIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
+
+#### 2026-11-24T18:16:01Z
+
+*tracker-design*
+
+2026-11-24: the follow-ups to #560 are one GitHub stack, #567: PR #564 browser-fixes ([sightmap-7422](/sightmap/yaks/74/sightmap-7422.md), [sightmap-6a9d](/sightmap/yaks/6a/sightmap-6a9d.md)), PR #565 dom-has-pr ([sightmap-e4f7](/sightmap/yaks/e4/sightmap-e4f7.md)), PR #566 expect-affordances ([sightmap-8554](/sightmap/yaks/85/sightmap-8554.md) lists, [sightmap-4f8a](/sightmap/yaks/4f/sightmap-4f8a.md) query/negation, [sightmap-10af](/sightmap/yaks/10/sightmap-10af.md) geometry, [sightmap-1204](/sightmap/yaks/12/sightmap-1204.md) run variables, [sightmap-fe23](/sightmap/yaks/fe/sightmap-fe23.md) presence + timing). Old nine branch names deleted. Implemented children are shorn (7422 stays shaving until #564 merges); open gaps ranked in potemkin's dok census-checks-and-spec-structure section 6: 92b7, 5d4b, 07ee, fcfc, 4d89, then 10de/020b/2298/d402.
+
+#### 2026-11-24T18:41:18Z
+
+*tracker-design*
+
+Correction to the note above: the implemented children were sheared too early. They are back to shaving, each with its PR in `prs:`, and shear as their PRs merge:
+
+- [sightmap#564](https://github.com/sightmap/sightmap/pull/564) (`browser-fixes`): [sightmap-7422](/sightmap/yaks/74/sightmap-7422.md), [sightmap-6a9d](/sightmap/yaks/6a/sightmap-6a9d.md)
+- [sightmap#565](https://github.com/sightmap/sightmap/pull/565) (`dom-has-pr`): [sightmap-e4f7](/sightmap/yaks/e4/sightmap-e4f7.md)
+- [sightmap#566](https://github.com/sightmap/sightmap/pull/566) (`expect-affordances`): [sightmap-8554](/sightmap/yaks/85/sightmap-8554.md), [sightmap-4f8a](/sightmap/yaks/4f/sightmap-4f8a.md), [sightmap-10af](/sightmap/yaks/10/sightmap-10af.md), [sightmap-1204](/sightmap/yaks/12/sightmap-1204.md), [sightmap-fe23](/sightmap/yaks/fe/sightmap-fe23.md)
+
+#### 2026-11-25T03:46:24Z
+
+*tracker-design*
+
+Review round on stack [#567](https://github.com/sightmap/sightmap/pull/564), 2026-11-25: all 11 Indent findings addressed, CI green, inline threads replied.
+
+- [sightmap#564](https://github.com/sightmap/sightmap/pull/564) `08075b5`: one settle at a time per document; 1 s redirect floor; queued navigation drained at stop; click no-scroll by `__smFullyVisible`, plus a forced second scroll for a target inside an off-screen frame (the original click change had broken `TestFrameInteraction_Chrome`, an e2e test CI skips).
+- [sightmap#565](https://github.com/sightmap/sightmap/pull/565) `4709af3`: `dom.has` added to the normative mask lists (schema.md, SEP-0009), `Element.HasAttr`, fixture 030, docs, validate tests, mode change dropped.
+- [sightmap#566](https://github.com/sightmap/sightmap/pull/566) `1b56fbe`: `~` tolerance only for numbers, `--query` first operator wins, step name re-checked after expansion, `--for` tolerates a failed read.
+
+#### 2026-12-03T05:43:34Z
+
+*Joel Webber*
+
+Merged sightmsp #564, #565, #566.

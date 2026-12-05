@@ -1,0 +1,23 @@
+[No view matched]
+
+--- component tree ---
+
+1 application "Storefront"
+  2 heading "Account"
+  4 text[identifier="account.profile"] "Emily Johnson, emily.johnson@x.dummyjson.com"
+  5 heading "Preferences"
+  6 popup[identifier="account.appearance"] "Appearance, System"
+  7 switch[identifier="account.orderUpdates"] "Order Updates" value="1"
+  8 heading "About"
+  9 text "Version, 1.0 (1)"
+  10 button "DummyJSON API"
+  11 button[identifier="account.fullstorySession"] "Fullstory Session"
+  12 button[identifier="account.signOut"] "Sign Out"
+  13 other "Tab Bar"
+    14 tab[identifier="bag"] "Shop" value="0"
+    15 tab[identifier="heart"] "Favorites" value="0"
+    16 tab[identifier="cart"] "Cart" value="0"
+    17 tab[identifier="person.crop.circle"] "Account" value="1" (selected)
+
+[Coverage] (visible only)
+9 interactive · 0 direct T1 (0%) · 0 scoped T2 (0%) · 9 orphaned T3 ✗

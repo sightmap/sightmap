@@ -1,0 +1,10 @@
+01-signin   P nodes   6  L nodes   6  | named/texted: common   6  P-only  0  L-only  0
+02-menu     P nodes  40  L nodes  42  | named/texted: common  38  P-only  2  L-only  4
+   P only: ['text|Three soft corn ', 'id|🌯 Burrito Co.']
+   L only: ['text|🌯 Burrito Co.', 'text|Three soft corn ', 'id|🌯', 'text|Cart']
+03-orders   P nodes   9  L nodes   9  | named/texted: common   9  P-only  0  L-only  0
+04-account  P nodes  23  L nodes  24  | named/texted: common  23  P-only  0  L-only  0
+05-cart     P nodes  12  L nodes  15  | named/texted: common  11  P-only  1  L-only  4
+   P only: ['id|Your Cart']
+   L only: ['id|🌯', 'text|🌯 Burrito Co.', 'text|Your Cart', 'id|chevron.backward']
+TOTAL common 87 P-only 3 L-only 8

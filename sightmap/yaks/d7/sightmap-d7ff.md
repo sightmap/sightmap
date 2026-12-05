@@ -1,0 +1,26 @@
+---
+id: sightmap-d7ff
+title: 'browser drag: scroll the target into view and use live geometry, like click'
+status: hairy
+type: bug
+priority: 3
+created: '2026-11-14T13:16:42Z'
+---
+
+#### 2026-11-14T13:16:43Z
+
+*voyager-design*
+
+Follow-up from PR #552 ([sightmap-a672](/sightmap/yaks/a6/sightmap-a672.md)). go/browser/actions.go Drag() takes the press point from the node's recorded snapshot bounds and sends mouseMoved/pressed/moved/released at bounds-center and center+delta. click/hover in #552 instead scroll the element into view, re-measure live layout, and refuse when the point is covered. Drag still does neither, so dragging anything below the fold (or after the page scrolled since the snapshot) presses on whatever is there now, and in an iframe the recorded bounds can be stale too. Fix: reuse the click path's live target (scroll into view, re-measure, coverage check) for the press point; optionally move in a few steps so drag libraries that need intermediate pointermove events see them.
+
+#### 2026-11-14T23:11:55Z
+
+*voyager-design*
+
+In draft PR https://github.com/sightmap/sightmap/pull/556 (branch interact-fixes, stacked on #552). Installed from 52e184c; live: fill of a date input inside a Kite widget set 2027-04-17 correctly. Open: TestFrameInteraction_Chrome flakes (1/20 on #552 base, 5/20 on #556 under load ~15) — all clicks in a failing run miss the nested OOPIF; worker asked to make clicks verify hit-testing before dispatch.
+
+#### 2026-11-15T00:03:42Z
+
+*voyager-design*
+
+PR #556 now c420853: clicks/hover/drag into a cross-process frame dispatch on that frame's own CDP session (top-session dispatch could land nowhere: getNodeForLocation empty, never recovers); test harness port race fixed (--remote-debugging-port=0). Re-verified here: TestFrameInteraction_Chrome+TestFrameHover_Chrome -count=20 → 0 failures at load ~13–30 (was 5/20). Installed from c420853.
