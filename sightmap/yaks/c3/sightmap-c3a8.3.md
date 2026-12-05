@@ -41,7 +41,7 @@ Note: this is types-only relocation + rename; the engine collapse is .4.
 
 ---
 Selector pattern types: KEEP the existing names (`SelectorPart`, `ParsedSelector`)
--- the `CompoundSelector` rename was dropped (matches mn/fs; less verbose). Chains
+-- the `CompoundSelector` rename was dropped (matches the downstream consumer's naming; less verbose). Chains
 retained. Just fold them into the model alongside the atomic parse/match
 primitive. The observed `Element` split is .2's; this is the pattern half. Matcher
 signature becomes `Matches(el *Element, rule *SelectorPart) bool` (engine wiring

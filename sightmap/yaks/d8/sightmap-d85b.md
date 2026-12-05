@@ -11,15 +11,15 @@ tags:
 - loudness
 ---
 
-From JB dogfooding (sites-be35 herd). The offline Go tree matcher (used by snapshot/coverage/validate/capture) does not support the CSS relational pseudo-classes the live DOM matcher (sel-probe) does, so a corpus that leans on them silently diverges.
+From JB dogfooding. The offline Go tree matcher (used by snapshot/coverage/validate/capture) does not support the CSS relational pseudo-classes the live DOM matcher (sel-probe) does, so a corpus that leans on them silently diverges.
 
-Two concrete gaps (evidence: sites/jetblue checkout.yaml):
+Two concrete gaps (evidence: a jetblue.com checkout.yaml):
 1. :has() UNSUPPORTED offline. FormField selector 'jb-form-field-container:not(:has(jb-form-field-container))' matches 18 live / 0 offline. So snapshot/coverage/validate are BLIND to the corpus's central component; the 18 form fields pass coverage only by containment under an ancestor (ExpansionPanelContent), making the 0-orphaned green flattering.
 2. Complex/descendant :not() FAILS TO PARSE offline. CheckoutNextButton 'jb-checkout button.jb-button-primary:not(jb-sign-in button)' (descendant combinator inside :not) throws a parse error in 'sightmap validate' -- the corpus does not validate clean even though the selector is valid CSS and resolves live.
 
 Fix: bring the offline node model / selector engine to parity for :has() (descendant-relative, and :has(> ..)) and complex :not() arguments (descendant combinators, :has inside). At minimum -- echoing shorn [sightmap-0052](/sightmap/yaks/00/sightmap-0052.md)'s fallback -- sel-probe/validate must LOUDLY warn when a selector cannot be represented offline, instead of silently returning 0.
 
-WHY THIS MATTERS NOW (design): JW is steering toward 'a component matches with a SINGLE selector part (optionally in a parent context)', using CSS relational pseudo-classes (:has/:not) for structural discrimination, INSTEAD of a bespoke sightmap structural-identification DSL (when:/children-as-identity). That is simpler to explain and leans on standard CSS -- but it only works if the offline matcher honors those pseudo-classes. This yak is the ENABLER for normalizing on the X:not(:has(Y)) leaf-scoping pattern. Related prior parity work: [sightmap-0052](/sightmap/yaks/00/sightmap-0052.md) (shorn; id/placeholder/svg gaps). Feeds sites-a045 / sites-be35.
+WHY THIS MATTERS NOW (design): JW is steering toward 'a component matches with a SINGLE selector part (optionally in a parent context)', using CSS relational pseudo-classes (:has/:not) for structural discrimination, INSTEAD of a bespoke sightmap structural-identification DSL (when:/children-as-identity). That is simpler to explain and leans on standard CSS -- but it only works if the offline matcher honors those pseudo-classes. This yak is the ENABLER for normalizing on the X:not(:has(Y)) leaf-scoping pattern. Related prior parity work: [sightmap-0052](/sightmap/yaks/00/sightmap-0052.md) (shorn; id/placeholder/svg gaps).
 
 #### 2026-09-08T00:30:09Z
 

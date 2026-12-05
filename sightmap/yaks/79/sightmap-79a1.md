@@ -11,7 +11,7 @@ tags:
 - loudness
 ---
 
-From a directed corpus pass on jetblue home (sites-be35). sightmap sel-probe returned live=0 for several present, VISIBLE elements -- [data-fs-element=submit], [data-fs-element=input-search] a, a.rounded-button, [data-fs-element=points-toggle], [data-fs-element=dy-container] a -- while BOTH the offline Go matcher AND a live 'browser eval' querySelectorAll matched them (1/1/1/2/3). (a.dy_cta matched 1/1, so it is selector-specific, not a blanket outage.) So on this page sel-probe -- which authors are told to trust as live ground truth ('sel-probe before writing YAML') -- UNDER-reports, the OPPOSITE direction from d85b (offline blindness on :has/:not).
+From a directed corpus pass on jetblue home. sightmap sel-probe returned live=0 for several present, VISIBLE elements -- [data-fs-element=submit], [data-fs-element=input-search] a, a.rounded-button, [data-fs-element=points-toggle], [data-fs-element=dy-container] a -- while BOTH the offline Go matcher AND a live 'browser eval' querySelectorAll matched them (1/1/1/2/3). (a.dy_cta matched 1/1, so it is selector-specific, not a blanket outage.) So on this page sel-probe -- which authors are told to trust as live ground truth ('sel-probe before writing YAML') -- UNDER-reports, the OPPOSITE direction from d85b (offline blindness on :has/:not).
 
 Why it matters: it corrupts both the authoring discipline and the directed-pass ground truth. Critically, the divergences run BOTH ways across pages -- checkout: live sel-probe=18 / offline=0 (via :has, d85b); home: sel-probe=0 / offline=N -- so NEITHER sel-probe nor the offline matcher is a universally reliable oracle. In this pass 'browser eval' querySelectorAll was the only consistent ground truth.
 

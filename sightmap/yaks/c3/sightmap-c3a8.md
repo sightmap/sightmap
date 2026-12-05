@@ -12,7 +12,7 @@ source: https://github.com/sightmap/sightmap/issues/189
 ---
 
 Get `github.com/sightmap/sightmap/go` into a clean, coherent state for external
-consumers (FullStory/lidar, and third parties) BEFORE it has real consumers —
+consumers (downstream tree producers and third parties) BEFORE it has real consumers —
 there are ~zero today, so the disruptive reorg is nearly free now and never
 cheaper. Independent of the runtime-matching umbrella ([sightmap-b7e2](/sightmap/yaks/b7/sightmap-b7e2.md)), which
 later depends on this landing clean.
@@ -27,7 +27,7 @@ sightmap   THE model — all vocabulary, tool-free, near-leaf:
 match      THE engines: selector matching primitive · component NFA · request
            matcher · message matcher · view(URL) matcher.        [-> sightmap]
 browser    the CDP tool (NAME KEPT); extraction/normalization made reusable
-           WITHOUT the CDP driver (the lidar-reuse case).        [-> sightmap, match]
+           WITHOUT the CDP driver (the downstream-reuse case).        [-> sightmap, match]
 render     formatting.                                           [-> sightmap]
 cmd/sightmap  CLI (name kept; compquery stays here for now).
 ```
@@ -88,7 +88,7 @@ earlier "single-compound-per-component" idea is dropped).
   SUBJECT. Named struct on `ComponentNode.Element`, kept nil-able for virtual
   nodes (alloc cost negligible at these scales; nil = "no DOM element" is a
   useful signal). Carries NO predicate fields.
-- `SelectorPart` -- KEPT as-is (matches the mn/fs code; `CompoundSelector` was
+- `SelectorPart` -- KEPT as-is (matches the downstream consumers' code; `CompoundSelector` was
   judged too verbose). Still the compound pattern (attr-operators, :not/:is/:has).
 - `ParsedSelector` -- KEPT as-is (the complex selector: compounds + combinators).
 - Matcher signature becomes `Matches(el *Element, rule *SelectorPart) bool` --

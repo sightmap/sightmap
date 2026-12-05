@@ -7,7 +7,7 @@ priority: 3
 created: '2026-12-03T23:56:55Z'
 parent: sightmap-cd4b
 tags:
-- plumb-pilot
+- agent-pilot
 ---
 
 Want `storage get KEY [--session]` and `expect --storage KEY=VALUE` / `--storage-absent KEY` (JSON-aware: `--storage KEY.path=V`). ~22 checks read localStorage/sessionStorage through eval today (drafts, persisted display options, favourites, last team).

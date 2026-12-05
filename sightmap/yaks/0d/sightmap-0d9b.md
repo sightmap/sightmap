@@ -8,7 +8,7 @@ created: '2026-11-16T22:00:19Z'
 parent: sightmap-cd4b
 tags:
 - browser
-- plumb-pilot
+- agent-pilot
 ---
 
 `fill CommentInput 'a\n\n- [ ] b'` left the textarea reading `a- [ ] b`, so the multi-line markdown never reached the app. Found on rubric item 20 (task lists).

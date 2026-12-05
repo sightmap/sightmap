@@ -9,9 +9,6 @@ created: '2026-08-21T21:34:58Z'
 
 References:
 - https://github.com/sightmap/sightmap/issues/159
-- https://app.notion.com/p/Reference-based-signals-design-edge-cases-SUBTEXT-415-3aef4b241a5e81cfa9fed5800eb1579f
-- https://app.notion.com/p/App-Areas-in-the-Sightmap-Declared-Surfaces-for-Session-Watching-3c2f4b241a5e81bca31ae682440b135c
-- https://app.notion.com/p/The-Index-Resolution-Raw-Signals-Sightmap-Areas-3c2f4b241a5e818a932fefa1b6ca1851
 - https://github.com/sightmap/sightmap/blob/main/spec/seps/0007-signals.md
 
 [range-signals-design](sightmap-ba02/range-signals-design.md)

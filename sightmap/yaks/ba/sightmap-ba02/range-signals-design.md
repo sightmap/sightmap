@@ -62,7 +62,7 @@ signals:                                  - name: checkout.payment.declined
 The **consumer** declares the primitive signal vocabulary as a per-kind attribute
 schema. Opaque to the spec except its shape. This is what makes predicates
 statically checkable and gives counts/comparisons/time a typed home. It reframes
-lidar's "hot columns" (`signal.go`) as schema, not privileged struct fields.
+a downstream consumer's "hot columns" as schema, not privileged struct fields.
 
 ```yaml
 # illustrative consumer vocabulary
@@ -125,7 +125,7 @@ Split an input's names by **role, not type**:
 - **context** — ambient `view` / `origin` present on every signal regardless of kind.
 
 Keeping these as distinct roles is what avoids type-tagging a flat `Names` bag
-(cf. `Signal.Names` in lidar). Multi-match needs per-input negation on the name
+(cf. `Signal.Names` in a downstream consumer). Multi-match needs per-input negation on the name
 set:
 
 ```yaml

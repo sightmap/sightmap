@@ -23,8 +23,8 @@ Motivating example (from jetblue.com dogfooding): jetblue.com is TWO apps under 
 
 #### 2026-09-07T01:54:36Z
 
-Cross-link: sites-be35 (tool-first sightmap authoring) frames structural identification from the tool-resilience lens. The low-risk property-discriminator slice (note staging step 2) is tracked as [sightmap-a9e0](/sightmap/yaks/a9/sightmap-a9e0.md), feeding this SEP. See sites-a045 + joel/notes/structural-identification.md.
+Cross-link: tool-first sightmap authoring (tracked privately) frames structural identification from the tool-resilience lens. The low-risk property-discriminator slice is tracked as [sightmap-a9e0](/sightmap/yaks/a9/sightmap-a9e0.md), feeding this SEP.
 
 #### 2026-09-07T02:54:57Z
 
-STEER (JW, via sites-be35 / sites-a045, 2026-09): deprioritized to a WATCH-LIST. Working assumption is singular matches + properties-only for specificity; adopt additive multi-match / structural identity only if a use-case proves uniquely unsolvable with properties alone. Keep collecting motivating cases (jetblue two-apps composition is the strongest so far); don't invest in the SEP until one clears that bar.
+STEER (JW, 2026-09): deprioritized to a WATCH-LIST. Working assumption is singular matches + properties-only for specificity; adopt additive multi-match / structural identity only if a use-case proves uniquely unsolvable with properties alone. Keep collecting motivating cases (jetblue two-apps composition is the strongest so far); don't invest in the SEP until one clears that bar.

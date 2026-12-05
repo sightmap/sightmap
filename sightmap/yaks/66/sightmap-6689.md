@@ -32,7 +32,7 @@ Plane eval adds two more CLI/consistency gaps: (1) the 'report' command demands 
 
 #### 2026-08-25T01:42:22Z
 
-Corroborated + one addition from an external cold-start run (calcifer/hearth, v0.26.1 Linux; see herd [sightmap-faa7](/sightmap/yaks/fa/sightmap-faa7.md)). Item 1 (foreground daemon reaped in non-interactive shell) reproduced exactly: after browser start, CDP :7892 stayed up (Chrome is launched detached) but the in-process sightmap HTTP server on :7891 was gone, so network/console failed with connection refused while the agent could not verify request matching. ADDITION: browser status reported the session HEALTHY (it probes only the CDP endpoint), masking the dead :7891 server. Consider having status also probe the :7891 HTTP server and report it separately, so a reaped-daemon / server-down state is not shown as running.
+Corroborated + one addition from an external cold-start run (v0.26.1 Linux; see herd [sightmap-faa7](/sightmap/yaks/fa/sightmap-faa7.md)). Item 1 (foreground daemon reaped in non-interactive shell) reproduced exactly: after browser start, CDP :7892 stayed up (Chrome is launched detached) but the in-process sightmap HTTP server on :7891 was gone, so network/console failed with connection refused while the agent could not verify request matching. ADDITION: browser status reported the session HEALTHY (it probes only the CDP endpoint), masking the dead :7891 server. Consider having status also probe the :7891 HTTP server and report it separately, so a reaped-daemon / server-down state is not shown as running.
 
 #### 2026-08-26T13:59:54Z
 

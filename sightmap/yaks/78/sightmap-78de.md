@@ -11,6 +11,6 @@ tags:
 
 An A2UI catalog (`catalog.json`, JSON Schema per component, with descriptions) and an OpenUI library (Zod per component, with descriptions) both name every component an agent can generate, with its properties. A sightmap corpus names every component an operating agent can see, with properties. They overlap.
 
-Idea: generate the component half of a corpus from the catalog (names, descriptions, properties), leaving only the selectors (how the renderer draws each one) to author once per renderer, instead of per generated screen. Voyager's corpus already does this by hand ("every generated-reply component" is global).
+Idea: generate the component half of a corpus from the catalog (names, descriptions, properties), leaving only the selectors (how the renderer draws each one) to author once per renderer, instead of per generated screen. A test app's corpus already does this by hand ("every generated-reply component" is global).
 
-Open: A2UI renderers are Fullstory's own in the mn repo (agent-ui `A2UIRenderer`, catalogs with `data-component` hooks), so Fullstory's A2UI surfaces may already be matchable. Existing related yak: [fullstory-facd](https://github.com/cowpaths/joel/blob/yaks/fullstory/yaks/fa/fullstory-facd.md). Context: /doks/topics/generative-ui-and-agent-friendly-ui.md.
+Open: some A2UI renderers (for example one in a downstream product) ship catalogs with `data-component` hooks, so their surfaces may already be matchable.

@@ -13,12 +13,12 @@ tags:
 
 The Sightmap Overlay extension renders no components on pages whose corpus is served fine by the sightmap HTTP server. `sightmap snapshot` (CDP, in-process, reads corpus from disk) is unaffected and correct.
 
-## Reproduced on the burrito Potemkin app (potemkin/village/burrito)
+## Reproduced on the burrito sample app
 Server on :7891 serves the full corpus (18 globals + 10 view components) reliably.
 
 ## Evidence (single correlated page load, captured via CDP)
 - SW Network layer: the extension service worker FETCHES `/sightmap` and RECEIVES `globals=18` (4428B) at load time.
-- Same load, content script logs: `[sightmap] loaded 0 components from potemkin vNNN` (twice).
+- Same load, content script logs: `[sightmap] loaded 0 components from burrito vNNN` (twice).
 So the SW gets 18 but the content script parses 0 -> the corpus is lost in the `chrome.runtime.sendMessage("fetch-sightmap")` round-trip between background.js and content.js. Only `data.site` and `data.version` survive; `data.corpus` arrives empty.
 
 Corroborating:

@@ -71,4 +71,4 @@ RETRACTION of my previous correction note: it was based on the report's follow-u
 ---
 ▸ 2026-09-07T01:54:36Z
 
-Cross-link: tool-first authoring herd sites-be35 extends this from must-have-A-property to must-have-a-USEFUL-property. Concrete follow-up [sightmap-720d](/sightmap/yaks/72/sightmap-720d.md) (property purpose + revive Thread-2 lint: flag value==accessible-name / lone-text padding). Thread: sites-a67b.
+Cross-link: a tool-first authoring herd (tracked privately) extends this from must-have-A-property to must-have-a-USEFUL-property. Concrete follow-up [sightmap-720d](/sightmap/yaks/72/sightmap-720d.md) (property purpose + revive Thread-2 lint: flag value==accessible-name / lone-text padding).

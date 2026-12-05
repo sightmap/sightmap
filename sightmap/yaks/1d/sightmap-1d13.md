@@ -18,7 +18,7 @@ Plane 0.15.5 eval Phase 5. browser start --port 0 --cdp-port 0 (docs say 0 = aut
 
 *Joel Webber*
 
-Filed upstream as sightmap/sightmap#448. Broadened scope: beyond --cdp-port/--port 0 being broken, the DEFAULT ports are the real pain. start defaults to fixed cdp=7892 / http=7891, so a second concurrent start collides with an already-running session (the .session files isolate discovery, not port allocation). Hit live while running FSTA session review alongside another agent session already on 7892. Repro: plain start while another session holds 7891/7892 collides; --cdp-port 0 --port 0 fails with "no free port found in range 0-99". Workaround: explicit high ports + dedicated --profile (e.g. --cdp-port 8390 --port 8391 --profile ~/.sightmap/profiles/fsta-staging). Bumped p2 to p1 per request. Fix: default should auto-allocate a free port, and/or 0 should actually auto-allocate.
+Filed upstream as sightmap/sightmap#448. Broadened scope: beyond --cdp-port/--port 0 being broken, the DEFAULT ports are the real pain. start defaults to fixed cdp=7892 / http=7891, so a second concurrent start collides with an already-running session (the .session files isolate discovery, not port allocation). Hit live while running a session review alongside another agent session already on 7892. Repro: plain start while another session holds 7891/7892 collides; --cdp-port 0 --port 0 fails with "no free port found in range 0-99". Workaround: explicit high ports + dedicated --profile (e.g. --cdp-port 8390 --port 8391 --profile ~/.sightmap/profiles/review). Bumped p2 to p1 per request. Fix: default should auto-allocate a free port, and/or 0 should actually auto-allocate.
 
 #### 2026-09-11T15:54:46Z
 

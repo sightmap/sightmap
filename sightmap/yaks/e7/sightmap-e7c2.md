@@ -201,7 +201,7 @@ metrics framework here for later. Recap of the proposal to return to:
 - Build `sightmap score` (or extend report) emitting the quality vector; the
   property-health component doubles as the "correctness gate" the agent keeps
   wishing for (runs 6/7/8).
-- Use a CONTROLLED Potemkin app as the reproducible benchmark (SFDC = messy
+- Use a CONTROLLED sample app as the reproducible benchmark (SFDC = messy
   real-world foil; empty-list/overlay variance makes it noisy as a metric).
 Decision pending from Joel before we build any of this.
 

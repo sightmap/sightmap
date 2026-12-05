@@ -9,4 +9,4 @@ tags:
 - dogfood
 ---
 
-Parent yak for issues and improvements discovered while iterating on @sites/jetblue.com.
+Parent yak for issues and improvements discovered while iterating on a jetblue.com corpus.

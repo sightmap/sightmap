@@ -11,7 +11,7 @@ tags:
 - spec
 ---
 
-Feeds sites-be35 (tool-first authoring epic), child on extraction primitives. Grounded in mis-parses from the current jetblue signal output.
+Part of the tool-first authoring effort, on extraction primitives. Grounded in mis-parses from the current jetblue signal output.
 
 Today extract is exactly {text, attr=NAME, Child.prop, exists:Child} with NO raw sub-selector and NO text-splitting/transform; 'text' falls back to the whole rendered innerText when a node has no accessible name. That produces:
 - PriceSummary total='Price SummaryFlights ATL-FLL, sep...' -- innerText fallback dumps the entire container subtree. Wants a SCOPED text (a specific descendant) or, today, promoting a child; but the failure mode should at least be visible.
@@ -23,7 +23,7 @@ Deliverable: design which of these are genuinely new CORE primitives vs authorab
 
 #### 2026-09-07T01:54:36Z
 
-Owning thread: sites-3b2c (extraction primitives) under epic sites-be35 (sites herd).
+Owning thread: extraction primitives, under the tool-first authoring effort.
 
 #### 2026-09-08T01:13:59Z
 
@@ -35,13 +35,13 @@ Extraction gap (JB home pass, JW-confirmed): a stateful control's SIGNAL can be 
 
 *Joel Webber*
 
-PROPOSAL DRAFTED: joel/notes/property-extraction-primitives.md (pre-SEP, successor to SEP-0010). Key framing: our target cases ARE SEP-0010's three explicitly-deferred open questions -- path predicates, aggregates (multi-match), richer text -- plus interactive-state (adjacent). Resolves each INSIDE the tree-closed/offline invariant, and gets normalization by REUSING the request RE2 pattern mechanism (SEP-0005/6), NOT the removed fixed-transform vocabulary (the 'mess'). Five primitives: (1) multi-match PATH[].prop [array-vs-join = the one big decision], (2) path predicates (reuse query grammar), (3) raw_text + text-parity fix (a15b), (4) interactive state as carried attrs (checked/selected/... -> attr=checked, no grammar change), (5) pattern capture (identical to requests). Decomposition is mostly authorable today -> pair with a subtree-dump lint. Next: settle the open decisions, then file the SEP issue.
+PROPOSAL DRAFTED (pre-SEP, successor to SEP-0010; the draft is not published). Key framing: our target cases ARE SEP-0010's three explicitly-deferred open questions -- path predicates, aggregates (multi-match), richer text -- plus interactive-state (adjacent). Resolves each INSIDE the tree-closed/offline invariant, and gets normalization by REUSING the request RE2 pattern mechanism (SEP-0005/6), NOT the removed fixed-transform vocabulary (the 'mess'). Five primitives: (1) multi-match PATH[].prop [array-vs-join = the one big decision], (2) path predicates (reuse query grammar), (3) raw_text + text-parity fix (a15b), (4) interactive state as carried attrs (checked/selected/... -> attr=checked, no grammar change), (5) pattern capture (identical to requests). Decomposition is mostly authorable today -> pair with a subtree-dump lint. Next: settle the open decisions, then file the SEP issue.
 
 #### 2026-09-08T03:18:12Z
 
 *Joel Webber*
 
-DECOMPOSED into 3 Draft SEP PRs (direct/boiled-down style, JB-scrubbed examples): SEP-0011 pattern capture (PR #404), SEP-0012 extract path selection = predicates + multi-match/arrays (PR #405), SEP-0013 richer node data = raw_text + pinned text + interactive-state attrs (PR #406). Decomposition framing dropped (it's a lint/guidance item, not spec). Proposal doc: joel/notes/property-extraction-primitives.md. Next: SEP Review process; implementation follows acceptance.
+DECOMPOSED into 3 Draft SEP PRs (direct/boiled-down style, JB-scrubbed examples): SEP-0011 pattern capture (PR #404), SEP-0012 extract path selection = predicates + multi-match/arrays (PR #405), SEP-0013 richer node data = raw_text + pinned text + interactive-state attrs (PR #406). Decomposition framing dropped (it's a lint/guidance item, not spec). Next: SEP Review process; implementation follows acceptance.
 
 #### 2026-09-10T17:10:13Z
 

@@ -11,8 +11,7 @@ source: https://github.com/sightmap/sightmap/issues/226
 ---
 
 Umbrella for the runtime/matching halves of the SEP-0005/0006 work, framed at the
-**library boundary** — the surface a downstream consumer (FullStory/lidar,
-internal SUBTEXT-480) calls directly, not the `sightmap` CLI devtools UI.
+**library boundary** — the surface a downstream consumer (Subtext) calls directly, not the `sightmap` CLI devtools UI.
 
 Context that reframed this (see the status review, 2026-08-10):
 

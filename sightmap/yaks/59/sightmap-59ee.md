@@ -11,11 +11,11 @@ source: https://github.com/sightmap/sightmap/issues/125
 **Still broken — session discovery (crisp repro):**
 
 ```
-sightmap browser start -headless -sightmap-dir village/todo/.sightmap -url http://localhost:5199/   # (nohup'd)
+sightmap browser start -headless -sightmap-dir app/.sightmap -url http://localhost:5199/   # (nohup'd)
 sightmap browser status                 # → "○ no session"   (Chrome+daemon are alive!)
 sightmap console list                   # → "no running session"
 # but the session IS alive: daemon on 127.0.0.1:7891, CDP on 127.0.0.1:7892, .session present
-cp village/todo/.sightmap/.session ./.sightmap/.session
+cp app/.sightmap/.session ./.sightmap/.session
 sightmap browser status                 # → "● running cdp=7892 … tabs (2)"   ✅
 sightmap console list                   # → real messages ✅
 ```

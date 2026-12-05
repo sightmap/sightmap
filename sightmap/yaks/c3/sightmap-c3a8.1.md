@@ -60,5 +60,5 @@ it. Confirm with Joel, then this yak is shorn.
 SHORN. Decision: no standalone design doc -- GH #189 + the herd capture intent
 and detail; a historical record of the reasoning stops mattering once the
 refactor lands. Also locked: KEEP `SelectorPart` (don't rename to
-`CompoundSelector`) -- matches the mn/fs code and is less verbose. Only the
+`CompoundSelector`) -- matches the downstream consumers' code and is less verbose. Only the
 observed `Element` split proceeds on the selector front.

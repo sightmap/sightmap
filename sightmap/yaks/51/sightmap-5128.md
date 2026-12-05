@@ -8,10 +8,10 @@ created: '2026-11-18T01:28:02Z'
 parent: sightmap-cd4b
 tags:
 - authoring
-- plumb-pilot
+- agent-pilot
 ---
 
-Plumb light run s-1 (2026-11-17): to restructure its corpus (move components between views, add a route-root component and memory lines to two views) the agent created a venv, pip-installed PyYAML and wrote Python load/modify/dump scripts, which also reformats the files. Hand edits through heredocs worked for new files but not for structural edits. A small `sightmap corpus add|move|set` (or `sightmap edit`) that edits a corpus entry in place, keeping comments and order, would remove the detour; at least the authoring skill could say how to make structural edits.
+Test-pilot light run s-1 (2026-11-17): to restructure its corpus (move components between views, add a route-root component and memory lines to two views) the agent created a venv, pip-installed PyYAML and wrote Python load/modify/dump scripts, which also reformats the files. Hand edits through heredocs worked for new files but not for structural edits. A small `sightmap corpus add|move|set` (or `sightmap edit`) that edits a corpus entry in place, keeping comments and order, would remove the detour; at least the authoring skill could say how to make structural edits.
 
 #### 2026-11-21T16:50:33Z
 

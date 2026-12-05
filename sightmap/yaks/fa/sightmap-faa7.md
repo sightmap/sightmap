@@ -13,7 +13,7 @@ tags:
 ---
 
 Umbrella for a batch of authoring-skill CONTENT defects surfaced by an
-external cold-start authoring pass (calcifer/"hearth" web UI, `sightmap` CLI
+external cold-start authoring pass (a web UI app, `sightmap` CLI
 v0.26.1, Linux). The agent produced a corpus that passes `validate`/`lint` with
 0 orphaned everywhere but is **flat**: no `children:` hierarchy and no `$ref`
 cross-view references. Root cause is not the tool — both features are fully

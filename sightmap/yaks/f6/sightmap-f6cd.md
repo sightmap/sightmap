@@ -8,7 +8,7 @@ created: '2026-09-01T22:52:11Z'
 parent: sightmap-5a89
 ---
 
-When a repeated container has no query-matchable discriminator (jetblue FlightCard: role-less, no stable id, flight_no only via Child.prop), there is no way to address a SPECIFIC instance by query — e.g. 'the 3rd FlightCard' or 'FlightCard:nth(3) FareOption[cabin=Main]'. This blocks a real select_fare(flight, cabin) tool: FareOption[label*=Main] matches all 10 cards' Main fares. Consider a positional/nth axis in component queries (or an index the runtime can pass), as the fallback discriminator when a container exposes no stable per-instance attribute. Surfaced dogfooding sightkick tools against @sites/jetblue.com.
+When a repeated container has no query-matchable discriminator (jetblue FlightCard: role-less, no stable id, flight_no only via Child.prop), there is no way to address a SPECIFIC instance by query — e.g. 'the 3rd FlightCard' or 'FlightCard:nth(3) FareOption[cabin=Main]'. This blocks a real select_fare(flight, cabin) tool: FareOption[label*=Main] matches all 10 cards' Main fares. Consider a positional/nth axis in component queries (or an index the runtime can pass), as the fallback discriminator when a container exposes no stable per-instance attribute. Surfaced dogfooding sightkick tools against a jetblue.com corpus.
 
 #### 2026-09-01T23:15:46Z
 

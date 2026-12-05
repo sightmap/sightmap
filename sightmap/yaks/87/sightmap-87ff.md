@@ -41,8 +41,7 @@ level.
 Layer 2 (enrich the CLI network devtools — `network list` ★name / `network get`
 memory block) did NOT land in code: `RequestsForURL` has zero non-test consumers;
 `cmd_devtools.go` is corpus-unaware. #47 was effectively closed at the **library
-boundary**, which is the right call — the downstream consumer (subtext/SUBTEXT-480,
-GH #160) calls the lib directly and does not need the `sightmap` CLI devtools UI.
+boundary**, which is the right call — the downstream consumer (Subtext, GH #160) calls the lib directly and does not need the `sightmap` CLI devtools UI.
 
 Deliberately NOT resurrecting the layer-2 CLI enrichment as its own yak: it's not
 on the consumption path and no one is asking for the CLI UI. Revive/regrow this

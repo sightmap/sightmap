@@ -8,11 +8,11 @@ created: '2026-11-24T02:15:00Z'
 parent: sightmap-cd4b
 tags:
 - browser
-- plumb-pilot
+- agent-pilot
 ---
 
 #### 2026-11-24T02:15:23Z
 
-*tracker-design*
+*agent*
 
 'CommentCard#3 Reaction' is rejected: an occurrence index ends the query. Needed to address a part inside the Nth of several identical components; checks fell back to eval. Want: #N allowed mid-query, applying to the compound before the combinator.

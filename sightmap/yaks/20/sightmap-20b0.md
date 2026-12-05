@@ -12,7 +12,7 @@ tags:
 
 Found while debugging [sightmap-1bde](/sightmap/yaks/1b/sightmap-1bde.md).
 
-Repro (real, observed): sites/burrito/.sightmap/.session held {port:7892, pid:62074, serverPort:7891} from a session whose Chrome had long since died. A separate, live turbotax session had meanwhile been allocated those same ports (7891 HTTP / 7892 CDP). Running 'sightmap browser start' from the burrito dir printed:
+Repro (real, observed): burrito/.sightmap/.session held {port:7892, pid:62074, serverPort:7891} from a session whose Chrome had long since died. A separate, live turbotax session had meanwhile been allocated those same ports (7891 HTTP / 7892 CDP). Running 'sightmap browser start' from the burrito dir printed:
 
   already running  cdp=7892  server=7891  (see 'sightmap browser status')
 

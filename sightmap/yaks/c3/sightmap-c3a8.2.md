@@ -14,7 +14,7 @@ tags:
 
 Highest-risk piece; isolate it. The observed runtime types and the
 extraction/normalization logic are entangled with the CDP tool, which forces any
-consumer with its own capture (lidar captures sessions its own way) to import the
+consumer with its own capture (a downstream consumer captures sessions its own way) to import the
 `browser` CDP driver just to reuse normalization.
 
 Scope:
@@ -30,7 +30,7 @@ Scope:
   keeps its name and becomes purely the CDP tool on top. Don't over-split — the
   goal is model-vs-tool, not more tiny packages.
 
-Direct reuse value: near-identical extraction code exists in lidar; this is the
+Direct reuse value: near-identical extraction code exists downstream; this is the
 piece they'll consume.
 
 ---

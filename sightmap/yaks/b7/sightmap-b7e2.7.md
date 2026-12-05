@@ -26,7 +26,7 @@ or the two spec-policy conveniences:
   func (m *Matcher) NamesForChain(chain []sightmap.Element, pageURL string) []string    // nearest
   func (m *Matcher) TagsForChain(chain  []sightmap.Element, pageURL string) []string    // union
 
-Consumer feeds it via a small (observed-selector-part -> sightmap.Element) projection. Unblocks retiring a downstream consumer's parallel single-chain matcher (FullStory/lidar signal/sightmap).
+Consumer feeds it via a small (observed-selector-part -> sightmap.Element) projection. Unblocks retiring a downstream consumer's parallel single-chain matcher.
 
 ## Update 2026-08-13
 

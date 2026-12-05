@@ -8,10 +8,10 @@ created: '2026-11-18T01:28:03Z'
 parent: sightmap-cd4b
 tags:
 - coverage
-- plumb-pilot
+- agent-pilot
 ---
 
-Plumb light run s-1 (2026-11-17): `sightmap snapshot --coverage` on /team/WEB/active printed '626 interactive · 625 direct T1 (100%) · 0 orphaned T3 ✓' and then '⚠ view [TeamIssuesView] contributed 0 components — this page is covered only by global (chrome) components.' The agent's coverage greps (`grep -E 'Coverage|orphan'`) saw only the green line; it found the gap later and patched it with a `TeamIssuesViewRoot` component whose selector is `[data-view=...]`, which satisfies the check without modelling the view. The headline should not be a ✓ when a matched view contributes nothing, and a route-root component that only restates the view selector should be flagged.
+Test-pilot light run s-1 (2026-11-17): `sightmap snapshot --coverage` on /team/WEB/active printed '626 interactive · 625 direct T1 (100%) · 0 orphaned T3 ✓' and then '⚠ view [TeamIssuesView] contributed 0 components — this page is covered only by global (chrome) components.' The agent's coverage greps (`grep -E 'Coverage|orphan'`) saw only the green line; it found the gap later and patched it with a `TeamIssuesViewRoot` component whose selector is `[data-view=...]`, which satisfies the check without modelling the view. The headline should not be a ✓ when a matched view contributes nothing, and a route-root component that only restates the view selector should be flagged.
 
 #### 2026-11-21T16:52:40Z
 

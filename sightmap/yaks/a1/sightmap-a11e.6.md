@@ -54,7 +54,7 @@ Introduce a shared focusing-flags helper (or extend `addLiveFlags`) covering
 subcommands, and make `get`'s index honor the same `--tab` filter as `list`.
 Candidate to roll into the same near-term "toolset ergonomics" PR as a11e.1
 (empty tree) + a11e.3/a11e.5 (stats). File a scrubbed individual upstream issue
-when picked up (no a11e umbrella issue — the SFDC site-suite work stays private).
+when picked up (no a11e umbrella issue).
 
 ---
 ▸ 2026-08-16 Reparented 5e77.5 → a11e.6 (toolset bug belongs in the toolset herd,

@@ -19,13 +19,13 @@ Intentional NON-GOALS for now: performance traces, lighthouse, heap-snapshot fam
 
 #### 2026-07-25T22:55:23Z
 
-RATIFIED design (post-lidar side-quest):
+RATIFIED design (post side-quest):
 - Collector lives in browser start daemon: persistent CDP client, Target.setAutoAttach to all session tabs, per-tab bounded RING buffers (~1000 entries each for console + network). Buffer invisible to caller unless it overflows (long burst / client away a while) -> track dropped-count and surface '(N earlier entries dropped)' when wrapped.
 - Console: fold uncaught exceptions in as level=exception (Runtime.exceptionThrown); console API via Runtime.consoleAPICalled; browser logs via Log.entryAdded. Entry {Index,Level,Text,+ts,tab}.
 - Network: entry {Index,Method,URL,Status,StatusText,ResourceType,+tab} keyed by requestId; response body fetched LAZILY at get-time via Network.getResponseBody on the COLLECTOR connection, capped (~100KB) with save-to-file option (--response-file/--request-file).
 - Query surface = first slice of daemon protocol: REST-ish on daemon HTTP server: GET /devtools/console?level=&limit=&tab=, GET /devtools/network?type=&url=&limit=&tab=, GET /devtools/network/{index}/body. Filters+pagination run DAEMON-side; CLI console/network list|get are thin clients. Simple now, maybe indefinitely.
 - Multi-tab: entries tagged by tab; --tab filters.
-- NON-goals unchanged (no perf/lighthouse/heap/screencast). Full command->daemon migration is OUT (tracked in new top-level yak [sightmap-85a4](/sightmap/yaks/85/sightmap-85a4.md)). Model ref: lidar tools_developer.go + view.go setupListeners.
+- NON-goals unchanged (no perf/lighthouse/heap/screencast). Full command->daemon migration is OUT (tracked in new top-level yak [sightmap-85a4](/sightmap/yaks/85/sightmap-85a4.md)). Model ref: a downstream consumer's live-tools design.
 
 #### 2026-07-25T23:13:32Z
 

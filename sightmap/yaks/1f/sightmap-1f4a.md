@@ -17,7 +17,7 @@ element but nothing inside it.
 
 ## Ground truth (SFDC Home, 2026-08-18)
 Shadow-piercing `browser eval` found exactly one iframe on Home:
-- src `https://fullstory.lightning.force.com/desktopDashboards/dashboardApp.app?dashboardId=…`
+- src `https://<instance>.lightning.force.com/desktopDashboards/dashboardApp.app?dashboardId=…`
 - title "dashboard", 842x798 — the big "Accounting Dashboard" card
 - **`sameOrigin: true`**, `contentDocument` reachable, **730 inner elements**
 
@@ -46,17 +46,17 @@ to a region" family, different mechanism).
 ▸ 2026-08-18 FILED upstream: https://github.com/sightmap/sightmap/issues/252
 
 ---
-▸ 2026-11-14T02:12:17Z [voyager-design]
+▸ 2026-11-14T02:12:17Z [agent]
 
-Picked up together with [sightmap-a672](/sightmap/yaks/a6/sightmap-a672.md) (cross-origin OOPIF frames, from Kite's MCP Apps widgets). a672 covers both: same-origin descent (this yak) and OOPIF via per-target CDP sessions — so 'cross-origin stays opaque' is no longer the plan. Size steer: descend by default with a per-frame cap (Joel to confirm in the PR).
+Picked up together with [sightmap-a672](/sightmap/yaks/a6/sightmap-a672.md) (cross-origin OOPIF frames, from a test app's MCP Apps widgets). a672 covers both: same-origin descent (this yak) and OOPIF via per-target CDP sessions — so 'cross-origin stays opaque' is no longer the plan. Size steer: descend by default with a per-frame cap (Joel to confirm in the PR).
 
 ---
-▸ 2026-11-16T17:48:20Z [voyager-design]
+▸ 2026-11-16T17:48:20Z [agent]
 
 Landed in sightmap #552 (e8ca559 on main): snapshots and interactions inside same-origin, cross-origin (OOPIF) and nested iframes.
 
 ---
-▸ 2026-11-16T17:48:20Z [voyager-design]
+▸ 2026-11-16T17:48:20Z [agent]
 kind: move
 from: hairy
 to: shorn

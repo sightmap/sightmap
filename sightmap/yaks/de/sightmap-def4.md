@@ -17,5 +17,3 @@ Found while vetting sightmap/sightmap#536 (SEP-0009: a form control's accessible
 SEP-0009 should say whether a name computed from masked content is withheld wherever it is read. Fix in sightmap `match` alongside `control_name.go` (added by #536, still open), with table tests.
 
 Depends on #536 landing, since `control_name.go` is not on `main` yet.
-
-Moved from the surveyor farm (survey-d4ae).

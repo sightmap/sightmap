@@ -17,7 +17,7 @@ The daemon started by 'browser start' gets reaped when the launching shell tears
 
 #### 2026-07-31T18:10:58Z
 
-New-user breaker: session dies between one-shot shell invocations (the default agent driving model). Corroborated again in potemkin-log (browser start foreground; must nohup). Prioritizing as a first-run blocker; needs an upstream issue.
+New-user breaker: session dies between one-shot shell invocations (the default agent driving model). Corroborated again in an agent evaluation run (browser start foreground; must nohup). Prioritizing as a first-run blocker; needs an upstream issue.
 
 #### 2026-08-26T13:59:54Z
 

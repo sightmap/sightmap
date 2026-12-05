@@ -20,8 +20,6 @@ Do:
 - Export them (e.g. `sightmap.AnnotatedNode` and `sightmap.AnnotatedSnapshot`), plus a Load/Parse helper for both shapes (the bare tree and the annotated document).
 - Consider whether the tree JSON shape belongs in spec/conformance (`component-schema.md` already describes the field contract).
 
-Why now: surveyor's `capture/capture.go` mirrors `sightmap.ComponentNode` by hand, from before it depended on this module. Two drifts already: it reads classes from `attrs["class"]` where `sightmap.Element` has `Id`/`Classes` split out, and `IsVisible` defaults differently (`*bool` absent means visible vs `ComponentNode.UnmarshalJSON` defaulting to true).
+Why now: a downstream consumer's capture package mirrors `sightmap.ComponentNode` by hand, from before it depended on this module. Two drifts already: it reads classes from `attrs["class"]` where `sightmap.Element` has `Id`/`Classes` split out, and `IsVisible` defaults differently (`*bool` absent means visible vs `ComponentNode.UnmarshalJSON` defaulting to true).
 
-The surveyor half (make `capture.Node` wrap or embed `sightmap.ComponentNode`, keeping its derived fields in a side struct) stays in the surveyor farm, as survey-2c5e, until this lands.
-
-Split from the surveyor farm (survey-2c5e).
+The downstream half (make its `capture.Node` wrap or embed `sightmap.ComponentNode`, keeping its derived fields in a side struct) is tracked there until this lands.

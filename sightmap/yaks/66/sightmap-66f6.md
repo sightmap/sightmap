@@ -26,7 +26,7 @@ pair:
 - #206 ([sightmap-b7e2.6](/sightmap/yaks/b7/sightmap-b7e2.6.md)): retain Runtime.exceptionThrown callFrames so
   Message.Stack []Frame is populated for stack matching/extraction.
 The LIB record+matcher work (#205/#206) does NOT depend on this — those types are
-optional and Subtext populates them from its OWN capture (lidar/CDP). This yak
+optional and Subtext populates them from its OWN capture. This yak
 unblocks the sightmap CLI's own devtools wiring (b7e2.5) and the dogfooding path.
 So: land #205/#206 lib first (unblocks Subtext); this capture work + b7e2.5 wiring
 follow for the CLI. Bodies/headers and stack frames can be separate PRs or one.

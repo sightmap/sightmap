@@ -26,7 +26,7 @@ from-scratch authoring, which is exactly what we're trying to measure.
 
 ## Repro
 - Binary: `~/go/bin/sightmap` (or `/tmp/sm-full/sightmap`) — full-stack build.
-- Daemon serving `sites/salesforce.com/.sightmap`, attached to Chrome on CDP :9999.
+- Daemon serving a salesforce.com `.sightmap`, attached to Chrome on CDP :9999.
 - `sightmap snapshot --tab <id> --sightmap-dir .sightmap` → Guide + Coverage
   populate, tree section blank.
 

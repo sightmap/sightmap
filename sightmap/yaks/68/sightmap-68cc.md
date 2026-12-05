@@ -22,4 +22,4 @@ Still true on `main` at 1e5967e (manifest version 0.1.24, version-only compariso
 
 Related: [sightmap-1bde](/sightmap/yaks/1b/sightmap-1bde.md) hit the same class once and was fixed by a manual version bump; [sightmap-49ca](/sightmap/yaks/49/sightmap-49ca.md) item 1 is the server's corpus `version`, a different thing.
 
-Moved from the surveyor farm (survey-0e3a), found on homedepot.
+Found on homedepot.
