@@ -364,7 +364,7 @@ sightmap browser run j8.steps --quiet     # "all 10 steps passed in 7.2s", or:
 - It stops at the first failing step (exit 1) with the step, its line, the failure and the
   page's URL and title; `--keep-going` runs them all and lists every failure; `--quiet`
   prints only failures and the summary.
-- Start a journey from a known state (`navigate /?reset --settle` in a Potemkin app): a
+- Start a journey from a known state (`navigate /?reset --settle` in a test app): a
   rerun otherwise starts from whatever the last one left.
 
 ## Console & network — the runtime view of the corpus
