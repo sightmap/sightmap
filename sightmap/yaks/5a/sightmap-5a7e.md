@@ -11,3 +11,9 @@ tags:
 ---
 
 Want `storage get KEY [--session]` and `expect --storage KEY=VALUE` / `--storage-absent KEY` (JSON-aware: `--storage KEY.path=V`). ~22 checks read localStorage/sessionStorage through eval today (drafts, persisted display options, favourites, last team).
+
+#### 2026-12-07T21:32:59Z
+
+*delta:sightmap*
+
+Implemented on branch browser-verification-verbs (local only): browser storage get, expect --storage/--storage-absent/--session, JSON paths via sightmap.JSONPath, run step. See BRANCH-NOTES.md.
