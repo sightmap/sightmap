@@ -168,7 +168,7 @@ sightmap browser keys f --type Labels Enter --type Bug Enter
 
 ### `browser get`
 
-Prints what the corpus says about the live page, so a check needs no `eval`. Each argument is a component query; each match prints as one JSON line with its component name, extracted properties, text (cut to 80 characters), visibility, and whether it holds keyboard focus. A property the corpus defines wins over a built-in of the same name (`text`, `visible`, `focused`). `get page` prints the URL and title and needs no corpus match. A query that matches nothing is an error that says what the page has instead, for example `8 IssueRow on the page; identifier is "WEB-130", ...`.
+Prints what the corpus says about the live page, so a check needs no `eval`. Each argument is a component query; each match prints as one JSON line with its component name, extracted properties, text (cut to 80 characters), visibility, and whether it holds keyboard focus. A property the corpus defines wins over a built-in of the same name (`text`, `visible`, `focused`, `value`). `value` is a form control's live value (input, textarea, select, contenteditable), what the user typed rather than the markup's initial attribute; a component that wraps a control reads the first control inside it, and a control under `privacy: block` or `mask` reads nothing. `get page` prints the URL and title and needs no corpus match. A query that matches nothing is an error that says what the page has instead, for example `8 IssueRow on the page; identifier is "WEB-130", ...`.
 
 | Flag | Default | Description |
 |------|---------|-------------|

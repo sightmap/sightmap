@@ -271,8 +271,9 @@ so nothing goes stale. Prefer queries on dynamic pages.
 ## Reading and checking state: `get` and `expect`
 
 Both take a component query and answer from the corpus: a component's **properties** are
-the ones its corpus entry extracts, plus three built-ins, `text` (rendered text),
-`visible` and `focused` (keyboard focus is in it). Each match prints as one JSON line.
+the ones its corpus entry extracts, plus built-ins: `text` (rendered text), `visible`,
+`focused` (keyboard focus is in it) and `value` (a form control's live value; a wrapper reads
+its first control; nothing under `privacy: mask|block`). Each match prints as one JSON line.
 
 ```bash
 sightmap browser get 'IssueRow[identifier=WEB-143]'        # {"component":"IssueRow","group":"status:todo","identifier":"WEB-143","text":"…"}
@@ -289,6 +290,7 @@ sightmap browser expect IssueRow --contains identifier=WEB-130,WEB-144     # the
 sightmap browser expect --url '/team/WEB/triage/*' --title 'Triage · Tracker'
 sightmap browser expect --query peek=WEB-120                # one query parameter; peek= means absent
 sightmap browser expect Toast --no-text Error              # no match's text contains it
+sightmap browser expect NameField --prop value='Ada'          # what was typed
 ```
 
 - `expect` holds when **every** condition holds for **every** match (a property condition
