@@ -156,6 +156,33 @@ func TestProbeCachesADumpWithoutSwiftUIItems(t *testing.T) {
 	}
 }
 
+// The settle loops behind scroll and fill read only the cached dump. Once the
+// screen has moved and holds still, the settled read fetches a new dump, so a
+// target only the probe shows still resolves.
+func TestProbeSettledReadRefetchesAfterTheScreenMoves(t *testing.T) {
+	s, h := newProbeSession(t)
+	p := startFakeProbe(t, s.UDID, 42)
+	if _, err := handle(t, s, "launch", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.probeWait(5 * time.Second)
+	waitFor(t, "the warm-up dump", func() bool { return p.dumps.Load() == 1 })
+	if _, err := handle(t, s, "snapshot", SnapshotArgs{}); err != nil {
+		t.Fatal(err)
+	}
+	h.describe.Root.Children[3].Label = "Mug, Large, Kiln, $11.00"
+	snap, err := s.settled(context.Background(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snap.ProbeMerged {
+		t.Errorf("settled read after the screen changed has no probe structure")
+	}
+	if n := p.dumps.Load(); n != 3 {
+		t.Errorf("dumps = %d, want 3 (warm-up, snapshot, settled read)", n)
+	}
+}
+
 func TestProbeSessionWarmsUpCachesAndRefetchesOnChange(t *testing.T) {
 	s, h := newProbeSession(t)
 	p := startFakeProbe(t, s.UDID, 42)
