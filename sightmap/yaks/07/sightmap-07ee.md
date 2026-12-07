@@ -22,3 +22,9 @@ run scripts can't assert 'no console errors' while a page renders (7 gallery che
 *agent*
 
 ~12 checks need a console assertion: `expect --console error [--text] [--count]` or `--no-console-errors` over a step range.
+
+#### 2026-12-07T21:36:14Z
+
+*delta:sightmap*
+
+Console half implemented on branch browser-verification-verbs (local only): expect --console LEVEL [--console-text] [--count] [--since navigate|step|run|start]. The tabs resize run step half of this yak is NOT done. See BRANCH-NOTES.md.
