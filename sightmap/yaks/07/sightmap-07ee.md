@@ -1,7 +1,7 @@
 ---
 id: sightmap-07ee
 title: 'browser run: no console step (assert no errors / read console) and no tabs resize step'
-status: hairy
+status: shaving
 type: feature
 priority: 2
 created: '2026-11-24T02:15:01Z'
@@ -34,3 +34,9 @@ Console half implemented on branch browser-verification-verbs (local only): expe
 *delta:sightmap*
 
 Final commit on branch browser-verification-verbs (local remote only, no PR): c9f48f69 (console half only; tabs resize run step still open). Changeset browser-expect-console.md.
+
+#### 2026-12-07T22:06:12Z
+
+*delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
