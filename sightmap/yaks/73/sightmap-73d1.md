@@ -17,3 +17,9 @@ Want `expect --clipboard TEXT` (grant clipboard-read in the session). ~6 checks 
 *delta:sightmap*
 
 Implemented on branch browser-verification-verbs (local only): expect --clipboard TEXT, get clipboard, via Browser.grantPermissions + readText. See BRANCH-NOTES.md.
+
+#### 2026-12-07T21:46:57Z
+
+*delta:sightmap*
+
+Final commit on branch browser-verification-verbs (local remote only, no PR): 7922083c. Changeset browser-expect-clipboard.md.
