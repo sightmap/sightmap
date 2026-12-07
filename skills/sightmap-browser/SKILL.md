@@ -278,7 +278,7 @@ the ones its corpus entry extracts, plus three built-ins, `text` (rendered text)
 sightmap browser get 'IssueRow[identifier=WEB-143]'        # {"component":"IssueRow","group":"status:todo","identifier":"WEB-143","text":"…"}
 sightmap browser get IssueRow --props identifier,group     # every IssueRow, two fields each
 sightmap browser get IssueRow --count                      # 76
-sightmap browser get page                                  # {"title":"Web › Active · Plumb","url":"…"}
+sightmap browser get page                                  # {"title":"Web › Active · Tracker","url":"…"}
 
 sightmap browser expect Toast --text 'Reverted.'           # waits up to 5 s (--timeout-ms)
 sightmap browser expect PropertyPicker --gone
@@ -286,7 +286,7 @@ sightmap browser expect 'IssueRow[identifier=WEB-120]' --prop group=status:done 
 sightmap browser expect IssueRow --count '>=1'
 sightmap browser expect InboxRow --seq identifier=WEB-144,WEB-130,WEB-160   # the whole list, in order
 sightmap browser expect IssueRow --contains identifier=WEB-130,WEB-144     # these are among the rows
-sightmap browser expect --url '/team/WEB/triage/*' --title 'Triage · Plumb'
+sightmap browser expect --url '/team/WEB/triage/*' --title 'Triage · Tracker'
 sightmap browser expect --query peek=WEB-120                # one query parameter; peek= means absent
 sightmap browser expect Toast --no-text Error              # no match's text contains it
 ```
@@ -349,7 +349,7 @@ STEPS
 sightmap browser run j8.steps --quiet     # "all 10 steps passed in 7.2s", or:
 # step 6 (line 7) failed: expect IssuePeek --text WEB-130
 #   want IssuePeek text contains "WEB-130"; saw text "PLT-211 ☆ Status Todo …"
-#   page: http://localhost:5173/my-issues/assigned?peek=PLT-211 ("My issues · Plumb")
+#   page: http://localhost:5173/my-issues/assigned?peek=PLT-211 ("My issues · Tracker")
 ```
 
 - Steps: `navigate click fill hover keypress keys scroll drag wait-for get expect eval

@@ -1,7 +1,7 @@
 // Browser state commands: read what the corpus says about the live page, wait
 // for it to say something, and send key sequences. They exist because agents
 // driving an app with sightmap were writing `browser eval` scripts to read
-// component attributes (57-69% of their evals in the Plumb bake-off, F18), and
+// component attributes (most of their evals), and
 // `sleep` + eval loops to check results. `get` answers from the corpus's
 // extracted properties, `expect` is a wait and an assertion in one command, and
 // `keys` sends a whole sequence where they sent one keypress per call.
@@ -363,7 +363,7 @@ func runExpect(args []string) error {
 		"  waits until every condition holds, then prints the matches; on timeout prints what it saw and exits 1\n" +
 		"  with a QUERY and no other condition it waits for the component to be present\n" +
 		"  examples: expect 'IssueRow[identifier=WEB-120]' --prop group='status:done'\n" +
-		"            expect Toast --text 'Reverted.'   expect PropertyPicker --gone   expect --url /inbox --title 'Inbox (6) · Plumb'\n" +
+		"            expect Toast --text 'Reverted.'   expect PropertyPicker --gone   expect --url /inbox --title 'Inbox (6) · Tracker'\n" +
 		"            expect InboxRow --seq identifier=WEB-144,WEB-130,WEB-160   expect IssueRow --order identifier=WEB-130,WEB-144\n" +
 		"            expect --url /my-issues/assigned --query peek=WEB-120   expect Toast --no-text Error"
 	if len(queries) > 1 {

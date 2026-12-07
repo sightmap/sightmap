@@ -1,6 +1,6 @@
 // Browser `run`: a step script of browser commands, run against one session, stopping at
-// the first step that fails. Agents re-check a journey many times while building an app
-// (Plumb S-arm iterations: 212 turns, each re-reading a growing context); a journey as one
+// the first step that fails. Agents re-check a journey many times while building an app,
+// each check a turn that re-reads a growing context; a journey as one
 // script is one call, and a failed `expect` in it says which step broke and what the page
 // showed. Steps are the browser subcommands themselves, one per line, so there is nothing
 // new to learn: `navigate /inbox --settle`, `keys j`, `expect InboxRow --count 6`.
