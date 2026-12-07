@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"runtime"
@@ -1522,6 +1523,61 @@ func dropEdge(position string) string {
 //
 // It drives the pointer only; it does not start a native HTML5 drag-and-drop.
 func DragWith(ctx context.Context, conn *CDPConn, src *sightmap.ComponentNode, opts DragOptions) error {
+	return dragWith(ctx, conn, src, opts, nil)
+}
+
+// DragHold is DragWith that stops short of the release: the button stays down
+// at the drop point, in the browser, until ReleaseDrag, so the page can be read
+// mid-drag (a hint shown while dragging, a highlighted column, a drop line). A
+// held button outlives this connection; the next command sees the page as it
+// stands with the pointer down. It returns the point the pointer is at.
+//
+// The source must be in the top document or a frame of its process: a pointer
+// held in another process's frame cannot be picked up again by a later command.
+func DragHold(ctx context.Context, conn *CDPConn, src *sightmap.ComponentNode, opts DragOptions) (x, y int, err error) {
+	if held, _ := DragHeld(ctx, conn); held {
+		return 0, 0, errors.New("drag: a drag is already held; `drag --release` it first")
+	}
+	var at [2]int
+	if err := dragWith(ctx, conn, src, opts, &at); err != nil {
+		return 0, 0, err
+	}
+	return at[0], at[1], nil
+}
+
+// heldDragKey is the page global that records where a held drag's pointer is.
+const heldDragKey = "__smDragHeld"
+
+// DragHeld reports whether a drag is being held on the page.
+func DragHeld(ctx context.Context, conn *CDPConn) (bool, error) {
+	raw, err := EvalJSON(ctx, conn, "!!window."+heldDragKey)
+	if err != nil {
+		return false, err
+	}
+	return string(raw) == "true", nil
+}
+
+// ReleaseDrag lets go of a drag held by DragHold, at the point it was held, and
+// returns that point. It is an error when no drag is held.
+func ReleaseDrag(ctx context.Context, conn *CDPConn) (x, y int, err error) {
+	raw, err := EvalJSON(ctx, conn, "(() => { const h = window."+heldDragKey+"; delete window."+heldDragKey+"; return h || null })()")
+	if err != nil {
+		return 0, 0, err
+	}
+	var h *struct{ X, Y int }
+	if err := json.Unmarshal(raw, &h); err != nil || h == nil {
+		return 0, 0, errors.New("drag: no drag is held (it ends when the page reloads); start one with `drag SOURCE ... --hold`")
+	}
+	p := mousePoint{X: h.X, Y: h.Y}
+	if err := p.send(ctx, conn, map[string]interface{}{"type": "mouseReleased", "button": "left", "clickCount": 1, "buttons": 0}); err != nil {
+		return 0, 0, fmt.Errorf("drag release: %w", err)
+	}
+	return h.X, h.Y, nil
+}
+
+// dragWith is DragWith. With hold non-nil it leaves the button down at the drop
+// point, records the point in the page for ReleaseDrag, and stores it in *hold.
+func dragWith(ctx context.Context, conn *CDPConn, src *sightmap.ComponentNode, opts DragOptions, hold *[2]int) error {
 	if src.Id == "" {
 		return fmt.Errorf("drag: source has no id to scroll to")
 	}
@@ -1565,6 +1621,9 @@ func DragWith(ctx context.Context, conn *CDPConn, src *sightmap.ComponentNode, o
 	from, err := mousePointFor(ctx, sf, sx, sy)
 	if err != nil {
 		return fmt.Errorf("drag: %w", err)
+	}
+	if hold != nil && from.session != "" {
+		return fmt.Errorf("drag: cannot hold a drag in a frame of another process (%q): the pointer would be lost between commands", src.Id)
 	}
 
 	// The target is read after the source was scrolled, so its bounds are the
@@ -1685,6 +1744,15 @@ func DragWith(ctx context.Context, conn *CDPConn, src *sightmap.ComponentNode, o
 			return fail(err)
 		}
 		lastX, lastY = x, y
+	}
+	if hold != nil {
+		// Leave the button down. The page remembers where, so a later command (a
+		// new connection, which knows nothing of this one) can release it there.
+		if _, err := EvalJSON(ctx, conn, fmt.Sprintf("window.%s = {X: %d, Y: %d}; 1", heldDragKey, tx, ty)); err != nil {
+			return fail(err)
+		}
+		hold[0], hold[1] = tx, ty
+		return nil
 	}
 	if err := mouse("mouseReleased", tx, ty, 0); err != nil {
 		return fail(err)

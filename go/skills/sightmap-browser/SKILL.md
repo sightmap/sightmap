@@ -232,6 +232,9 @@ sightmap browser drag 'IssueCard[identifier="WEB-143"]' \
   `tabs resize` for a taller window) and retry. A source or target inside a shadow root is
   refused the same way: `document.elementFromPoint` reports the shadow host there, not the
   element (`click` has the same limit).
+- **Mid-drag state**: `drag ... --hold` stops with the button down, so `expect`/`get`/`screenshot`
+  see what the page shows mid-drag (a hint, a highlighted column, a drop line); `drag --release`
+  drops it there. Not for a frame of another process; a reload ends it.
 - It drives the pointer only: native HTML5 drag-and-drop (`draggable` + `dragstart`) is not
   started by it. Confirm the result with `expect` (e.g. `expect 'IssueCard[identifier=WEB-143]'
   --prop group='status:in progress'`); `drag` reports only that the gesture was sent.
