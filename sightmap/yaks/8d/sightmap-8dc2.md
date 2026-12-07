@@ -1,7 +1,7 @@
 ---
 id: sightmap-8dc2
 title: Observe mid-interaction state (drag in progress)
-status: hairy
+status: shaving
 type: feature
 priority: 2
 created: '2026-11-16T21:48:50Z'
@@ -30,3 +30,9 @@ Implemented on branch browser-verification-verbs (local only): drag --hold / dra
 *delta:sightmap*
 
 Final commit on branch browser-verification-verbs (local remote only, no PR): 97426f0f. Changeset browser-drag-hold.md.
+
+#### 2026-12-07T22:06:21Z
+
+*delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
