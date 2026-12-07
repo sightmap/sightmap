@@ -308,8 +308,8 @@ func TestEvalHint(t *testing.T) {
 		`new Promise(r => setTimeout(r, 500))`:                                         "browser expect",
 		`document.querySelector("[data-action=apply]").click()`:                        "browser click",
 		`getComputedStyle(document.querySelector(".x")).color`:                         "style:color",
-		`location.pathname`:                 "",
-		`localStorage.getItem("app.draft")`: "",
+		`localStorage.getItem("app.draft")`:                                            "browser storage get",
+		`location.pathname`:                                                            "",
 	}
 	for script, want := range cases {
 		got := evalHint(script)

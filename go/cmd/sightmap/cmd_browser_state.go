@@ -65,6 +65,9 @@ type pageState struct {
 	// collector's buffer had already lost. Only that expect reads them.
 	Requests        []sightmap.Request
 	RequestsDropped int
+	// Storage is the page's local or session storage as an `expect --storage`
+	// asked for it.
+	Storage *storageRead
 }
 
 // readState extracts the live tree once, applies the corpus and returns every
@@ -459,6 +462,10 @@ func runExpect(args []string) error {
 	var bodyHasConds multiFlag
 	fs.Var(&bodyHasConds, "body-has", "With --request: the request body (JSON, or a form) has KEY=VALUE (KEY.PATH for nested; KEY alone for present) (repeatable)")
 	sinceFlag := fs.String("since", "", sinceHelp)
+	var storageConds, storageAbsentConds multiFlag
+	fs.Var(&storageConds, "storage", "KEY=VALUE: localStorage holds VALUE under KEY (KEY.PATH reads into a JSON value; KEY alone: present) (repeatable)")
+	fs.Var(&storageAbsentConds, "storage-absent", "KEY: nothing is stored under KEY (or the JSON path into it) (repeatable)")
+	sessionFlag := fs.Bool("session", false, "With --storage and --storage-absent: read sessionStorage instead of localStorage")
 	goneFlag := fs.Bool("gone", false, "No component matches")
 	focusedFlag := fs.Bool("focused", false, "The (single) match holds keyboard focus")
 	urlFlag := fs.String("url", "", "The page path (no origin or query) equals this, or matches it as a glob with *")
@@ -467,7 +474,7 @@ func runExpect(args []string) error {
 	if err != nil {
 		return err
 	}
-	usage := "usage: browser expect [QUERY] [--prop k=v]... [--text S]... [--no-text S]... [--seq|--set|--contains|--order k=a,b]... [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--query k=v]... [--title T] [--request 'METHOD /path/*' [--body-has k=v]... [--since navigate|step|start]] [--clipboard TEXT] [--timeout-ms N]\n" +
+	usage := "usage: browser expect [QUERY] [--prop k=v]... [--text S]... [--no-text S]... [--seq|--set|--contains|--order k=a,b]... [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--query k=v]... [--title T] [--request 'METHOD /path/*' [--body-has k=v]... [--since navigate|step|start]] [--clipboard TEXT] [--storage KEY[.path]=V]... [--storage-absent KEY]... [--session] [--timeout-ms N]\n" +
 		"  waits until every condition holds, then prints the matches; on timeout prints what it saw and exits 1\n" +
 		"  with a QUERY and no other condition it waits for the component to be present\n" +
 		"  examples: expect 'IssueRow[identifier=WEB-120]' --prop group='status:done'\n" +
@@ -475,7 +482,8 @@ func runExpect(args []string) error {
 		"            expect InboxRow --seq identifier=WEB-144,WEB-130,WEB-160   expect IssueRow --order identifier=WEB-130,WEB-144\n" +
 		"            expect --url /my-issues/assigned --query peek=WEB-120   expect Toast --no-text Error\n" +
 		"            expect --request 'PATCH /api/issues/*' --body-has status=done --count 1 --since step   expect --request 'POST /api/*' --count 0 --for 500\n" +
-		"            expect --clipboard 'https://app.test/issue/WEB-1'"
+		"            expect --clipboard 'https://app.test/issue/WEB-1'\n" +
+		"            expect --storage app.draft='hello' --storage prefs.sort.order=desc   expect --storage-absent app.draft   expect --session --storage wizard.step=2"
 	fs.Visit(func(f *flag.Flag) { clipboardSet = clipboardSet || f.Name == "clipboard" })
 	if len(queries) > 1 {
 		return errors.New("expect: one query at a time\n" + usage)
@@ -589,6 +597,26 @@ func runExpect(args []string) error {
 		}
 		conds = append(conds, c)
 	}
+	var storageNames []string
+	for _, spec := range storageConds {
+		c, name, err := storageCondition(spec)
+		if err != nil {
+			return err
+		}
+		conds = append(conds, c)
+		storageNames = append(storageNames, name)
+	}
+	for _, name := range storageAbsentConds {
+		c, err := storageAbsentCondition(name)
+		if err != nil {
+			return err
+		}
+		conds = append(conds, c)
+		storageNames = append(storageNames, name)
+	}
+	if *sessionFlag && len(storageNames) == 0 {
+		return errors.New("expect: --session goes with --storage or --storage-absent\n" + usage)
+	}
 	if *goneFlag {
 		conds = append(conds, condition{
 			desc:     qs + " gone",
@@ -658,6 +686,9 @@ func runExpect(args []string) error {
 		}
 		if err == nil && reqWin != nil {
 			st.Requests, st.RequestsDropped, err = reqWin.fetch()
+		}
+		if err == nil && len(storageNames) > 0 {
+			st.Storage, err = readStorage(ctx, conn, *sessionFlag, storageKeys(storageNames...))
 		}
 		return st, err
 	}
