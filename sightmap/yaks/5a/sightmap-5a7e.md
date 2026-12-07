@@ -1,7 +1,7 @@
 ---
 id: sightmap-5a7e
 title: 'browser: read web storage in run scripts and expect'
-status: hairy
+status: shaving
 type: task
 priority: 3
 created: '2026-12-03T23:56:55Z'
@@ -23,3 +23,9 @@ Implemented on branch browser-verification-verbs (local only): browser storage g
 *delta:sightmap*
 
 Final commit on branch browser-verification-verbs (local remote only, no PR): a74cef05. Changeset browser-storage.md.
+
+#### 2026-12-07T22:06:08Z
+
+*delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
