@@ -28,3 +28,9 @@ run scripts can't assert 'no console errors' while a page renders (7 gallery che
 *delta:sightmap*
 
 Console half implemented on branch browser-verification-verbs (local only): expect --console LEVEL [--console-text] [--count] [--since navigate|step|run|start]. The tabs resize run step half of this yak is NOT done. See BRANCH-NOTES.md.
+
+#### 2026-12-07T21:46:56Z
+
+*delta:sightmap*
+
+Final commit on branch browser-verification-verbs (local remote only, no PR): c9f48f69 (console half only; tabs resize run step still open). Changeset browser-expect-console.md.
