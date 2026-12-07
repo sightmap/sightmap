@@ -180,9 +180,16 @@ Build from the ground up. Each step produces something you can check before movi
 
    > Run `sightkick outline .` to see the available tools. Resolve each line of `checkout.feature` to one tool call and one assertion, and save the result as a plan, following the format of [`purchase.plan.json`](https://github.com/sightmap/sightkick/blob/main/examples/burrito/plans/purchase.plan.json).
 
-   The [scenario testing guide](https://github.com/sightmap/sightkick/blob/main/docs/scenario-testing.md) walks through this step end to end, including replaying a stored plan with no agent.
+   Then lock the plan and replay it. The replay script, `scripts/run-plan.mjs`, lives in a [sightkick checkout](https://github.com/sightmap/sightkick) rather than the npm package:
 
-Each step is verified before the next exists: coverage for the map, `sightkick build` for the tools, and the plan hashes for the spec.
+   ```bash
+   node scripts/run-plan.mjs plan.json --stamp   # records the feature and tool hashes in the plan
+   node scripts/run-plan.mjs plan.json           # replays every step, no agent, exits 1 on a failed assertion
+   ```
+
+   The [scenario testing guide](https://github.com/sightmap/sightkick/blob/main/docs/scenario-testing.md) walks through this step end to end.
+
+Each step is verified before the next exists: coverage for the map, `sightkick build` for the tools, and a replay for the spec. The stamped hashes only flag a plan gone stale, when the feature text or the tools change underneath it. The replay is what checks the assertions.
 
 **Two things to keep in mind:**
 
