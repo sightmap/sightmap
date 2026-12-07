@@ -1,7 +1,7 @@
 ---
 id: sightmap-73d1
 title: 'browser: read the clipboard in run scripts'
-status: hairy
+status: shaving
 type: task
 priority: 3
 created: '2026-12-03T23:56:57Z'
@@ -23,3 +23,9 @@ Implemented on branch browser-verification-verbs (local only): expect --clipboar
 *delta:sightmap*
 
 Final commit on branch browser-verification-verbs (local remote only, no PR): 7922083c. Changeset browser-expect-clipboard.md.
+
+#### 2026-12-07T22:06:15Z
+
+*delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
