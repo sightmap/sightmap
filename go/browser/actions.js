@@ -375,3 +375,23 @@ function __smClearActiveElement() {
   __smNativeSetValue(el, "");
   return { ok: true, old };
 }
+
+// __smComputedStyles reads the computed value of each named CSS property for
+// each element stamped with a data-sightmap-id, in this document: an object of
+// id -> {property: value}. An id with no element is left out. A property name
+// is the CSS (kebab-case) spelling; custom properties (--x) work too.
+function __smComputedStyles(ids, props) {
+  const out = {};
+  for (const id of ids) {
+    const el = __smDeepQuery(
+      document,
+      `[data-sightmap-id=${JSON.stringify(id)}]`,
+    );
+    if (!el) continue;
+    const cs = getComputedStyle(el);
+    const one = {};
+    for (const p of props) one[p] = cs.getPropertyValue(p).trim();
+    out[id] = one;
+  }
+  return out;
+}
