@@ -62,11 +62,15 @@ Lists captured network requests, oldest to newest. Successful static requests (S
 | `--url` | all | Filter by URL substring (case-insensitive) |
 | `--filter` | all | Filter by URL regular expression (Go syntax, unanchored) |
 | `--static` | off | Include successful static requests, merged in request order |
+| `--method` | all | Filter by HTTP method (case-insensitive) |
+| `--path` | all | Filter by URL path, where `*` matches any run: `/api/issues/*` (the query is ignored unless the pattern has a `?`) |
+| `--since` | whole buffer | `navigate`: only requests since each tab's last page load (the buffer is not cleared on navigation) |
 | `--tab` | all tabs | Filter by tab ID |
 | `--limit` | all | Show only the most recent N requests |
 
 ```bash
 sightmap network list --type XHR --url /api/cart
+sightmap network list --method PATCH --path '/api/issues/*' --since navigate
 ```
 
 ```text
