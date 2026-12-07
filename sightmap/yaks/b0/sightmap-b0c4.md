@@ -1,7 +1,7 @@
 ---
 id: sightmap-b0c4
 title: 'browser: history back/forward as run steps'
-status: hairy
+status: shaving
 type: task
 priority: 3
 created: '2026-12-03T23:56:55Z'
@@ -23,3 +23,9 @@ Implemented on branch browser-verification-verbs (local only): back/forward comm
 *delta:sightmap*
 
 Final commit on branch browser-verification-verbs (local remote only, no PR): ee80197f. Changeset browser-back-forward.md.
+
+#### 2026-12-07T22:06:03Z
+
+*delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
