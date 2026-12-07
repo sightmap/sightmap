@@ -275,7 +275,7 @@ the ones its corpus entry extracts, plus built-ins: `text` (rendered text), `vis
 `focused` (keyboard focus is in it) and `value` (a form control's live value; a
 select reads its selected option's text; a wrapper
 reads its first control; nothing under `privacy: mask|block`, or for a password input;
-a corpus `value` property, even one that resolves to nothing, takes the name). Each match prints as one JSON line.
+a corpus `value` property, even one that resolves to nothing, takes the name) and `style:CSS-PROPERTY` (computed style). Each match prints as one JSON line.
 
 ```bash
 sightmap browser get 'IssueRow[identifier=WEB-143]'        # {"component":"IssueRow","group":"status:todo","identifier":"WEB-143","text":"…"}
@@ -314,6 +314,9 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
   not hold before 800 ms and must by 2 s (a delay), both counted from the step's start. So
   "selected but still unread, read about a second later" is `keys j`, `expect R --prop
   unread=true --for 600`, `expect R --prop unread=false --timeout-ms 1500`.
+- **Computed style**: `get Q --props style:color,style:font-weight`, `expect Q --prop style:opacity=0.5`.
+  Colours compare as colours (`red`, `#f00` and `rgb(255 0 0)` are equal), `bold` is `700`, a px
+  length is a number (`style:font-size>=14`). `style:--accent` reads a custom property.
 - `--prop NAME=` (nothing after `=`) says no match has `NAME`, and `NAME!=` that every match
   has it: a count badge that must not be shown is `--prop count=`.
 - `--prop` takes `=`, `^=`, `*=` (as in queries) and `!=`. `--url` compares the path only (no

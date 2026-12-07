@@ -48,6 +48,11 @@ type componentState struct {
 	// withheld by privacy), so the built-in never stands in for it
 	// (spec/v1/schema.md: SDKs prefer a declared `value`).
 	DeclaresValue bool `json:"-"`
+	// Styles are the computed CSS values asked for with `style:NAME` fields
+	// (kebab-case NAME), read from the component's own element.
+	Styles map[string]string `json:"-"`
+	// id is the node's data-sightmap-id, which a style read addresses it by.
+	id string
 	// Box is the viewport bounding box in CSS pixels, nil when the tree carried
 	// none. It feeds the built-in x, y, width, height, right and bottom.
 	Box *sightmap.Bounds `json:"-"`
@@ -67,9 +72,12 @@ type pageState struct {
 // reads only the URL and title: no extraction, so `get page` and `expect --url`
 // work on a page the corpus does not match and poll cheaply.
 //
+// styles are the CSS properties to read for each match (the `style:NAME` fields
+// the caller will ask for); none reads none.
+//
 // The extraction runs first because it stamps the data-sightmap-id the focus
 // lookup reads.
-func readState(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q *compquery.Query) (*pageState, error) {
+func readState(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q *compquery.Query, styles []string) (*pageState, error) {
 	if q == nil {
 		return readMeta(ctx, conn).state(nil), nil
 	}
@@ -77,7 +85,31 @@ func readState(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q
 	if err != nil {
 		return nil, err
 	}
-	return ex.state(q), nil
+	st := ex.state(q)
+	if err := readStyles(ctx, conn, st, styles); err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+// readStyles fills in each node's computed CSS values for styles, in one round
+// trip (per frame) for all of them. No styles, or no nodes, reads nothing.
+func readStyles(ctx context.Context, conn *browser.CDPConn, st *pageState, styles []string) error {
+	if len(styles) == 0 || len(st.Nodes) == 0 {
+		return nil
+	}
+	ids := make([]string, len(st.Nodes))
+	for i, n := range st.Nodes {
+		ids[i] = n.id
+	}
+	got, err := browser.ComputedStyles(ctx, conn, ids, styles)
+	if err != nil {
+		return err
+	}
+	for i := range st.Nodes {
+		st.Nodes[i].Styles = got[st.Nodes[i].id]
+	}
+	return nil
 }
 
 // extraction is one read of the live page: its component tree matched against
@@ -132,7 +164,7 @@ func (ex *extraction) state(q *compquery.Query) *pageState {
 		}
 	}
 	for _, n := range cands {
-		cs := componentState{Props: ex.page.props[n.Id], Text: n.Text, Visible: n.IsVisible, Box: n.Bounds}
+		cs := componentState{id: n.Id, Props: ex.page.props[n.Id], Text: n.Text, Visible: n.IsVisible, Box: n.Bounds}
 		if m := ex.page.matches[n]; m != nil {
 			cs.Component = m.Name
 			cs.DeclaresValue = slices.Contains(m.Declared, "value")
@@ -279,7 +311,7 @@ func runGet(args []string) error {
 	fields := splitList(*propsFlag)
 	for _, qs := range queries {
 		if qs == "page" {
-			st, err := readState(ctx, conn, *sightmapDirFlag, nil)
+			st, err := readState(ctx, conn, *sightmapDirFlag, nil, nil)
 			if err != nil {
 				return err
 			}
@@ -290,7 +322,7 @@ func runGet(args []string) error {
 		if err != nil {
 			return err
 		}
-		st, err := readState(ctx, conn, *sightmapDirFlag, q)
+		st, err := readState(ctx, conn, *sightmapDirFlag, q, styleNamesIn(fields))
 		if err != nil {
 			return err
 		}
@@ -378,7 +410,7 @@ func singleValue(st *pageState, count bool, fields []string) (string, error) {
 }
 
 // field reads one named value off a component: a corpus property, or one of the
-// built-ins text, visible, focused, value and the box (x or left, y or top, width,
+// built-ins text, visible, focused, value, style:CSS-PROPERTY (computed style) and the box (x or left, y or top, width,
 // height, right, bottom: viewport CSS pixels). The corpus wins: an app whose rows carry their
 // own `focused` (a data-focused hook) keeps its meaning.
 func field(n componentState, name string) (string, bool) {
@@ -397,6 +429,10 @@ func field(n componentState, name string) (string, bool) {
 			return "", false
 		}
 		return n.Value, n.HasValue
+	}
+	if p, ok := styleProp(name); ok {
+		v, has := n.Styles[p]
+		return v, has
 	}
 	if n.Box != nil {
 		b := n.Box
@@ -424,7 +460,7 @@ func field(n componentState, name string) (string, bool) {
 func nearMiss(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q *compquery.Query) string {
 	target := q.Parts[len(q.Parts)-1]
 	bare := &compquery.Query{Parts: []compquery.Part{{Name: target.Name}}, Index: -1}
-	st, err := readState(ctx, conn, sightmapDir, bare)
+	st, err := readState(ctx, conn, sightmapDir, bare, nil)
 	if err != nil {
 		return ""
 	}
@@ -623,11 +659,13 @@ func runExpect(args []string) error {
 	}
 	defer conn.Close()
 
+	// Computed styles are read only for the `style:` fields the conditions name.
+	styles := styleNamesIn(slices.Concat(propConds, seqConds, setConds, containsConds, orderConds))
 	if *forMs > 0 {
 		read := func() (*pageState, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			return readState(ctx, conn, *sightmapDirFlag, q)
+			return readState(ctx, conn, *sightmapDirFlag, q, styles)
 		}
 		return expectThroughout(read, conds, time.Duration(*forMs)*time.Millisecond, 100*time.Millisecond)
 	}
@@ -637,7 +675,7 @@ func runExpect(args []string) error {
 	var lastErr error
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		st, err := readState(ctx, conn, *sightmapDirFlag, q)
+		st, err := readState(ctx, conn, *sightmapDirFlag, q, styles)
 		cancel()
 		if err == nil {
 			last, lastErr = st, nil
@@ -796,6 +834,20 @@ func propCondition(qs, spec string) (condition, error) {
 	if neg {
 		pred.Op = "="
 	}
+	if cssProp, isStyle := styleProp(name); isStyle && (op == "=" || op == "!=") {
+		// A colour, number or font weight is compared by what it means, not how
+		// it is written: red is rgb(255, 0, 0), 0.50 is 0.5, bold is 700.
+		return condition{
+			desc: fmt.Sprintf("%s %s%s%q", qs, name, op, val),
+			ok: func(st *pageState) bool {
+				return len(st.Nodes) > 0 && allNodes(st, func(n componentState) bool {
+					v, ok := field(n, name)
+					return ok && styleValuesEqual(cssProp, v, val) != neg
+				})
+			},
+			observed: func(st *pageState) string { return observedField(st, name) },
+		}, nil
+	}
 	return condition{
 		desc: fmt.Sprintf("%s %s%s%q", qs, name, op, val),
 		ok: func(st *pageState) bool {
@@ -867,12 +919,22 @@ func numericCondition(qs, spec string) (c condition, ok bool, err error) {
 				if !ok {
 					return false
 				}
-				v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-				return err == nil && holds(v)
+				v, ok := numberOf(name, s)
+				return ok && holds(v)
 			})
 		},
 		observed: func(st *pageState) string { return observedField(st, name) },
 	}, true, nil
+}
+
+// numberOf reads a property value as a number: plainly, or for a computed style
+// also as a length in pixels (16px is 16).
+func numberOf(name, s string) (float64, bool) {
+	if _, isStyle := styleProp(name); isStyle {
+		return styleNumber(s)
+	}
+	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	return v, err == nil
 }
 
 // queryCondition parses NAME=VALUE or NAME!=VALUE into a condition on the page
