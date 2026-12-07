@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/sightmap/sightmap/go/match"
+	"github.com/sightmap/sightmap/go/sightmap"
 )
 
 // profileCases are SEP-0021's rules for privacy rules it rejects: a rule
@@ -154,5 +155,38 @@ func TestMatch_WatchOutsideProfileNotReported(t *testing.T) {
 	tree := n("body", n("div.banner"))
 	if cm := m.Match(tree, "")[find(tree, "banner")]; cm == nil || cm.Watch {
 		t.Errorf("a watch rule outside the profile must not be reported, got %v", cm)
+	}
+}
+
+// TestPrivacy_FloorAppliesInAFrameWithNoQueries: a frame whose view has only a
+// block rule the profile rejects has a floor and no queries, and the floor
+// still covers the frame's elements. The host page declares no privacy.
+func TestPrivacy_FloorAppliesInAFrameWithNoQueries(t *testing.T) {
+	m := match.NewMatcher(loadCorpus(t, `views:
+  - name: Host
+    route: /
+    components:
+      - name: Frame
+        selector: iframe
+  - name: Widget
+    route: /sandbox
+    components:
+      - name: Secret
+        selector: 'div:has(.secret)'
+        privacy: block
+`))
+	el := func(tag string) *sightmap.Element { return &sightmap.Element{Tag: tag} }
+	inner := &sightmap.ComponentNode{Id: "1_2", Element: el("p")}
+	doc := &sightmap.ComponentNode{Id: "1_1", FrameURL: "http://localhost/sandbox", Element: el("html"),
+		Children: []*sightmap.ComponentNode{inner}}
+	iframe := &sightmap.ComponentNode{Id: "2", Element: el("iframe"), Children: []*sightmap.ComponentNode{doc}}
+	root := &sightmap.ComponentNode{Id: "3", Element: el("div"), Children: []*sightmap.ComponentNode{iframe}}
+
+	got := m.Privacy(root, "http://localhost/")
+	if got[inner] != "block" {
+		t.Errorf("Privacy of a frame element = %q, want block (the frame's floor)", got[inner])
+	}
+	if got[root] != "" {
+		t.Errorf("Privacy of the host root = %q, want none: the host declares no privacy", got[root])
 	}
 }
