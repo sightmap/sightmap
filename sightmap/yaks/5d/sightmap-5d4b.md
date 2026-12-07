@@ -22,3 +22,9 @@ tags:
 *agent*
 
 Count now ~72 checks with computed-style eval steps.
+
+#### 2026-12-07T21:30:29Z
+
+*delta:sightmap*
+
+Implemented on branch browser-verification-verbs (local only): style:CSS-PROPERTY built-in in get --props / expect --prop with colour/number/weight normalisation (no corpus-side dom.style source added; that would need an SEP). See BRANCH-NOTES.md.
