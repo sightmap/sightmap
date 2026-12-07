@@ -17,3 +17,9 @@ Want `expect --request 'PATCH /api/issues/…' [--body-has k=v] [--count N] [--s
 *delta:sightmap*
 
 Implemented on branch browser-verification-verbs (local only), commit follows f0f37bc2: expect --request/--body-has/--count/--since, network list --method/--path/--since navigate. Collector tracks the per-tab page-load boundary (does not clear buffers, so f903's reset is still open; --since navigate gives the same read). See BRANCH-NOTES.md.
+
+#### 2026-12-07T21:46:51Z
+
+*delta:sightmap*
+
+Final commit on branch browser-verification-verbs (local remote only, no PR): ebbf994c. Changeset browser-expect-request.md. f903 (reset per navigation) NOT fixed; --since navigate gives the read.
