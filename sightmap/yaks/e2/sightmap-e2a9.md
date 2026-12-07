@@ -11,3 +11,9 @@ tags:
 ---
 
 Want `expect --request 'PATCH /api/issues/…' [--body-has k=v] [--count N] [--since-step]` and a `network` read with --method/--path filters. ~55 checks read the network log through eval (one write per edit, no request on an unchanged value, request order). Related: f903 (buffers not reset per navigation), 66f6.
+
+#### 2026-12-07T21:22:15Z
+
+*delta:sightmap*
+
+Implemented on branch browser-verification-verbs (local only), commit follows f0f37bc2: expect --request/--body-has/--count/--since, network list --method/--path/--since navigate. Collector tracks the per-tab page-load boundary (does not clear buffers, so f903's reset is still open; --since navigate gives the same read). See BRANCH-NOTES.md.
