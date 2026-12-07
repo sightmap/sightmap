@@ -1,5 +1,5 @@
 ---
-sep: 0021
+sep: "0021"
 title: A portable selector profile
 author: Clint Ayres (@jurassix)
 status: Draft
