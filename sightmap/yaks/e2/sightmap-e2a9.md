@@ -1,7 +1,7 @@
 ---
 id: sightmap-e2a9
 title: 'browser: assert requests in run scripts (method, path, body, count)'
-status: hairy
+status: shaving
 type: task
 priority: 3
 created: '2026-12-03T23:56:56Z'
@@ -23,3 +23,9 @@ Implemented on branch browser-verification-verbs (local only), commit follows f0
 *delta:sightmap*
 
 Final commit on branch browser-verification-verbs (local remote only, no PR): ebbf994c. Changeset browser-expect-request.md. f903 (reset per navigation) NOT fixed; --since navigate gives the read.
+
+#### 2026-12-07T22:06:01Z
+
+*delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
