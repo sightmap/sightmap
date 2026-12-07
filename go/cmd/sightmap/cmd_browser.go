@@ -39,6 +39,8 @@ func runBrowser(args []string) error {
 		return runBack(args[1:])
 	case "forward":
 		return runForward(args[1:])
+	case "storage":
+		return runStorage(args[1:])
 	case "front", "activate":
 		return runFront(args[1:])
 	case "eval":
@@ -146,6 +148,7 @@ State (component queries against the corpus; use these instead of eval):
   watch   QUERY... [--props a,b] [--props-for QUERY=a,b] [--for DURATION] [--heartbeat DURATION]
                                                stay attached and print a JSON line for every change in the queries' matches (start,
                                                samples, gaps, end), until SIGINT/SIGTERM or --for: a session's state timeline, not a wait
+  storage get [KEY[.path]] [--session]         the page's localStorage/sessionStorage value (JSON paths read into it); expect --storage KEY=V checks it
   run     FILE|- [--keep-going] [--quiet]      browser steps, one per line (navigate /path --settle, keys j, expect ...);
                                                stops at the first failing step and says which, with the page it was on
 
@@ -763,6 +766,8 @@ func evalHint(script string) string {
 	switch {
 	case evalReadsStyle.MatchString(script):
 		return "hint: `browser get QUERY --props style:color,style:font-weight` reads computed style, and `browser expect QUERY --prop style:color=red` waits for it; colours compare as rgb however they are written"
+	case evalReadsStorage.MatchString(script):
+		return "hint: `browser storage get KEY[.json.path] [--session]` reads web storage and `browser expect --storage KEY=VALUE` (or --storage-absent KEY) waits for it"
 	case evalWaits.MatchString(script):
 		return "hint: to wait for a result use `browser expect QUERY --prop k=v` (or --text, --count, --gone, --url); to let the page finish reacting, add --settle to the action"
 	case evalReadsComponent.MatchString(script):
@@ -775,6 +780,7 @@ func evalHint(script string) string {
 
 var (
 	evalReadsStyle     = regexp.MustCompile(`getComputedStyle`)
+	evalReadsStorage   = regexp.MustCompile(`(local|session)Storage`)
 	evalWaits          = regexp.MustCompile(`setTimeout|setInterval|new Promise|requestAnimationFrame`)
 	evalReadsComponent = regexp.MustCompile(`data-component[\s\S]*(getAttribute|dataset|innerText|textContent|\.length)|(getAttribute|dataset|innerText|textContent)[\s\S]*data-component`)
 	evalDrivesUI       = regexp.MustCompile(`\.click\(\)|dispatchEvent\(|new (Keyboard|Mouse|Pointer)Event`)

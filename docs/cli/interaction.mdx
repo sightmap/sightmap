@@ -214,7 +214,10 @@ Waits until every condition holds, then exits `0`. On timeout it exits `1` and p
 | `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. `NAME` may be `style:CSS-PROPERTY`, where `=` and `!=` compare colours, numbers and font weights by meaning. Repeatable |
 | `--request` | none | `METHOD /path/*`: the page sent a matching request (`*` matches any run). Waits for at least one, or for `--count` |
 | `--since` | `navigate` | With `--request`, the window: `navigate` (the tab's last page load), `step` (the last action in a `run` script) or `start` (this command) |
+| `--session` | off | With `--storage` and `--storage-absent`: read `sessionStorage` instead of `localStorage` |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
+| `--storage` | none | `KEY=VALUE`: web storage holds `VALUE` under `KEY` (`KEY.PATH` reads into a JSON value; `KEY` alone means present). Repeatable |
+| `--storage-absent` | none | `KEY`: nothing is stored under `KEY` (or the JSON path into it). Repeatable |
 | `--tab` | the lone content tab | Target tab ID |
 | `--text` | none | Substring of every match's text. Repeatable |
 | `--timeout-ms` | `5000` | How long to wait |
@@ -270,6 +273,18 @@ Every sample of a batch that follows a discontinuity (the very first read, the f
 | `--props-for` | none | `QUERY=a,b,c`: properties for that query on top of `--props` (QUERY exactly as given; repeatable). Rows then carry only the shared list plus the query's own |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
 | `--tab` | the lone content tab | Target tab ID |
+
+### `browser storage`
+
+`storage get KEY` prints the value the page's `localStorage` holds under `KEY` (`--session`: `sessionStorage`); with no key it lists them. A stored JSON value can be read into with `KEY.path` (`prefs.sort.order`, `prefs.cols.0`), and a key that itself contains dots (`app.draft`) is tried whole before it is split, so it wins over a path into a shorter key. A missing key is an error that says what is stored. `--as NAME` keeps the value for later `run` steps.
+
+`expect --storage KEY=VALUE` and `--storage-absent KEY` wait for it, with the usual timeout, `--for` and `want …; saw …` failure, so a saved draft, a persisted display option or a remembered choice is checked without `eval`.
+
+```bash
+sightmap browser storage get app.draft
+sightmap browser expect --storage prefs.sort.order=desc --storage-absent app.draft
+sightmap browser expect --session --storage wizard.step=2
+```
 
 ---
 

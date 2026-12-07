@@ -324,6 +324,9 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
   length is a number (`style:font-size>=14`). `style:--accent` reads a custom property.
   List conditions (`--seq` and friends) compare `style:` fields as the raw text the page
   reports; only `--prop` compares by meaning.
+- **Web storage**: `storage get KEY [--session]` (no KEY lists the keys); `expect --storage KEY=VALUE`,
+  `--storage-absent KEY`, `--session` for sessionStorage. `KEY.path` reads into a JSON value
+  (`--storage prefs.sort.order=desc`).
 - **Requests** (what the page sent): `expect --request 'PATCH /api/issues/*' [--body-has status=done]
   [--count N] [--since navigate|step|start]`. `*` globs the path; the body (JSON or form) is
   checked by key (`a.b` nested, `KEY` alone for present). `--count 1` passes as soon as one
@@ -401,7 +404,7 @@ sightmap browser run j8.steps --quiet     # "all 10 steps passed in 7.2s", or:
 #   page: http://localhost:5173/my-issues/assigned?peek=PLT-211 ("My issues · Tracker")
 ```
 
-- Steps: `navigate back forward click fill hover keypress keys scroll drag wait-for get
+- Steps: `navigate back forward click fill hover keypress keys scroll drag wait-for get storage
   expect eval screenshot dialog intercept`. A `navigate` path (`/inbox`) resolves against the current page's
   origin. `--sightmap-dir`, `--addr` and `--tab` given to `run` apply to every step.
 - Quotes, a trailing `\` to continue a line, `# comments` and `$VARS` work as in `sh`;
