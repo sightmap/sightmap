@@ -28,3 +28,9 @@ Count now ~72 checks with computed-style eval steps.
 *delta:sightmap*
 
 Implemented on branch browser-verification-verbs (local only): style:CSS-PROPERTY built-in in get --props / expect --prop with colour/number/weight normalisation (no corpus-side dom.style source added; that would need an SEP). See BRANCH-NOTES.md.
+
+#### 2026-12-07T21:46:54Z
+
+*delta:sightmap*
+
+Final commit on branch browser-verification-verbs (local remote only, no PR): 22afd735. Changeset browser-computed-style.md. A corpus dom.style source is not done (would need an SEP).
