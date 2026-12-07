@@ -33,3 +33,9 @@ moved: hairy -> shaving
 *delta:sightmap*
 
 Implemented on branch browser-verification-verbs (local only): see BRANCH-NOTES.md. get/expect read built-in value from the AX value; wrapper reads first control; privacy block/mask withholds. No spec change needed (schema.md already reserves value as the AX fallback).
+
+#### 2026-12-07T21:46:50Z
+
+*delta:sightmap*
+
+Final commit on branch browser-verification-verbs (local remote only, no PR): f0f37bc2. Changeset browser-value.md. No spec change or SEP needed.
