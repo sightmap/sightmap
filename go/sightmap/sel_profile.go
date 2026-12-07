@@ -23,8 +23,11 @@ const ProfileCaptureBaseline SelectorProfile = "capture-baseline"
 // ancestors.
 const CodeSelectorNotInProfile = "selector-not-in-profile"
 
+// The limits of constraint C7 (SEP-0021). They apply to the flattened
+// selector, the whole chain from the outermost ancestor. 16 compounds is above
+// the deepest generated corpus measured (14); see the SEP's Evidence.
 const (
-	profileMaxCompounds = 8
+	profileMaxCompounds = 16
 	profileMaxBytes     = 1024
 )
 

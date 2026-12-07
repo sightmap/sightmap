@@ -136,6 +136,43 @@ func TestParseProfileSelector_SubjectConstraint(t *testing.T) {
 	}
 }
 
+// C7: a selector is at most 16 compounds and 1,024 bytes. The compound limit
+// is above the deepest generated corpus measured (14), so nesting a component
+// ten or twelve deep never leaves the profile.
+func TestParseProfileSelector_Limits(t *testing.T) {
+	chain := func(n int) string { return strings.TrimSuffix(strings.Repeat("div ", n), " ") }
+	for _, c := range []struct {
+		name string
+		sel  string
+		ok   bool
+	}{
+		{"1 compound", chain(1), true},
+		{"9 compounds, over the old limit", chain(9), true},
+		{"14 compounds, the deepest corpus measured", chain(14), true},
+		{"16 compounds", chain(16), true},
+		{"17 compounds", chain(17), false},
+		{"16 compounds joined by child combinators", strings.TrimSuffix(strings.Repeat("div > ", 16), " > "), true},
+		{"17 compounds joined by child combinators", strings.TrimSuffix(strings.Repeat("div > ", 17), " > "), false},
+		{"1,024 bytes", `a[data-x="` + strings.Repeat("x", 1024-len(`a[data-x=""]`)) + `"]`, true},
+		{"1,025 bytes", `a[data-x="` + strings.Repeat("x", 1025-len(`a[data-x=""]`)) + `"]`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := sightmap.ParseProfileSelector(c.sel, sightmap.ProfileCaptureBaseline)
+			switch {
+			case c.ok && err != nil:
+				t.Errorf("rejected: %v", err)
+			case !c.ok && err == nil:
+				t.Error("accepted, want a rejection")
+			case !c.ok:
+				var pe *sightmap.ProfileError
+				if !errors.As(err, &pe) || pe.Code != notProfile {
+					t.Errorf("error = %v, want code %q", err, notProfile)
+				}
+			}
+		})
+	}
+}
+
 func TestParseProfileSelector_UnknownProfile(t *testing.T) {
 	if _, err := sightmap.ParseProfileSelector(`.a`, "modern"); err == nil {
 		t.Error("an unknown profile must be an error")
