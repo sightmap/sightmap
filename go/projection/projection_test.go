@@ -123,6 +123,9 @@ func TestRules(t *testing.T) {
 		{"a control keeps its own id inside an id group", root(&Node{Kind: KindGroup, ID: "settings", Text: "Notifications", Kids: []*Node{
 			{Kind: KindSwitch, ID: "notifications", Text: "Notifications"}}}),
 			[]string{`group#settings "Notifications"`, `  switch#notifications "Notifications"`}},
+		{"two buttons with their own ids stay inside an id group", root(&Node{Kind: KindGroup, ID: "g", Kids: []*Node{
+			{Kind: KindButton, ID: "a", Text: "Add"}, {Kind: KindButton, ID: "b", Text: "Add"}}}),
+			[]string{`group#g`, `  button#a "Add"`, `  button#b "Add"`}},
 		{"repeated text rows stay", root(&Node{Kind: KindGroup, ID: "prices", Kids: []*Node{{Kind: KindText, Text: "Free"}, {Kind: KindText, Text: "Free"}}}),
 			[]string{`group#prices`, `  text "Free"`, `  text "Free"`}},
 		{"a nil child is skipped", root(&Node{Kind: KindGroup, ID: "g", Kids: []*Node{nil, {Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}),
@@ -244,4 +247,14 @@ func prefixed(want map[string]bool, d string) bool {
 		}
 	}
 	return false
+}
+
+// A group of copies of one button becomes that button, and the result points
+// at the button's element, not the group's: a caller taps through Ref.
+func TestButtonGroupTakesTheButtonsRef(t *testing.T) {
+	btn := &Node{Kind: KindButton, Text: "Add", Ref: "button"}
+	got := Project(&Node{Kind: KindRoot, Kids: []*Node{{Kind: KindGroup, ID: "add", Ref: "group", Kids: []*Node{btn, {Kind: KindButton, Text: "Add", Ref: "copy"}}}}})
+	if len(got.Kids) != 1 || got.Kids[0].Kind != KindButton || got.Kids[0].Ref != "button" || got.Kids[0].ID != "add" {
+		t.Fatalf("got %+v", got.Kids)
+	}
 }

@@ -304,7 +304,9 @@ func fold(n *Node) *Node {
 			if text == "" {
 				text = n.Text
 			}
-			return &Node{Kind: KindButton, ID: n.ID, Text: text, Type: n.Type, Ref: n.Ref}
+			// The result is the button, so it points at a button: the producer's
+			// element for the group may not be the one that takes a tap.
+			return &Node{Kind: KindButton, ID: n.ID, Text: text, Type: n.Type, Ref: n.Kids[0].Ref}
 		}
 	}
 
