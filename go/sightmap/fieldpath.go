@@ -55,3 +55,11 @@ func SplitFieldPath(field string) ([]string, error) {
 	segs = append(segs, cur.String())
 	return segs, nil
 }
+
+// JSONPath parses content as JSON and reads the dot-separated path in it (see
+// SplitFieldPath for the escaping rules), returning the addressed value as a
+// string: a scalar plainly, an object or array re-encoded as JSON. It returns
+// false when content is not JSON, a segment does not resolve, or the leaf is
+// null. It is the lookup a request property's body field uses, offered to
+// callers that read a JSON document the same way.
+func JSONPath(content, path string) (string, bool) { return walkJSONPath(content, path) }

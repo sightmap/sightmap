@@ -1034,3 +1034,49 @@ func BenchmarkRecordByReqID(b *testing.B) {
 		})
 	}
 }
+
+// A page load is the boundary the buffers do not clear at: a tab's main-frame
+// Document request starts it, and SinceNavigation keeps what came after.
+func TestNetworkSinceNavigation(t *testing.T) {
+	c := NewCollector("localhost:0")
+	add := func(tab, frame, method, url, rtype string) {
+		c.addNetwork(networkRecord{Request: sightmap.Request{Tab: tab, Method: method, URL: url, ResourceType: rtype}, frameID: frame})
+	}
+	add("T1", "T1", "GET", "http://x/", "Document")
+	add("T1", "T1", "POST", "http://x/api/old", "Fetch")
+	add("T2", "T2", "GET", "http://x/other", "Document")
+	add("T1", "T1", "GET", "http://x/page2", "Document") // T1 navigates
+	add("T1", "T1", "PATCH", "http://x/api/issues/1", "Fetch")
+	add("T1", "child", "GET", "http://x/frame", "Document") // a subframe's document is not a page load of T1
+	add("T1", "T1", "PATCH", "http://x/api/issues/2", "Fetch")
+
+	got, _ := c.Network(NetworkFilter{Tab: "T1", SinceNavigation: true, Method: "patch"})
+	if len(got) != 2 || got[0].URL != "http://x/api/issues/1" || got[1].URL != "http://x/api/issues/2" {
+		t.Errorf("since navigation + method = %+v", got)
+	}
+	all, _ := c.Network(NetworkFilter{Tab: "T1", Method: "PATCH"})
+	if len(all) != 2 {
+		t.Errorf("without the boundary: %d, want both", len(all))
+	}
+	posts, _ := c.Network(NetworkFilter{Tab: "T1", Method: "POST", SinceNavigation: true})
+	if len(posts) != 0 {
+		t.Errorf("a POST before the navigation still counted: %+v", posts)
+	}
+	// A tab that never loaded a page has no boundary: everything counts.
+	add("T3", "T3", "POST", "http://x/api/a", "Fetch")
+	if got, _ := c.Network(NetworkFilter{Tab: "T3", SinceNavigation: true}); len(got) != 1 {
+		t.Errorf("tab with no observed load: %d requests, want 1", len(got))
+	}
+	// SinceTs is a bound on the observation time.
+	c.addNetwork(networkRecord{Request: sightmap.Request{Tab: "T1", Method: "GET", URL: "http://x/late", ResourceType: "Fetch", Ts: 5000}})
+	if got, _ := c.Network(NetworkFilter{Tab: "T1", SinceTs: 5000}); len(got) != 1 || got[0].URL != "http://x/late" {
+		t.Errorf("SinceTs = %+v", got)
+	}
+}
+
+func TestParseRequestKeepsFrame(t *testing.T) {
+	rec, ok := parseRequest([]byte(`{"requestId":"1","frameId":"F1","type":"Fetch","request":{"url":"http://x/api","method":"PATCH"}}`))
+	if !ok || rec.frameID != "F1" || rec.Method != "PATCH" {
+		t.Errorf("parseRequest = %+v, %v", rec, ok)
+	}
+}

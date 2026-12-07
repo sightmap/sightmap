@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -107,6 +108,45 @@ func newE2ESession(t *testing.T, site http.Handler, corpus string) *e2eSession {
 	}
 	s.navigate("/")
 	return s
+}
+
+// withDaemon gives the session what `browser start` runs beside Chrome: the
+// network and console collector, served on the devtools endpoints that
+// `network` and `expect --request` read through the session file. Call it
+// before the page makes the requests a test cares about; navigate reloads the
+// tab, so a page that loaded earlier is requested again once the collector is
+// attached.
+func (s *e2eSession) withDaemon() {
+	s.t.Helper()
+	col := browser.NewCollector(s.addr)
+	var ptr atomic.Pointer[browser.Collector]
+	mux := http.NewServeMux()
+	registerDevtoolsHandlers(mux, &ptr, s.dir)
+	srv := httptest.NewServer(mux)
+	s.t.Cleanup(srv.Close)
+	port := 0
+	fmt.Sscanf(srv.URL[strings.LastIndex(srv.URL, ":")+1:], "%d", &port)
+	col.IgnoreServerPort(port)
+	col.Start()
+	ptr.Store(col)
+	s.t.Cleanup(col.Stop)
+	cdpPort := 0
+	fmt.Sscanf(s.addr[strings.LastIndex(s.addr, ":")+1:], "%d", &cdpPort)
+	if err := browser.WriteSessionInfo(s.dir, browser.SessionInfo{Port: cdpPort, ServerPort: port}); err != nil {
+		s.t.Fatal(err)
+	}
+	// Wait for the collector to attach to the tab: it polls the tab list.
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		s.eval(`fetch('/__probe').catch(() => 0); 1`)
+		time.Sleep(300 * time.Millisecond)
+		if reqs, _ := col.Network(browser.NetworkFilter{URLSubstr: "/__probe", Tab: s.tab}); len(reqs) > 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			s.t.Fatal("the collector never attached to the tab")
+		}
+	}
 }
 
 // navigate loads path on the fixture site and waits for the load event.

@@ -60,6 +60,11 @@ type pageState struct {
 	// Clipboard is the clipboard text an `expect --clipboard` read.
 	Clipboard    string
 	HasClipboard bool
+	// Requests are the page's network requests in the window an `expect
+	// --request` asked about, oldest first, and RequestsDropped the entries the
+	// collector's buffer had already lost. Only that expect reads them.
+	Requests        []sightmap.Request
+	RequestsDropped int
 }
 
 // readState extracts the live tree once, applies the corpus and returns every
@@ -447,9 +452,13 @@ func runExpect(args []string) error {
 	fs.Var(&setConds, "set", "NAME=a,b,c: the matches' NAME values are exactly these, in any order (repeatable)")
 	fs.Var(&containsConds, "contains", "NAME=a,b: each value is among the matches' NAME values (repeatable)")
 	fs.Var(&orderConds, "order", "NAME=a,b: these values occur among the matches in this order, others may come between (repeatable)")
-	countFlag := fs.String("count", "", "How many components match: N, >=N or <=N")
+	countFlag := fs.String("count", "", "How many components match: N, >=N or <=N (with --request: how many requests)")
 	clipboardFlag := fs.String("clipboard", "", "The clipboard's text equals this (the page's origin is granted clipboard access); use = '' for an empty clipboard")
 	clipboardSet := false
+	requestFlag := fs.String("request", "", "METHOD /path/*: the page sent a matching request (a * in the path matches any run); with --count N, exactly N (--count 0: none)")
+	var bodyHasConds multiFlag
+	fs.Var(&bodyHasConds, "body-has", "With --request: the request body (JSON, or a form) has KEY=VALUE (KEY.PATH for nested; KEY alone for present) (repeatable)")
+	sinceFlag := fs.String("since", "", sinceHelp)
 	goneFlag := fs.Bool("gone", false, "No component matches")
 	focusedFlag := fs.Bool("focused", false, "The (single) match holds keyboard focus")
 	urlFlag := fs.String("url", "", "The page path (no origin or query) equals this, or matches it as a glob with *")
@@ -458,13 +467,14 @@ func runExpect(args []string) error {
 	if err != nil {
 		return err
 	}
-	usage := "usage: browser expect [QUERY] [--prop k=v]... [--text S]... [--no-text S]... [--seq|--set|--contains|--order k=a,b]... [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--query k=v]... [--title T] [--clipboard TEXT] [--timeout-ms N]\n" +
+	usage := "usage: browser expect [QUERY] [--prop k=v]... [--text S]... [--no-text S]... [--seq|--set|--contains|--order k=a,b]... [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--query k=v]... [--title T] [--request 'METHOD /path/*' [--body-has k=v]... [--since navigate|step|start]] [--clipboard TEXT] [--timeout-ms N]\n" +
 		"  waits until every condition holds, then prints the matches; on timeout prints what it saw and exits 1\n" +
 		"  with a QUERY and no other condition it waits for the component to be present\n" +
 		"  examples: expect 'IssueRow[identifier=WEB-120]' --prop group='status:done'\n" +
 		"            expect Toast --text 'Reverted.'   expect PropertyPicker --gone   expect --url /inbox --title 'Inbox (6) · Tracker'\n" +
 		"            expect InboxRow --seq identifier=WEB-144,WEB-130,WEB-160   expect IssueRow --order identifier=WEB-130,WEB-144\n" +
 		"            expect --url /my-issues/assigned --query peek=WEB-120   expect Toast --no-text Error\n" +
+		"            expect --request 'PATCH /api/issues/*' --body-has status=done --count 1 --since step   expect --request 'POST /api/*' --count 0 --for 500\n" +
 		"            expect --clipboard 'https://app.test/issue/WEB-1'"
 	fs.Visit(func(f *flag.Flag) { clipboardSet = clipboardSet || f.Name == "clipboard" })
 	if len(queries) > 1 {
@@ -481,7 +491,14 @@ func runExpect(args []string) error {
 
 	var conds []condition
 	listConds := len(seqConds) + len(setConds) + len(containsConds) + len(orderConds)
-	componentConds := len(propConds) > 0 || len(textConds) > 0 || len(noTextConds) > 0 || listConds > 0 || *countFlag != "" || *goneFlag || *focusedFlag
+	countsRequests := *requestFlag != ""
+	componentConds := len(propConds) > 0 || len(textConds) > 0 || len(noTextConds) > 0 || listConds > 0 || (*countFlag != "" && !countsRequests) || *goneFlag || *focusedFlag
+	if !countsRequests && (len(bodyHasConds) > 0 || *sinceFlag != "") {
+		return errors.New("expect: --body-has and --since go with --request\n" + usage)
+	}
+	if countsRequests && *countFlag != "" && q != nil {
+		return errors.New("expect: with --request, --count counts requests; check the component count in its own expect step\n" + usage)
+	}
 	if componentConds && q == nil {
 		return errors.New("expect: --prop, --text, --no-text, --seq, --set, --contains, --order, --count, --gone and --focused need a QUERY\n" + usage)
 	}
@@ -538,7 +555,7 @@ func runExpect(args []string) error {
 			conds = append(conds, c)
 		}
 	}
-	if *countFlag != "" {
+	if *countFlag != "" && !countsRequests {
 		c, err := countCondition(qs, *countFlag)
 		if err != nil {
 			return err
@@ -557,6 +574,20 @@ func runExpect(args []string) error {
 				return fmt.Sprintf("clipboard %q", clip(st.Clipboard, 120))
 			},
 		})
+	}
+	var reqWin *requestWindow
+	if countsRequests {
+		since := *sinceFlag
+		query, err := sinceQuery(since)
+		if err != nil {
+			return fmt.Errorf("expect: %w", err)
+		}
+		reqWin = &requestWindow{sightmapDir: *sightmapDirFlag, query: query, needBodies: len(bodyHasConds) > 0}
+		c, err := requestCondition(*requestFlag, bodyHasConds, *countFlag, since)
+		if err != nil {
+			return err
+		}
+		conds = append(conds, c)
 	}
 	if *goneFlag {
 		conds = append(conds, condition{
@@ -605,6 +636,16 @@ func runExpect(args []string) error {
 	}
 	defer conn.Close()
 
+	if reqWin != nil {
+		// The collector keys requests by tab, so ask about this connection's tab.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		id, err := browser.TargetID(ctx, conn)
+		cancel()
+		if err != nil || id == "" {
+			return fmt.Errorf("expect: --request: cannot tell which tab this is: %v", err)
+		}
+		reqWin.query.Set("tab", id)
+	}
 	// Computed styles are read only for the `style:` fields the conditions name.
 	styles := styleNamesIn(slices.Concat(propConds, seqConds, setConds, containsConds, orderConds))
 	read := func() (*pageState, error) {
@@ -614,6 +655,9 @@ func runExpect(args []string) error {
 		if err == nil && clipboardSet {
 			st.Clipboard, err = browser.ReadClipboard(ctx, conn)
 			st.HasClipboard = err == nil
+		}
+		if err == nil && reqWin != nil {
+			st.Requests, st.RequestsDropped, err = reqWin.fetch()
 		}
 		return st, err
 	}
@@ -1085,28 +1129,13 @@ func presenceCondition(qs, name string, present bool) condition {
 }
 
 func countCondition(qs, spec string) (condition, error) {
-	op, num := "=", spec
-	switch {
-	case strings.HasPrefix(spec, ">="):
-		op, num = ">=", spec[2:]
-	case strings.HasPrefix(spec, "<="):
-		op, num = "<=", spec[2:]
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(num))
+	op, n, err := parseCountSpec(spec)
 	if err != nil {
 		return condition{}, fmt.Errorf("expect: --count wants N, >=N or <=N, got %q", spec)
 	}
 	return condition{
-		desc: fmt.Sprintf("%s count %s%d", qs, strings.TrimPrefix(op, "="), n),
-		ok: func(st *pageState) bool {
-			switch op {
-			case ">=":
-				return len(st.Nodes) >= n
-			case "<=":
-				return len(st.Nodes) <= n
-			}
-			return len(st.Nodes) == n
-		},
+		desc:     fmt.Sprintf("%s count %s%d", qs, strings.TrimPrefix(op, "="), n),
+		ok:       func(st *pageState) bool { return countHolds(op, n, len(st.Nodes)) },
 		observed: func(st *pageState) string { return fmt.Sprintf("%d match(es)", len(st.Nodes)) },
 	}, nil
 }

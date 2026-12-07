@@ -26,15 +26,26 @@ import (
 const maxInjectBytes = 16 << 20 // 16 MiB
 
 // networkFilterFromQuery reads /devtools/network's query parameters: type, url
-// (substring), filter (regular expression), tab, limit, and static=1 to include
-// successful static requests.
+// (substring), filter (regular expression), tab, method, limit, static=1 to
+// include successful static requests, since=navigate (only requests since the
+// tab's page load) and since_ts=MS (only requests observed at or after that
+// unix-millisecond time).
 func networkFilterFromQuery(q url.Values) (browser.NetworkFilter, error) {
 	f := browser.NetworkFilter{
 		ResourceType:  q.Get("type"),
 		URLSubstr:     q.Get("url"),
 		Tab:           q.Get("tab"),
+		Method:        q.Get("method"),
 		Limit:         atoiDefault(q.Get("limit"), 0),
 		IncludeStatic: q.Get("static") == "1",
+		SinceTs:       int64(atoiDefault(q.Get("since_ts"), 0)),
+	}
+	switch since := q.Get("since"); since {
+	case "":
+	case "navigate":
+		f.SinceNavigation = true
+	default:
+		return f, fmt.Errorf("invalid since %q (want navigate)", since)
 	}
 	if expr := q.Get("filter"); expr != "" {
 		re, err := regexp.Compile(expr)
