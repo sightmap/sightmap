@@ -354,11 +354,21 @@ func runDrag(args []string) error {
 	toPos := fs.String("to-position", "center", "Where on the --to component to drop: above (4px inside its top edge), below (4px inside its bottom edge) or center")
 	steps := fs.Int("steps", browser.DefaultDragSteps, "Mouse moves between press and release, about 16ms apart")
 	fromOffset := fs.String("from-offset", "", "Press at X,Y pixels from the source's top-left corner (default: a point that is not an interactive child)")
+	hold := fs.Bool("hold", false, "Stop at the drop point with the button still down, so the page can be read mid-drag; end it with `drag --release`")
+	release := fs.Bool("release", false, "Let go of the drag held by --hold, where it was held")
 	settle := addSettleFlag(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
-	const usage = "usage: browser drag SOURCE (--to TARGET [--to-position above|below|center] | --delta-x N --delta-y N) [--steps N] [--from-offset X,Y]"
+	const usage = "usage: browser drag SOURCE (--to TARGET [--to-position above|below|center] | --delta-x N --delta-y N) [--steps N] [--from-offset X,Y] [--hold]\n" +
+		"       browser drag --release\n" +
+		"  --hold leaves the pointer down at the drop point: expect/get/screenshot then see the page mid-drag; --release drops it there"
+	if *release {
+		if fs.NArg() != 0 || *hold || *toFlag != "" || *deltaX != 0 || *deltaY != 0 {
+			return fmt.Errorf("drag --release takes nothing else: it drops the held drag where it is\n%s", usage)
+		}
+		return runDragRelease(*addrFlag, *tabFlag, *sightmapDirFlag, *settle)
+	}
 	if fs.NArg() != 1 {
 		return fmt.Errorf(usage)
 	}
@@ -405,6 +415,14 @@ func runDrag(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *hold {
+		x, y, err := browser.DragHold(ctx, conn, src, opts)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "holding %s at (%d,%d): the button is down; read the page, then `drag --release`\n", fs.Arg(0), x, y)
+		return nil
+	}
 	if err := browser.DragWith(ctx, conn, src, opts); err != nil {
 		return err
 	}
@@ -414,6 +432,25 @@ func runDrag(args []string) error {
 		fmt.Fprintf(os.Stderr, "dragged %s by (%d,%d) in %d steps\n", fs.Arg(0), *deltaX, *deltaY, *steps)
 	}
 	return settleAfter(ctx, conn, *settle)
+}
+
+// runDragRelease is `drag --release`: it drops a drag held by `drag --hold`.
+func runDragRelease(addr, tab, sightmapDir string, settle bool) error {
+	ctx := context.Background()
+	conn, err := browser.Connect(resolveCDPAddr(addr, sightmapDir), tab)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := armSettle(ctx, conn, settle); err != nil {
+		return err
+	}
+	x, y, err := browser.ReleaseDrag(ctx, conn)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "released the drag at (%d,%d)\n", x, y)
+	return settleAfter(ctx, conn, settle)
 }
 
 // ── wait-for ──────────────────────────────────────────────────────────────────
