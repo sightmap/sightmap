@@ -213,13 +213,17 @@ func staticSite(html string) http.Handler {
 	})
 }
 
-// corpusOf builds a one-view corpus from component names, each selected by its
-// data-component attribute.
+// corpusOf builds a corpus from component names, each selected by its
+// data-component attribute. Two views, for / and for every other path, so a test
+// can move between pages of the fixture.
 func corpusOf(names ...string) string {
 	var b strings.Builder
-	b.WriteString("version: 1\nviews:\n  - name: Home\n    route: /\n    components:\n")
-	for _, n := range names {
-		fmt.Fprintf(&b, "      - {name: %s, selector: '[data-component=\"%s\"]'}\n", n, n)
+	b.WriteString("version: 1\nviews:\n")
+	for _, route := range []string{"/", "/*"} {
+		fmt.Fprintf(&b, "  - name: View%d\n    route: %s\n    components:\n", len(route), route)
+		for _, n := range names {
+			fmt.Fprintf(&b, "      - {name: %s, selector: '[data-component=\"%s\"]'}\n", n, n)
+		}
 	}
 	return b.String()
 }
