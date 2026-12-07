@@ -1,5 +1,5 @@
 ---
-sep: 0017
+sep: "0017"
 title: One extract object across components, requests and messages
 author: Clint Ayres (@jurassix)
 status: Accepted

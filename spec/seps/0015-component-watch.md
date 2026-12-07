@@ -1,5 +1,5 @@
 ---
-sep: 0015
+sep: "0015"
 title: Component visibility reporting via `watch`
 author: Clint Ayres (@jurassix)
 status: Accepted

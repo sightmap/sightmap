@@ -1,5 +1,5 @@
 ---
-sep: 0009
+sep: "0009"
 title: Component capture privacy via `privacy`
 author: Clint Ayres (@jurassix)
 status: Accepted

@@ -1,5 +1,5 @@
 ---
-sep: 0005
+sep: "0005"
 title: Request property extraction via `properties[]`
 author: Clint Ayres (@jurassix)
 status: Accepted
