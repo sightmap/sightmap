@@ -260,7 +260,10 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 	key := describeKey(d)
 	p := &s.probe
 	p.mu.Lock()
-	if p.key == key && p.items != nil {
+	// A dump is cached under its key whether or not it had SwiftUI items: a
+	// UIKit-only screen has none, and its accessibility tree is still the one
+	// the snapshot was built from.
+	if p.key != "" && p.key == key {
 		items, ax, screen := p.items, p.ax, p.screen
 		p.status.CacheHits++
 		p.mu.Unlock()
@@ -325,6 +328,10 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 // SwiftUI graph's app views and Texts are merged under its elements.
 func (s *Session) applyProbe(d *Describe, items []*probeItem, ax []*ProbeAX, screen Size) {
 	if root := ProbeTree(d.Root, ax, cmp.Or(screen, d.Screen)); root != nil {
+		d.Scrollers = scrollers(d.Root)
+		// The system keyboard belongs to another process, so the probe never
+		// sees it; keep the out-of-process tree's, so taps under it are refused.
+		root.Children = append(root.Children, keyboards(d.Root)...)
 		d.Root = root
 	}
 	MergeProbe(d, items, s.mergeOptions())

@@ -137,7 +137,10 @@ func isNavigationBar(class string) bool {
 // screen behind a sheet. What is inside it still belongs to the app.
 func isUIKitChrome(n *ProbeAX) bool {
 	cls := shortClass(n.Class)
-	return strings.HasPrefix(cls, "_UIScrollViewScrollIndicator") || n.ID == "AdditionalDimmingOverlay"
+	return strings.HasPrefix(cls, "_UIScrollViewScrollIndicator") || n.ID == "AdditionalDimmingOverlay" ||
+		// The app's stand-in for the keyboard, which lives in another process
+		// and is taken from the out-of-process tree.
+		strings.HasPrefix(cls, "_UIRemoteKeyboardPlaceholderView") || strings.HasPrefix(cls, "UIKeyboard")
 }
 
 // appID is n's identifier when the app set it. UIKit also names a navigation
@@ -153,18 +156,19 @@ func appID(n *ProbeAX) string {
 // dedupe drops a sibling that repeats an earlier one's kind, text and frame:
 // UIKit's tab bar exposes its buttons twice, once as the selection layer and
 // once as the content. The survivor takes the identifier if only the repeat
-// has one.
+// has one. Two siblings with different identifiers, or a repeat whose subtree
+// differs, are distinct elements that happen to overlap, and both stay.
 func dedupe(nodes []*projection.Node) []*projection.Node {
 	type key struct {
-		kind, text string
-		f          [4]int
+		kind, text, shape string
+		f                 [4]int
 	}
 	seen := map[key]*projection.Node{}
 	var out []*projection.Node
 	for _, n := range nodes {
 		ax := n.Ref.(*ProbeAX)
-		k := key{n.Kind, n.Text, [4]int{round(ax.F[0]), round(ax.F[1]), round(ax.F[2]), round(ax.F[3])}}
-		if first, ok := seen[k]; ok && ax.F[2] > 0 {
+		k := key{n.Kind, n.Text, shape(n.Kids), [4]int{round(ax.F[0]), round(ax.F[1]), round(ax.F[2]), round(ax.F[3])}}
+		if first, ok := seen[k]; ok && ax.F[2] > 0 && (first.ID == "" || n.ID == "" || first.ID == n.ID) {
 			if first.ID == "" {
 				first.ID = n.ID
 			}
@@ -174,6 +178,48 @@ func dedupe(nodes []*projection.Node) []*projection.Node {
 		out = append(out, n)
 	}
 	return out
+}
+
+// scrollers returns the frames of the scroll views, tables and collections in
+// an out-of-process tree, by the same tags Normalize gives them.
+func scrollers(e *RawElement) []Frame {
+	if e == nil {
+		return nil
+	}
+	var out []Frame
+	switch tagFor(e) {
+	case "scrollview", "table", "collection":
+		out = append(out, e.Frame)
+	}
+	for _, c := range e.Children {
+		out = append(out, scrollers(c)...)
+	}
+	return out
+}
+
+// keyboards returns the system keyboard elements of an out-of-process tree.
+func keyboards(e *RawElement) []*RawElement {
+	if e == nil {
+		return nil
+	}
+	if tagFor(e) == "keyboard" {
+		return []*RawElement{e}
+	}
+	var out []*RawElement
+	for _, c := range e.Children {
+		out = append(out, keyboards(c)...)
+	}
+	return out
+}
+
+// shape describes a subtree by kind and text, ignoring identifiers, so the
+// two copies UIKit reports of a tab button (one carries the id) compare equal.
+func shape(nodes []*projection.Node) string {
+	var b strings.Builder
+	for _, n := range nodes {
+		b.WriteString(n.Kind + "\x00" + n.Text + "(" + shape(n.Kids) + ")")
+	}
+	return b.String()
 }
 
 // rawFromNode builds the element for a projected node. Its type follows the

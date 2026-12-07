@@ -215,19 +215,29 @@ func (t *Tree) towards(n *sightmap.ComponentNode) string {
 
 // scrollRegion is where a scroll swipes when no container is named: the
 // largest visible scroll view, table or collection covering at least a quarter
-// of the screen, else the whole screen.
+// of the screen, else the whole screen. A tree built by the in-app probe has
+// no scroll roles, so it uses the scrollers of the out-of-process tree it
+// replaced.
 func (t *Tree) scrollRegion() rect {
 	screen := rect{0, 0, int(t.Screen.W), int(t.Screen.H)}
 	best, bestArea := screen, int(t.Screen.W*t.Screen.H)/4
+	consider := func(r rect) {
+		if r = clipRect(r, screen); r.w*r.h >= bestArea {
+			best, bestArea = r, r.w*r.h
+		}
+	}
 	for _, n := range t.Nodes {
 		switch n.Role {
 		case "scrollview", "table", "collection":
 		default:
 			continue
 		}
-		if r := clipRect(rectOf(n), screen); n.IsVisible && r.w*r.h >= bestArea {
-			best, bestArea = r, r.w*r.h
+		if n.IsVisible {
+			consider(rectOf(n))
 		}
+	}
+	for _, f := range t.scrollers {
+		consider(rect{round(f.X), round(f.Y), round(f.W), round(f.H)})
 	}
 	return best
 }

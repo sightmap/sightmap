@@ -264,3 +264,63 @@ type projectionNode struct {
 	Text string            `json:"text"`
 	Kids []*projectionNode `json:"kids"`
 }
+
+// Two overlapping siblings with different identifiers are distinct elements;
+// UIKit's duplicated tab button (one copy carries the id) is one.
+func TestProbeTreeDedupeKeepsDistinctOverlaps(t *testing.T) {
+	f := [4]float64{0, 0, 100, 100}
+	n := func(id string, kids ...*projection.Node) *projection.Node {
+		return &projection.Node{Kind: projection.KindGroup, ID: id, Kids: kids, Ref: &ProbeAX{F: f}}
+	}
+	txt := func(s string) *projection.Node {
+		return &projection.Node{Kind: projection.KindText, Text: s, Ref: &ProbeAX{F: f}}
+	}
+	if got := dedupe([]*projection.Node{n("a", txt("x")), n("b", txt("y"))}); len(got) != 2 {
+		t.Errorf("distinct ids and contents collapsed: %d nodes", len(got))
+	}
+	if got := dedupe([]*projection.Node{n("a"), n("b")}); len(got) != 2 {
+		t.Errorf("distinct ids collapsed: %d nodes", len(got))
+	}
+	if got := dedupe([]*projection.Node{n("", txt("x")), n("tab.menu", txt("x"))}); len(got) != 1 || got[0].ID != "tab.menu" {
+		t.Errorf("a duplicated tab button did not collapse onto the copy with the id: %+v", got)
+	}
+}
+
+// A probe-built tree has no scroll roles; an untargeted scroll still swipes
+// the list the out-of-process tree reported.
+func TestProbeTreeKeepsScrollRegion(t *testing.T) {
+	d := burritoDump(t, "02-menu")
+	plain := &RawElement{Type: "Application", Frame: Frame{W: 402, H: 874}, Children: []*RawElement{
+		{Type: "CollectionView", Identifier: "menu.list", Frame: Frame{X: 0, Y: 222, W: 402, H: 652}},
+	}}
+	desc := &Describe{Screen: d.Meta.Screen, Root: plain}
+	desc.Scrollers = scrollers(desc.Root)
+	desc.Root = ProbeTree(plain, d.Meta.AX, d.Meta.Screen)
+	got := Normalize(desc).scrollRegion()
+	if got != (rect{0, 222, 402, 652}) {
+		t.Errorf("scroll region = %+v, want the menu list", got)
+	}
+}
+
+// The keyboard belongs to another process, so the probe's tree never has it.
+// applyProbe keeps the out-of-process keyboard, so a tap under it is refused.
+func TestProbeTreeKeepsTheKeyboard(t *testing.T) {
+	d := loadDescribe(t, "describe-rn-keyboard")
+	kbs := keyboards(d.Root)
+	if len(kbs) != 1 {
+		t.Fatalf("keyboards in the fixture = %d, want 1", len(kbs))
+	}
+	dump := burritoDump(t, "01-signin")
+	root := ProbeTree(d.Root, dump.Meta.AX, dump.Meta.Screen)
+	root.Children = append(root.Children, kbs...)
+	tr := Normalize(&Describe{Screen: dump.Meta.Screen, Root: root})
+	n := 0
+	for _, x := range tr.Nodes {
+		if x.Role == "keyboard" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("keyboard nodes after the probe tree replaced the plain one = %d, want 1", n)
+	}
+}
