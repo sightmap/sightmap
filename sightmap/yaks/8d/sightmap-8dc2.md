@@ -24,3 +24,9 @@ J4 step 5 checks what shows DURING a drag (hint 'Ordered by priority', column hi
 *delta:sightmap*
 
 Implemented on branch browser-verification-verbs (local only): drag --hold / drag --release; held pointer persists across CDP connections (verified), held point recorded on the page. See BRANCH-NOTES.md.
+
+#### 2026-12-07T21:46:58Z
+
+*delta:sightmap*
+
+Final commit on branch browser-verification-verbs (local remote only, no PR): 97426f0f. Changeset browser-drag-hold.md.
