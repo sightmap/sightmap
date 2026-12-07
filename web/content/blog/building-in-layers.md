@@ -12,6 +12,8 @@ There are more ways to be successful in browser automation today than ever befor
 
 Sightkick operates directly at that CUA layer. Paired with a System 1 or System 2 model, it gives agents a clean, structured tool interface to drive web applications in real time, making it ideal for co-browsing, live troubleshooting, and interactive workflows.
 
+The System 1 / System 2 terms come from [dual-process theory](https://en.wikipedia.org/wiki/Dual_process_theory), popularized in Daniel Kahneman's [_Thinking, Fast and Slow_](https://en.wikipedia.org/wiki/Thinking,_Fast_and_Slow). In model terms, System 1 is a fast, low-latency model that answers almost immediately. System 2 is a slower reasoning model that works through a problem step by step before it acts.
+
 But if you want to bring that agent intelligence into your CI pipeline, driving the browser live on every commit isn't the right tool for the job. CI demands sub-second speed, zero non-determinism, and zero token costs.
 
 That's where **Sightmap** and **Sightkick** work together. Rather than running live model reasoning during a build, agents use these tools to _author and resolve_ test plans upfront. The result is a three-tiered architecture built for agent-defined, deterministic execution: a map, a toolbox, and a spec. Each layer is a checked-in artifact, referencing the layer below it strictly by name, and nothing more.
@@ -157,7 +159,30 @@ Each loop gives a clear pass/fail signal. When you compose them, you get a test 
 
 ## Where to Start, and What's Next
 
-Build from the ground up: map a view until you have zero orphans, use Sightkick with a model to generate its tools, and resolve feature specs against them. You can build and verify each layer before the one above it even exists.
+Build from the ground up. Each step produces something you can check before moving on.
+
+1. **Install the CLIs and their agent skills.**
+
+   ```bash
+   npm install -g @sightmap/sightmap @sightmap/sightkick
+   sightkick skills install   # installs the sightkick and sightmap skills for your agent
+   ```
+
+2. **Map one view until nothing is orphaned.** Start your app, then give your agent this prompt:
+
+   > Use the sightmap-authoring skill to build a `.sightmap/` for the checkout view of my app at `http://localhost:5173/checkout`. Score coverage and keep naming components until `sightmap snapshot --coverage` reports zero orphaned elements, then run `sightmap validate`.
+
+3. **Generate the toolbox.** Once the view validates:
+
+   > Use the sightkick-authoring skill to write a `.sightkick/` tool layer over this `.sightmap/` corpus: one atomic tool per action a user takes on the checkout view. Run `sightkick build .` and fix every unresolved reference it reports.
+
+4. **Resolve a feature against the tools.** Write a short `.feature` file for one journey, then:
+
+   > Run `sightkick outline .` to see the available tools. Resolve each line of `checkout.feature` to one tool call and one assertion, and save the result as a plan, following the format of [`purchase.plan.json`](https://github.com/sightmap/sightkick/blob/main/examples/burrito/plans/purchase.plan.json).
+
+   The [scenario testing guide](https://github.com/sightmap/sightkick/blob/main/docs/scenario-testing.md) walks through this step end to end, including replaying a stored plan with no agent.
+
+Each step is verified before the next exists: coverage for the map, `sightkick build` for the tools, and the plan hashes for the spec.
 
 **Two things to keep in mind:**
 
