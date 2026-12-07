@@ -11,3 +11,9 @@ tags:
 ---
 
 Want `back` and `forward` steps (settling like navigate, and `expect --url` after). ~23 checks call history.back() through eval to test URL-replace vs push and Back behaviour.
+
+#### 2026-12-07T21:25:20Z
+
+*delta:sightmap*
+
+Implemented on branch browser-verification-verbs (local only): back/forward commands and run steps via Page.navigateToHistoryEntry; settle = URL is the entry's and readyState complete. See BRANCH-NOTES.md.
