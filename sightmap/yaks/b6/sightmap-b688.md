@@ -1,7 +1,7 @@
 ---
 id: sightmap-b688
 title: 'get/expect: built-in value (a form control''s live value, the spec''s reserved AX fallback)'
-status: hairy
+status: shaving
 type: task
 priority: 3
 created: '2026-11-26T01:36:25Z'
@@ -21,3 +21,9 @@ field() in cmd_browser_state.go offers text, visible, focused and the box, but n
 *agent*
 
 Still the largest blocker by count: ~51 checks read an input's value through eval (structured-design schema pass, 2026-12-03).
+
+#### 2026-12-07T20:43:14Z
+
+*delta:sightmap · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAKVKMpIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
