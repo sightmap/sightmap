@@ -11,3 +11,9 @@ tags:
 ---
 
 Want `expect --clipboard TEXT` (grant clipboard-read in the session). ~6 checks (Copy link, Copy ID) stub navigator.clipboard through eval.
+
+#### 2026-12-07T21:38:21Z
+
+*delta:sightmap*
+
+Implemented on branch browser-verification-verbs (local only): expect --clipboard TEXT, get clipboard, via Browser.grantPermissions + readText. See BRANCH-NOTES.md.
