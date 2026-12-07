@@ -18,3 +18,9 @@ J4 step 5 checks what shows DURING a drag (hint 'Ordered by priority', column hi
 *agent*
 
 ~12 checks need the pointer held mid-drag: `drag --hold` then `drag --release`, with expect in between.
+
+#### 2026-12-07T21:41:55Z
+
+*delta:sightmap*
+
+Implemented on branch browser-verification-verbs (local only): drag --hold / drag --release; held pointer persists across CDP connections (verified), held point recorded on the page. See BRANCH-NOTES.md.
