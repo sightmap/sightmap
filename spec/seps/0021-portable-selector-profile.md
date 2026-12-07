@@ -139,7 +139,7 @@ Seven constraints cannot be written in the grammar and apply during parsing:
 | C4 | On `class`, only `~=` and `*=` are allowed; anything else is written with `.class`. | Every other operator compares against the whole class attribute as one string, which rarely means what the author intended. |
 | C5 | Only `=` may compare against an empty value. | `[a^=""]` and its siblings can never match, so accepting them silently drops a rule. |
 | C6 | A `~=` value contains no whitespace. | `~=` matches one whitespace-delimited token, so such a value can never match. |
-| C7 | A selector is at most 8 compounds and 1,024 bytes. | Per-element cost grows with document depth, so an unbounded selector is an unbounded cost. |
+| C7 | A selector is at most 16 compounds and 1,024 bytes. The limits apply to the flattened selector, the whole chain from the outermost ancestor down, so a component nested ten deep with one compound of its own has ten. | Per-element cost grows with the length of a selector, so an unbounded one is an unbounded cost. 16 is above the depth of every generated corpus measured (deepest 14, see Evidence) and far below anything that makes a consumer's cost noticeable. |
 
 #### SVG names
 
@@ -309,6 +309,22 @@ attribute tests.
 `web/src`, a web script fixture and 20 CLI test fixtures. One real corpus
 tests one attribute twice (`[class*="..."][class*="..."]`) to target generated class names, which is
 why the profile keeps every test rather than rejecting the repeat.
+
+**Depth in generated corpora.** The loader flattens every component's selector onto its ancestors',
+and C7 applies to the result. Hand-written corpora are shallow: the flattened selectors across
+the corpora above reach 3 compounds. Corpora generated from a real application are not: nine of
+them, 19,696 flattened selectors, reach 14. A limit of 8 flags 1,014 of those selectors (5.15%),
+10 flags 188 (0.95%), and 16 flags none.
+
+| Compounds, flattened | Selectors | Cumulative |
+|---|---|---|
+| 1 to 8 | 18,682 | 94.85% |
+| 9 | 562 | 97.71% |
+| 10 | 264 | 99.05% |
+| 11 to 14 | 188 | 100% |
+
+The byte limit is not raised by this measurement: the longest of those selectors is 1,611 bytes,
+and 18 exceed 1,024, all in one corpus, from hooks that embed an instance id.
 
 **Measured cost.** A Go reference harness, run on a synthetic corpus of 719 rules (563 carrying
 privacy) with matchers verified to agree on every chain and node:
