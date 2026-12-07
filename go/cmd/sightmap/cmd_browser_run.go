@@ -131,8 +131,8 @@ func runRun(args []string) error {
 	}
 	start := time.Now()
 	runVars = nil
-	stepStart = time.Time{}
-	defer func() { runVars, stepStart = nil, time.Time{} }()
+	stepStart, runStart = time.Time{}, start
+	defer func() { runVars, stepStart, runStart = nil, time.Time{}, time.Time{} }()
 	var failed []string
 	for i, s := range steps {
 		if !*quiet {

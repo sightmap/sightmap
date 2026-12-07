@@ -208,12 +208,14 @@ Waits until every condition holds, then exits `0`. On timeout it exits `1` and p
 | `--addr` | `localhost:7892` | CDP address |
 | `--body-has` | none | With `--request`: the request body (JSON, or a form) has `KEY=VALUE` (`KEY.PATH` for nested, `KEY` alone for present). Repeatable |
 | `--clipboard` | none | The clipboard's text equals this. The page's origin is granted clipboard access first; `--clipboard ''` checks it is empty. It reads the machine's clipboard, not only what the page copied. `get clipboard` prints it |
-| `--count` | none | How many components match: `N`, `>=N` or `<=N`; with `--request`, how many requests (passes as soon as it holds; `--for MS` keeps checking) |
+| `--console` | none | `LEVEL` (`error`, `warn`, `log`, `info`, `debug`, `any`): the page logged a message at that level; `error` includes uncaught exceptions. Waits for at least one, or for `--count` |
+| `--console-text` | none | With `--console`: the message contains this text. Repeatable |
+| `--count` | none | How many components match: `N`, `>=N` or `<=N`; with `--request` or `--console`, how many requests or messages (passes as soon as it holds; `--for MS` keeps checking) |
 | `--focused` | off | The single match holds keyboard focus |
 | `--gone` | off | No component matches |
 | `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. `NAME` may be `style:CSS-PROPERTY`, where `=` and `!=` compare colours, numbers and font weights by meaning. Repeatable |
 | `--request` | none | `METHOD /path/*`: the page sent a matching request (`*` matches any run). Waits for at least one, or for `--count` |
-| `--since` | `navigate` | With `--request`, the window: `navigate` (the tab's last page load), `step` (the last action in a `run` script) or `start` (this command) |
+| `--since` | `navigate` | With `--request` or `--console`, the window: `navigate` (the tab's last page load), `step` (the last action in a `run` script), `run` (the start of the script) or `start` (this command) |
 | `--session` | off | With `--storage` and `--storage-absent`: read `sessionStorage` instead of `localStorage` |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
 | `--storage` | none | `KEY=VALUE`: web storage holds `VALUE` under `KEY` (`KEY.PATH` reads into a JSON value; `KEY` alone means present). Repeatable |
@@ -236,6 +238,8 @@ sightmap browser expect --request 'POST /api/*' --count 0 --for 500             
 ```
 
 `--request` asserts what the page *sent*, from the session's network collector, so "one write per edit" and "no request when the value did not change" need no `eval`. The collector's buffers are not cleared on navigation, so the window is explicit: by default requests since the tab's last page load (it starts when a main-frame navigation commits, so a client-side route change does not start a new one, and neither does a navigation that is aborted or turns into a download), or `--since step` for what the last action of a [`run`](#browser-run) script sent. `--count N` passes as soon as N requests match, so `--count 1` is "at least one so far": follow it with `--count 1 --for 500` to see that no second write arrives. Successful scripts, images and fonts count too. If the session's buffer has dropped requests from inside the window (the buffers keep about 1000), a check that only fails on more matches (`--count 0`, `<=N`, an exact count) does not pass: it fails as inconclusive and says how many were dropped; a check the remaining requests already prove (`>=1` found) still passes. A failure lists the requests it did see and says whether the method and URL or the body fell short. It needs a running session (`browser start`).
+
+`--console LEVEL` asserts what the page logged in the same way, from the session's console collector: `expect --console error --count 0 --since run` as the last step of a script is "no console errors anywhere in it", and `--console warn --console-text deprecated --count 1` waits for one message. A failure prints the messages it found.
 
 ---
 
