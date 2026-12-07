@@ -68,6 +68,10 @@ type pageState struct {
 	// Storage is the page's local or session storage as an `expect --storage`
 	// asked for it.
 	Storage *storageRead
+	// Console is the page's console messages in the window an `expect --console`
+	// asked about, oldest first, and ConsoleDropped the entries the buffer lost.
+	Console        []sightmap.Message
+	ConsoleDropped int
 }
 
 // readState extracts the live tree once, applies the corpus and returns every
@@ -455,7 +459,7 @@ func runExpect(args []string) error {
 	fs.Var(&setConds, "set", "NAME=a,b,c: the matches' NAME values are exactly these, in any order (repeatable)")
 	fs.Var(&containsConds, "contains", "NAME=a,b: each value is among the matches' NAME values (repeatable)")
 	fs.Var(&orderConds, "order", "NAME=a,b: these values occur among the matches in this order, others may come between (repeatable)")
-	countFlag := fs.String("count", "", "How many components match: N, >=N or <=N (with --request: how many requests)")
+	countFlag := fs.String("count", "", "How many components match: N, >=N or <=N (with --request or --console: how many requests or messages)")
 	clipboardFlag := fs.String("clipboard", "", "The clipboard's text equals this (the page's origin is granted clipboard access); use = '' for an empty clipboard")
 	clipboardSet := false
 	requestFlag := fs.String("request", "", "METHOD /path/*: the page sent a matching request (a * in the path matches any run); with --count N, exactly N (--count 0: none)")
@@ -466,6 +470,9 @@ func runExpect(args []string) error {
 	fs.Var(&storageConds, "storage", "KEY=VALUE: localStorage holds VALUE under KEY (KEY.PATH reads into a JSON value; KEY alone: present) (repeatable)")
 	fs.Var(&storageAbsentConds, "storage-absent", "KEY: nothing is stored under KEY (or the JSON path into it) (repeatable)")
 	sessionFlag := fs.Bool("session", false, "With --storage and --storage-absent: read sessionStorage instead of localStorage")
+	consoleFlag := fs.String("console", "", "LEVEL (error, warn, log, info, debug, any): the page logged a message at that level (error includes uncaught exceptions); with --count N exactly N (--count 0: none)")
+	var consoleTexts multiFlag
+	fs.Var(&consoleTexts, "console-text", "With --console: the message contains this text (repeatable)")
 	goneFlag := fs.Bool("gone", false, "No component matches")
 	focusedFlag := fs.Bool("focused", false, "The (single) match holds keyboard focus")
 	urlFlag := fs.String("url", "", "The page path (no origin or query) equals this, or matches it as a glob with *")
@@ -474,7 +481,7 @@ func runExpect(args []string) error {
 	if err != nil {
 		return err
 	}
-	usage := "usage: browser expect [QUERY] [--prop k=v]... [--text S]... [--no-text S]... [--seq|--set|--contains|--order k=a,b]... [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--query k=v]... [--title T] [--request 'METHOD /path/*' [--body-has k=v]... [--since navigate|step|start]] [--clipboard TEXT] [--storage KEY[.path]=V]... [--storage-absent KEY]... [--session] [--timeout-ms N]\n" +
+	usage := "usage: browser expect [QUERY] [--prop k=v]... [--text S]... [--no-text S]... [--seq|--set|--contains|--order k=a,b]... [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--query k=v]... [--title T] [--request 'METHOD /path/*' [--body-has k=v]... [--since navigate|step|run|start]] [--console error|warn|log|info|debug|any [--console-text S]...] [--clipboard TEXT] [--storage KEY[.path]=V]... [--storage-absent KEY]... [--session] [--timeout-ms N]\n" +
 		"  waits until every condition holds, then prints the matches; on timeout prints what it saw and exits 1\n" +
 		"  with a QUERY and no other condition it waits for the component to be present\n" +
 		"  examples: expect 'IssueRow[identifier=WEB-120]' --prop group='status:done'\n" +
@@ -483,7 +490,8 @@ func runExpect(args []string) error {
 		"            expect --url /my-issues/assigned --query peek=WEB-120   expect Toast --no-text Error\n" +
 		"            expect --request 'PATCH /api/issues/*' --body-has status=done --count 1 --since step   expect --request 'POST /api/*' --count 0 --for 500\n" +
 		"            expect --clipboard 'https://app.test/issue/WEB-1'\n" +
-		"            expect --storage app.draft='hello' --storage prefs.sort.order=desc   expect --storage-absent app.draft   expect --session --storage wizard.step=2"
+		"            expect --storage app.draft='hello' --storage prefs.sort.order=desc   expect --storage-absent app.draft   expect --session --storage wizard.step=2\n" +
+		"            expect --console error --count 0 --since run   expect --console warn --console-text deprecated --count 1"
 	fs.Visit(func(f *flag.Flag) { clipboardSet = clipboardSet || f.Name == "clipboard" })
 	if len(queries) > 1 {
 		return errors.New("expect: one query at a time\n" + usage)
@@ -500,12 +508,23 @@ func runExpect(args []string) error {
 	var conds []condition
 	listConds := len(seqConds) + len(setConds) + len(containsConds) + len(orderConds)
 	countsRequests := *requestFlag != ""
-	componentConds := len(propConds) > 0 || len(textConds) > 0 || len(noTextConds) > 0 || listConds > 0 || (*countFlag != "" && !countsRequests) || *goneFlag || *focusedFlag
-	if !countsRequests && (len(bodyHasConds) > 0 || *sinceFlag != "") {
-		return errors.New("expect: --body-has and --since go with --request\n" + usage)
+	countsConsole := *consoleFlag != ""
+	if countsRequests && countsConsole {
+		return errors.New("expect: --request and --console each take --count; use two steps\n" + usage)
 	}
-	if countsRequests && *countFlag != "" && q != nil {
-		return errors.New("expect: with --request, --count counts requests; check the component count in its own expect step\n" + usage)
+	countsEvents := countsRequests || countsConsole
+	componentConds := len(propConds) > 0 || len(textConds) > 0 || len(noTextConds) > 0 || listConds > 0 || (*countFlag != "" && !countsEvents) || *goneFlag || *focusedFlag
+	if !countsRequests && len(bodyHasConds) > 0 {
+		return errors.New("expect: --body-has goes with --request\n" + usage)
+	}
+	if !countsEvents && *sinceFlag != "" {
+		return errors.New("expect: --since goes with --request or --console\n" + usage)
+	}
+	if !countsConsole && len(consoleTexts) > 0 {
+		return errors.New("expect: --console-text goes with --console\n" + usage)
+	}
+	if countsEvents && *countFlag != "" && q != nil {
+		return errors.New("expect: with --request or --console, --count counts those; check the component count in its own expect step\n" + usage)
 	}
 	if componentConds && q == nil {
 		return errors.New("expect: --prop, --text, --no-text, --seq, --set, --contains, --order, --count, --gone and --focused need a QUERY\n" + usage)
@@ -563,7 +582,7 @@ func runExpect(args []string) error {
 			conds = append(conds, c)
 		}
 	}
-	if *countFlag != "" && !countsRequests {
+	if *countFlag != "" && !countsEvents {
 		c, err := countCondition(qs, *countFlag)
 		if err != nil {
 			return err
@@ -582,6 +601,23 @@ func runExpect(args []string) error {
 				return fmt.Sprintf("clipboard %q", clip(st.Clipboard, 120))
 			},
 		})
+	}
+	var consoleWin *consoleWindow
+	if countsConsole {
+		window, err := sinceQuery(*sinceFlag)
+		if err != nil {
+			return fmt.Errorf("expect: %w", err)
+		}
+		query, err := consoleQuery(window, *consoleFlag)
+		if err != nil {
+			return err
+		}
+		consoleWin = &consoleWindow{sightmapDir: *sightmapDirFlag, query: query}
+		c, err := consoleCondition(*consoleFlag, consoleTexts, *countFlag, *sinceFlag)
+		if err != nil {
+			return err
+		}
+		conds = append(conds, c)
 	}
 	var reqWin *requestWindow
 	if countsRequests {
@@ -664,15 +700,21 @@ func runExpect(args []string) error {
 	}
 	defer conn.Close()
 
-	if reqWin != nil {
-		// The collector keys requests by tab, so ask about this connection's tab.
+	if reqWin != nil || consoleWin != nil {
+		// The collector keys requests and messages by tab, so ask about this
+		// connection's tab.
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		id, err := browser.TargetID(ctx, conn)
 		cancel()
 		if err != nil || id == "" {
-			return fmt.Errorf("expect: --request: cannot tell which tab this is: %v", err)
+			return fmt.Errorf("expect: --request/--console: cannot tell which tab this is: %v", err)
 		}
-		reqWin.query.Set("tab", id)
+		if reqWin != nil {
+			reqWin.query.Set("tab", id)
+		}
+		if consoleWin != nil {
+			consoleWin.query.Set("tab", id)
+		}
 	}
 	// Computed styles are read only for the `style:` fields the conditions name.
 	styles := styleNamesIn(slices.Concat(propConds, seqConds, setConds, containsConds, orderConds))
@@ -689,6 +731,9 @@ func runExpect(args []string) error {
 		}
 		if err == nil && len(storageNames) > 0 {
 			st.Storage, err = readStorage(ctx, conn, *sessionFlag, storageKeys(storageNames...))
+		}
+		if err == nil && consoleWin != nil {
+			st.Console, st.ConsoleDropped, err = consoleWin.fetch()
 		}
 		return st, err
 	}

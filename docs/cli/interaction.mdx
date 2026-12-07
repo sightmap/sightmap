@@ -207,12 +207,14 @@ Waits until every condition holds, then exits `0`. On timeout it exits `1` and p
 | `--addr` | `localhost:7892` | CDP address |
 | `--body-has` | none | With `--request`: the request body (JSON, or a form) has `KEY=VALUE` (`KEY.PATH` for nested, `KEY` alone for present). Repeatable |
 | `--clipboard` | none | The clipboard's text equals this. The page's origin is granted clipboard access first; `--clipboard ''` checks it is empty. `get clipboard` prints it |
-| `--count` | none | How many components match: `N`, `>=N` or `<=N`; with `--request`, how many requests |
+| `--console` | none | `LEVEL` (`error`, `warn`, `log`, `info`, `debug`, `any`): the page logged a message at that level; `error` includes uncaught exceptions. Waits for at least one, or for `--count` |
+| `--console-text` | none | With `--console`: the message contains this text. Repeatable |
+| `--count` | none | How many components match: `N`, `>=N` or `<=N`; with `--request` or `--console`, how many requests or messages |
 | `--focused` | off | The single match holds keyboard focus |
 | `--gone` | off | No component matches |
 | `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. Repeatable |
 | `--request` | none | `METHOD /path/*`: the page sent a matching request (`*` matches any run). Waits for at least one, or for `--count` |
-| `--since` | `navigate` | With `--request`, the window: `navigate` (the tab's last page load), `step` (the last action in a `run` script) or `start` (this command) |
+| `--since` | `navigate` | With `--request` or `--console`, the window: `navigate` (the tab's last page load), `step` (the last action in a `run` script), `run` (the start of the script) or `start` (this command) |
 | `--session` | off | With `--storage` and `--storage-absent`: read `sessionStorage` instead of `localStorage` |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
 | `--storage` | none | `KEY=VALUE`: web storage holds `VALUE` under `KEY` (`KEY.PATH` reads into a JSON value; `KEY` alone means present). Repeatable |
@@ -233,6 +235,8 @@ sightmap browser expect --request 'POST /api/*' --count 0 --for 500             
 ```
 
 `--request` asserts what the page *sent*, from the session's network collector, so "one write per edit" and "no request when the value did not change" need no `eval`. The collector's buffers are not cleared on navigation, so the window is explicit: by default requests since the tab's last page load (a client-side route change does not start a new one), or `--since step` for what the last action of a [`run`](#browser-run) script sent. A failure lists the requests it did see and says whether the method and URL or the body fell short. It needs a running session (`browser start`).
+
+`--console LEVEL` asserts what the page logged in the same way, from the session's console collector: `expect --console error --count 0 --since run` as the last step of a script is "no console errors anywhere in it", and `--console warn --console-text deprecated --count 1` waits for one message. A failure prints the messages it found.
 
 ---
 
