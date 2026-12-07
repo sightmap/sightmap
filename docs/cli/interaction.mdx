@@ -194,6 +194,7 @@ Waits until every condition holds, then exits `0`. On timeout it exits `1` and p
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--addr` | `localhost:7892` | CDP address |
+| `--clipboard` | none | The clipboard's text equals this. The page's origin is granted clipboard access first; `--clipboard ''` checks it is empty. `get clipboard` prints it |
 | `--count` | none | How many components match: `N`, `>=N` or `<=N` |
 | `--focused` | off | The single match holds keyboard focus |
 | `--gone` | off | No component matches |
