@@ -1,7 +1,7 @@
 ---
 id: sightmap-5d4b
 title: 'expect/get: computed style reads (color, font-weight, opacity, font-style) by query'
-status: hairy
+status: shaving
 type: feature
 priority: 2
 created: '2026-11-24T02:15:02Z'
@@ -34,3 +34,9 @@ Implemented on branch browser-verification-verbs (local only): style:CSS-PROPERT
 *delta:sightmap*
 
 Final commit on branch browser-verification-verbs (local remote only, no PR): 22afd735. Changeset browser-computed-style.md. A corpus dom.style source is not done (would need an SEP).
+
+#### 2026-12-07T22:06:05Z
+
+*delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
