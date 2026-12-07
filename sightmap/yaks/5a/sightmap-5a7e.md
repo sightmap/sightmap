@@ -17,3 +17,9 @@ Want `storage get KEY [--session]` and `expect --storage KEY=VALUE` / `--storage
 *delta:sightmap*
 
 Implemented on branch browser-verification-verbs (local only): browser storage get, expect --storage/--storage-absent/--session, JSON paths via sightmap.JSONPath, run step. See BRANCH-NOTES.md.
+
+#### 2026-12-07T21:46:55Z
+
+*delta:sightmap*
+
+Final commit on branch browser-verification-verbs (local remote only, no PR): a74cef05. Changeset browser-storage.md.
