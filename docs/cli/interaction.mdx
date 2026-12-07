@@ -119,6 +119,17 @@ sightmap browser hover 'AccountMenu'
 
 ---
 
+### `browser back` and `browser forward`
+
+Moves the tab one entry through its session history and waits until the page has arrived: the URL is the entry's and the document is complete, whether the entry was a full page load, a `pushState` route or a restored page. Follow with `expect --url` to check where it landed, which is how "Back returns to the list" or "a replaced URL is skipped by Back" is written without `history.back()` in an `eval`. It fails, rather than waiting, when the history has no entry that way. Both are `run` steps and take `--settle`.
+
+```bash
+sightmap browser back --settle
+sightmap browser expect --url /my-issues/assigned
+```
+
+---
+
 ### `browser keypress`
 
 Sends a key, or a Playwright-style chord, to the focused element. Click or fill a field first when it needs focus, or pass a target after the key and it is focused first, in whichever frame holds it. The key is a positional argument in the form `KEY` or `MODIFIER+...+KEY`.
