@@ -27,3 +27,9 @@ Still the largest blocker by count: ~51 checks read an input's value through eva
 *delta:sightmap · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAKVKMpIBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-07T21:12:08Z
+
+*delta:sightmap*
+
+Implemented on branch browser-verification-verbs (local only): see BRANCH-NOTES.md. get/expect read built-in value from the AX value; wrapper reads first control; privacy block/mask withholds. No spec change needed (schema.md already reserves value as the AX fallback).
