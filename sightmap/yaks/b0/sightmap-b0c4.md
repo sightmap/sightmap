@@ -17,3 +17,9 @@ Want `back` and `forward` steps (settling like navigate, and `expect --url` afte
 *delta:sightmap*
 
 Implemented on branch browser-verification-verbs (local only): back/forward commands and run steps via Page.navigateToHistoryEntry; settle = URL is the entry's and readyState complete. See BRANCH-NOTES.md.
+
+#### 2026-12-07T21:46:53Z
+
+*delta:sightmap*
+
+Final commit on branch browser-verification-verbs (local remote only, no PR): ee80197f. Changeset browser-back-forward.md.
