@@ -144,9 +144,11 @@ func clone(n *Node) *Node {
 		c.Type = TypeName(c.Type)
 		c.Kind = KindGroup
 	}
-	c.Kids = make([]*Node, len(n.Kids))
-	for i, k := range n.Kids {
-		c.Kids[i] = clone(k)
+	c.Kids = make([]*Node, 0, len(n.Kids))
+	for _, k := range n.Kids {
+		if k != nil {
+			c.Kids = append(c.Kids, clone(k))
+		}
 	}
 	return &c
 }
@@ -175,13 +177,15 @@ func fold(n *Node) *Node {
 		n.Kids = keep(n.Kids, func(k *Node) bool { return !(k.Kind == KindImage && k.ID == "" && isLeaf(k)) })
 	}
 
-	// A leaf that repeats an earlier sibling exactly adds nothing.
+	// A leaf that repeats an earlier sibling exactly adds nothing: a producer
+	// may report one element twice (UIKit's tab bar does). Text is the
+	// exception, since two rows can say the same thing ("Free", "Free").
 	type key struct{ kind, id, text, typ string }
 	seen := map[key]bool{}
 	var uniq []*Node
 	for _, k := range n.Kids {
 		kk := key{k.Kind, k.ID, k.Text, k.Type}
-		if seen[kk] && isLeaf(k) {
+		if seen[kk] && isLeaf(k) && k.Kind != KindText {
 			continue
 		}
 		seen[kk] = true
@@ -219,7 +223,7 @@ func fold(n *Node) *Node {
 	}
 
 	// An id-only group over one anonymous node hands its id to it.
-	if n.Kind == KindGroup && n.ID != "" && n.Text == "" && n.Type == "" && len(n.Kids) == 1 && n.Kids[0].ID == "" {
+	if n.Kind == KindGroup && n.ID != "" && n.Text == "" && n.Type == "" && len(n.Kids) == 1 && n.Kids[0].ID == "" && n.Kids[0].Type == "" {
 		c := n.Kids[0]
 		c.ID = n.ID
 		return c
@@ -316,10 +320,15 @@ func fold(n *Node) *Node {
 		}
 	}
 
-	// An id group over one control with the same label hands its id to the control.
-	if n.Kind == KindGroup && n.ID != "" && len(n.Kids) == 1 && isControl(n.Kids[0].Kind) && n.Kids[0].Text == n.Text {
+	// An id group over one control with the same label hands its id to the
+	// control, unless the control has an id of its own, which the app set and
+	// which wins.
+	if n.Kind == KindGroup && n.ID != "" && len(n.Kids) == 1 && isControl(n.Kids[0].Kind) && n.Kids[0].Text == n.Text && n.Kids[0].ID == "" {
 		c := n.Kids[0]
 		c.ID = n.ID
+		if c.Type == "" {
+			c.Type = n.Type
+		}
 		return c
 	}
 

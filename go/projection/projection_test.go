@@ -120,6 +120,13 @@ func TestRules(t *testing.T) {
 		{"an id copied up a chain is one node", root(&Node{Kind: KindGroup, ID: "login.password", Kids: []*Node{
 			{Kind: KindGroup, ID: "login.password", Kids: []*Node{{Kind: KindTextbox, ID: "login.password", Text: "Password"}}}}}),
 			[]string{`textbox#login.password "Password"`}},
+		{"a control keeps its own id inside an id group", root(&Node{Kind: KindGroup, ID: "settings", Text: "Notifications", Kids: []*Node{
+			{Kind: KindSwitch, ID: "notifications", Text: "Notifications"}}}),
+			[]string{`group#settings "Notifications"`, `  switch#notifications "Notifications"`}},
+		{"repeated text rows stay", root(&Node{Kind: KindGroup, ID: "prices", Kids: []*Node{{Kind: KindText, Text: "Free"}, {Kind: KindText, Text: "Free"}}}),
+			[]string{`group#prices`, `  text "Free"`, `  text "Free"`}},
+		{"a nil child is skipped", root(&Node{Kind: KindGroup, ID: "g", Kids: []*Node{nil, {Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}),
+			[]string{`group#g`, `  text "a"`, `  text "b"`}},
 		{"device role names map to the shared kinds", root(&Node{Kind: "tabbar", Text: "Tab Bar", Kids: []*Node{
 			{Kind: KindTab, ID: "tab.menu", Text: "Menu"}, {Kind: KindTab, ID: "tab.account", Text: "Account"}}},
 			&Node{Kind: "securetextfield", ID: "signin.password"}),
