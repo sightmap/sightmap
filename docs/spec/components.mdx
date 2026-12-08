@@ -52,9 +52,7 @@ Unescaped, `#product.1` is a parse error and `#checkout.submit` means id `checko
 
 ## Names stay put when selectors change
 
-A component's `name` is the stable identity. Its `selector` is how a tool finds that identity in the DOM today. Selectors do not go away: every component still needs one, and a markup change can still break it. What the map changes is where selectors live. When the markup behind `DepartureDatePicker` changes, you edit the `selector` on that one definition, and every reference to the name, including child components, `memory` notes, `source` links, and component queries, keeps working.
-
-To find a selector that has gone stale, run [`sightmap validate`](/cli/corpus#sightmap-validate) and [`sightmap lint`](/cli/corpus#sightmap-lint) on the corpus, [coverage](/cli/coverage) on a capture, and [`sightmap sel-probe`](/cli/selectors#sightmap-sel-probe) on the live page. [Selectors and match strategy](/concepts/selectors#selectors-stay-inside-the-map) says what each one catches.
+A component's `name` is its stable identity, and its `selector` is how a tool finds it in the DOM today. When the markup changes, edit the selector on that one definition; every reference to the name keeps working. Selectors do not go away. See [Selectors stay inside the map](/concepts/selectors#selectors-stay-inside-the-map) for how to find a stale one.
 
 ## The `data-component` convention
 

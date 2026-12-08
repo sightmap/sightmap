@@ -1,0 +1,72 @@
+---
+title: "Sightmap vs. Selectors and Test IDs"
+sidebarTitle: "Sightmap vs. selectors"
+description: "How a sightmap differs from CSS selectors, test IDs, and accessibility-tree ids, and where it costs more."
+---
+
+An agent or script that works on a UI has to point at things in it. Without a sightmap it points with a CSS selector, a test ID such as `data-testid`, or an id from an accessibility snapshot. With a sightmap it points with a name that the map resolves to a selector.
+
+## One task, two ways
+
+The task: on the flight search page, pick July 3 in the departure date picker.
+
+<CodeGroup>
+
+```bash Without a sightmap
+sightmap browser click '[data-picker="departure"] [role="gridcell"][aria-label="Choose Thursday, July 3rd, 2025"]'
+```
+
+```bash With a sightmap
+sightmap browser click 'DepartureDatePicker day[label*="July 3"]'
+```
+
+</CodeGroup>
+
+The second form relies on this definition, written once in `.sightmap/`:
+
+```yaml
+views:
+  - name: FlightSearch
+    route: /search
+    source: src/pages/FlightSearch.tsx
+    components:
+      - name: DepartureDatePicker
+        selector: '[data-picker="departure"]'
+        source: src/components/DatePicker.tsx
+        children:
+          - name: day
+            selector: '[role="gridcell"]'
+            properties:
+              - name: label
+                extract: { from: dom.attr, path: aria-label }
+```
+
+## What each gives you
+
+A test ID is already a stable handle for one element, and many teams use them well. A sightmap adds what a handle on its own does not carry.
+
+| | Selector or test ID | Sightmap |
+|---|---|---|
+| Names the part | A hook on one element | A named view, component, or request |
+| Scoped to a view | No. The same hook can match on any page | Yes. A component applies only when its view's route is active |
+| Hierarchy | Only what the DOM encodes | Children nest under a parent and match inside its subtree |
+| Links to source | No | Optional `source:` |
+| Carries notes | No | `memory` entries, shown in the snapshot's `[Guide]` |
+| Where it lives | In the markup, and again in each test or script | One `.sightmap/` directory, checked in |
+
+Accessibility-tree ids (`uid=1_21`) are weaker still: they belong to one snapshot, and a re-render can replace the node.
+
+## What the map does not do
+
+- **Selectors remain.** Every component has one, and a markup change can still break it. The map reduces where selectors live. See [Selectors stay inside the map](/concepts/selectors#selectors-stay-inside-the-map).
+- **It needs upkeep.** The YAML can fall behind the app. [`validate`](/cli/corpus#sightmap-validate), [`lint`](/cli/corpus#sightmap-lint), [coverage](/cli/coverage), and [`sel-probe`](/cli/selectors#sightmap-sel-probe) detect part of that drift. They do not rewrite the map.
+- **It adds files to review.** For a one-off click, a plain selector is less work.
+
+## Agents can write the map
+
+The `sightmap-authoring` skill has an agent name views and components against the running app, check each selector with `sightmap sel-probe`, and repeat until coverage is clean. You review the diff and commit it. See [Authoring](/authoring/overview).
+
+## Related
+
+- [Selectors and match strategy](/concepts/selectors)
+- [Sightmap vs. other formats](/concepts/vs)

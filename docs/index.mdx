@@ -4,9 +4,9 @@ sidebarTitle: "Overview"
 description: "An open YAML format and CLI that give the parts of your app stable names and link them to source, for agents and tools, on web and iOS."
 ---
 
-Sightmap gives every part of your app a stable name. A `.sightmap/` directory checked into your repo is a shared map from what users see to the code behind it. It names views, components, and API requests, and links them to source files. Agents and tools read the same checked-in map, on web and iOS. `memory` notes record runtime quirks, invariants, and shortcuts that source code does not explain, and agents curate the map against the running app.
+Sightmap gives every part of your app a stable name. A `.sightmap/` directory in your repo names views, components, and API requests, links them to source files, and records runtime notes in `memory`. Agents and tools read the same map, on web and iOS.
 
-Selectors remain inside the map. A name such as `DepartureDatePicker` maps to a selector in YAML, so when markup changes you fix one line and everything that refers to the name keeps working.
+Selectors remain inside the map. When markup changes, you fix one selector and every reference to the name keeps working.
 
 ## What an agent sees
 

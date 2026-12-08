@@ -18,7 +18,7 @@ Sightmap supports tag, ID, class, and attribute selectors; descendant and child 
 
 ## Selectors stay inside the map
 
-A sightmap does not remove selectors. It moves them to one place. A name such as `DepartureDatePicker` maps to a selector in YAML, and everything else refers to the name: the `memory` notes, the `source:` link, the child components, and the component queries an agent passes to the CLI, such as `sightmap browser click DepartureDatePicker`.
+A sightmap moves selectors to one place; it does not remove them. A name such as `DepartureDatePicker` maps to a selector, and everything else refers to the name: `memory` notes, the `source:` link, child components, and CLI queries like `sightmap browser click DepartureDatePicker`.
 
 ```yaml
 - name: DepartureDatePicker
@@ -26,13 +26,11 @@ A sightmap does not remove selectors. It moves them to one place. A name such as
   source: src/components/DatePicker.tsx
 ```
 
-When the markup changes, the selector on that one line goes stale. You fix that line, and every use of the name keeps working. Without a map, the same selector is repeated in every script, test, and agent prompt that touches the element, and each copy needs the same fix.
-
-The map reduces where selectors live. It does not make them stable. A selector on a generated class name breaks as easily in YAML as anywhere else, so prefer source-controlled hooks (see above).
+When the markup changes, fix that one selector. A selector on a generated class name breaks as easily in YAML as anywhere else, so prefer source-controlled hooks (see above).
 
 ### How you find out a selector is stale
 
-Nothing in the YAML changes when the app does, so Sightmap checks the map against the app:
+The YAML does not change when the app does, so these checks compare the map with the app:
 
 | Check | What it catches | Needs |
 |---|---|---|

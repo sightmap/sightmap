@@ -19,12 +19,9 @@ The CLI and Go library, the skills, and these docs live in [`sightmap/sightmap`]
 
 ## Get another tool listed
 
-Anyone can build a tool that reads or writes sightmaps without asking for permission. To be listed here:
+Anyone can build a tool that reads or writes sightmaps without asking. To be listed here, open a pull request that adds a row to the table, saying what the tool reads and writes and where to get it. The tool should:
 
-1. Make the tool follow the [conformance rules](/spec/conformance). That means accepting any file that validates against [`sightmap.schema.json`](/reference/json-schema), implementing route matching and view scoping as specified, and, for a tool that writes `.sightmap/*.yaml`, producing the canonical YAML format.
-2. Run the tool against the shared [conformance fixtures](/reference/conformance-fixtures) and report which it passes.
-3. Open a pull request that adds a row to the table above. State what the tool reads and writes, where to get it, and its fixture results.
+1. Follow the [conformance rules](/spec/conformance): accept any file that validates against [`sightmap.schema.json`](/reference/json-schema), match routes and scope views as specified, and, if it writes `.sightmap/*.yaml`, produce the canonical YAML format.
+2. Report which of the shared [conformance fixtures](/reference/conformance-fixtures) it passes.
 
-If the tool needs behavior the spec does not define, propose it through the SEP process described in [Contributing](/reference/contributing#spec-changes-go-through-seps) before you depend on it. Where a fixture and the spec text disagree, the spec text wins and the fixture is corrected.
-
-To follow spec changes, subscribe to issues labeled `spec-change` in the repository.
+If the tool needs behavior the spec does not define, propose it through the [SEP process](/reference/contributing#spec-changes-go-through-seps) first. Where a fixture and the spec text disagree, the spec text wins.

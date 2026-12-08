@@ -19,11 +19,9 @@ views:
 
 ## Why stable names
 
-A browser exposes roles, accessible names, and DOM attributes. An iOS app exposes an accessibility tree. Neither names the current product view or connects a rendered component to its source file, and an id from one snapshot does not carry over to the next. Without shared names, each agent or script rebuilds the same relationships from the DOM, the accessibility tree, and the source.
+A browser exposes roles, accessible names, and DOM attributes, and an iOS app exposes an accessibility tree. Neither names the current product view or links a component to its source file, and an id from one snapshot does not carry to the next. A sightmap gives agents and tools one shared name for each part, and because the YAML is checked in, the names outlast any one session.
 
-With a sightmap, `DepartureDatePicker` means the same part of the app to the agent that edits it, the agent that tests it, and the tool that reads it later. Because the YAML is checked in, the names outlast any one session.
-
-Selectors remain inside the map. A name maps to a selector, and when the markup changes you fix that one line while every reference to the name keeps working. See [Selectors](/concepts/selectors#selectors-stay-inside-the-map) and [Sightmap vs. raw selectors](/concepts/sightmap-vs-raw-selectors).
+Selectors remain inside the map. When markup changes, you fix one selector and every reference to the name keeps working. See [Sightmap vs. selectors and test IDs](/concepts/sightmap-vs-selectors).
 
 ## Who reads it
 

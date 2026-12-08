@@ -51,7 +51,7 @@
             "group": "Concepts",
             "pages": [
               "concepts/vs",
-              "concepts/sightmap-vs-raw-selectors",
+              "concepts/sightmap-vs-selectors",
               "concepts/curator-vs-consumer",
               "concepts/selectors"
             ]
