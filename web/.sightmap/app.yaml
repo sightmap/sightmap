@@ -17,7 +17,7 @@ views:
       - name: Hero
         selector: '[data-component="Hero"]'
         source: src/components/Hero.tsx
-        description: Headline and subline on stable identity (web and native mobile), CTAs, and a before/after date-picker snapshot diff
+        description: Headline, subline, CTAs, and a before/after date-picker snapshot diff
         memory:
           - The before/after diff lives in a wider 1180px wrap outside the 860px container
         children:

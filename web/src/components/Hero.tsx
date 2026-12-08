@@ -26,7 +26,7 @@ export default function Hero() {
           </a>
         </div>
         <p className="hero-robust">
-          A sightmap is YAML checked into your repo. It names views, components, and API routes and records how they behave, so every agent gets the same semantic context about how your app works. Agents check it against the running app to keep it current.
+          A sightmap is YAML checked into your repo. It maps views, components, and API routes to source files, so every agent gets the same context. Agents check it against the running app to keep it current.
         </p>
       </div>
 
