@@ -146,7 +146,7 @@ On a running session, `start` reinstalls (with `--app`) and relaunches the same 
 | `--network` | `auto` | Network source: `auto`, `har`, `rn-cdp`, `summary` or `off` (see [`device network`](#device-network)) |
 | `--network-limit` | `1000` | How many network entries the session keeps |
 | `--metro-port` | the app's `RCT_jsLocation`, else `8081` | Where the `rn-cdp` source looks for Metro |
-| `--probe` | off | Load the in-app probe: container ids, nesting from the app's layout stacks, and one node per Text (see [Reading inside the app](#reading-inside-the-app)) |
+| `--probe` | off | Load the in-app probe: its accessibility tree replaces the out-of-process one (container ids, every identifier, the traits the app set), with nesting from the app's layout stacks and one node per Text (see [Reading inside the app](#reading-inside-the-app)) |
 | `--probe-fields` | all, redacted | With `--probe`, `none` leaves app views' stored fields out of the tree |
 | `--detach` | off | Run the daemon in the background and return once it is ready |
 
@@ -169,9 +169,10 @@ Apps must be built by Xcode (`xcodebuild` or the Xcode app) so they carry the si
 
 ### Reading inside the app
 
-The accessibility tree is read from outside the app, and SwiftUI joins the texts inside a row, a `NavigationLink` or a `Button` into one element whose label separates them with ", ". `start --probe` also loads a small probe into the app, which reads the app's own accessibility tree and SwiftUI's view graph from inside it. Each snapshot then has:
+By default the accessibility tree is read from outside the app, and SwiftUI joins the texts inside a row, a `NavigationLink` or a `Button` into one element whose label separates them with ", ". `start --probe` also loads a small probe into the app, which reads the app's own accessibility tree and SwiftUI's view graph from inside it. With the probe, the in-process accessibility tree replaces the out-of-process one as the snapshot's tree, and the SwiftUI graph merge runs on top of it. Each snapshot then has:
 
-- the identifiers of containers the app marked (a `List`, a view with `.accessibilityElement(children: .contain)`), which the outside reader can't see;
+- the identifiers of containers the app marked (a `List`, a view with `.accessibilityElement(children: .contain)`), which the outside reader can't see, and the identifier of every element;
+- the traits the app set on each element, such as button, selected, header or not enabled;
 - nesting from the app's layout stacks: an `HStack`, `VStack` or `ZStack` that holds two or more components is an unnamed `group`, and one holding fewer is not shown;
 - a `text` node for each Text in an element whose label joins several, with `field` naming the stored field it shows, and for `Text(value, format:)` the unformatted `value` and a `format` such as `currency USD`.
 
@@ -210,7 +211,15 @@ A corpus then reads each field exactly through child components, commas and all:
 
 Without `--probe` the same corpus still names each row; the properties read from its Texts are absent. The Text nodes are `--probe` output and experimental.
 
-The accessibility tree stays the source of truth for what is on screen and tappable: the probe only adds nodes under elements whose label already contains their text, never duplicates a text the tree reports separately, and adds nothing under a secure field. Its `text` nodes have real frames, so `click` can target them.
+With `--probe`, the app's in-process accessibility tree is the source of truth for what is on screen and tappable. The probe reduces it to the nodes a person or an agent can perceive or operate, and leaves out hidden views, such as a tab that is not selected but still in the hierarchy. The graph merge only adds nodes under elements whose label already contains their text, never duplicates a text the tree reports separately, and adds nothing under a secure field. Its `text` nodes have real frames, so `click` can target them.
+
+Three things still come from the out-of-process tree when the probe is on:
+
+- the system keyboard, which lives in another process, so a tap under it is still refused;
+- the scroll views that an untargeted `scroll` uses;
+- the whole snapshot while a system sheet is up, or when the probe sent no accessibility tree.
+
+Without `--probe`, snapshots are the out-of-process tree, as before.
 
 How it works and what it costs:
 
@@ -363,15 +372,19 @@ sightmap device scroll down --until 'ProductRow[title="Product 40"]'
 
 ### Raw input
 
+Commands for what no component names. Coordinates are screen points with the origin at the top left.
+
 | Command | Description |
 |---------|-------------|
 | `device tap-xy X Y` | Tap a screen point; points off the screen are refused |
-| `device swipe X1 Y1 X2 Y2 [--duration S]` | Swipe between two screen points |
-| `device type TEXT` | Type into the focused field |
-| `device key NAME` | Press `return`, `delete`, `tab`, `escape`, `space`, or an arrow key |
+| `device swipe X1 Y1 X2 Y2 [--duration S]` | Swipe between two screen points, both of which must be on the screen. `--duration` is in seconds |
+| `device type TEXT` | Type into the focused field, one key at a time on a US keyboard layout. Only printable ASCII, newline and tab can be typed |
+| `device key NAME` | Press one key. `NAME` is `return`, `delete`, `tab`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `forward_delete`, a single character, or a numeric USB HID usage. Also accepted: `enter`, `esc`, `backspace`, `pageup`, `pagedown` |
 | `device button NAME` | Press `home`, `lock`, `siri`, `side`, `apple_pay`, `volume_up`, or `volume_down` |
-| `device openurl URL` | Open a URL or deep link |
-| `device screenshot --out F.png` | Write a PNG of the screen |
+| `device openurl URL` | Open a URL or deep link in the simulator |
+| `device screenshot --out F.png` | Write a PNG of the screen. `--out` is required |
+
+`swipe`, `tap-xy`, `type`, `key`, `button` and `openurl` take no target and do not wait for a moving screen, so run `snapshot` afterwards to read the result. Like every action, they are recorded in the [run log](#device-run).
 
 ---
 
@@ -489,7 +502,7 @@ A new Xcode release can still need a sightmap update; `device doctor` says so wh
 - Simulator only, on Apple Silicon. Physical devices are not supported.
 - No hover or file upload. For another screen size, start on a different `--device`.
 - `click` confirms the tap was delivered, not that the app handled it. On iOS 26, a screen with a hidden search field and search scopes can have an invisible strip up to ~35 pt below the navigation bar that swallows touches (a real finger's too), with nothing in the accessibility tree to show it. Check the result with `snapshot` and, if nothing changed, use `tap-xy` lower in the target.
-- `--probe` reads SwiftUI views only, from Apple's undocumented view debug data.
+- With `--probe`, the in-process accessibility tree covers UIKit and SwiftUI, but the graph merge (app views and `text` nodes) reads SwiftUI views only, from Apple's undocumented view debug data.
 - Network capture covers `URLSession`/CFNetwork traffic (and, for React Native Debug builds, JS traffic through Metro); full detail needs the `get-task-allow` entitlement.
 
 The `sightmap-device` agent skill covers the full agent workflow, including React Native specifics. Install it with [`sightmap skills install`](/cli/integrate#sightmap-skills-install).
