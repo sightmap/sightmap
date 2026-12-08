@@ -17,7 +17,7 @@ views:
 
 ## Why persistent context
 
-A browser exposes roles, accessible names, and DOM attributes, and an iOS or Android app exposes an accessibility tree. Neither says what a part of your app is, which product view it belongs to, or how it behaves, and an id from one snapshot does not carry to the next. Each agent rediscovers the same things from the DOM and the source.
+A browser exposes roles, accessible names, and DOM attributes, and a native mobile app exposes an accessibility tree. Neither says what a part of your app is, which product view it belongs to, or how it behaves, and an id from one snapshot does not carry to the next. Each agent rediscovers the same things from the DOM and the source.
 
 A sightmap gives each part a stable identity and notes on its quirks, such as "typed dates skip the calendar". That gives agent tools semantic context about how the app works, and the next agent starts with it. Any tool that observes your app can refer to the same identities, and because the YAML is checked in, they outlast any one session.
 
