@@ -12,6 +12,12 @@
 // the other cannot see (a decoration the accessibility tree hides), but never
 // invents a role.
 //
+// Layout is a component only where it groups things: a layout stack the app
+// wrote (Kind stack: an HStack, a VStack) survives, as an unnamed group, when
+// it holds two or more components, and is scaffolding otherwise. Producers
+// mark a node as a stack only when it is one; other unnamed containers a
+// producer happens to have (a hosting view, a modifier's layer) are not.
+//
 // Producers adapt their tree to Node first. Kind is the producer's role name:
 // Project maps the names either producer uses to one vocabulary (see
 // CanonicalKind), so both publish the same kinds. ID must be an identifier the
@@ -46,6 +52,9 @@ const (
 	KindList       = "list"
 	KindSection    = "section"
 	KindNavigation = "navigation"
+	// KindStack is an input kind only: a layout stack the app wrote. It becomes
+	// a group or dissolves (see the package comment).
+	KindStack = "stack"
 )
 
 // kindAliases maps the role names the producers use for the same thing to the
@@ -69,6 +78,11 @@ var kindAliases = map[string]string{
 	"searchfield":     KindTextbox,
 	"textview":        KindTextbox,
 	"toggle":          KindSwitch,
+	"hstack":          KindStack,
+	"vstack":          KindStack,
+	"zstack":          KindStack,
+	"lazyvstack":      KindStack,
+	"lazyhstack":      KindStack,
 }
 
 // CanonicalKind returns the projection's kind for a producer's role name.
@@ -170,6 +184,13 @@ func fold(n *Node) *Node {
 			kids = append(kids, k)
 		}
 	}
+	// A node whose only content is a layout group holds that group's members
+	// itself: the group says nothing its parent doesn't. That holds only if the
+	// node survives; scaffolding that will dissolve keeps the group, which then
+	// separates its members from the scaffolding's siblings.
+	if len(kids) == 1 && isBareGroup(kids[0]) && !isScaffolding(n) {
+		kids = kids[0].Kids
+	}
 	n.Kids = kids
 
 	// A control's icon is part of the control, not a component.
@@ -192,6 +213,16 @@ func fold(n *Node) *Node {
 		uniq = append(uniq, k)
 	}
 	n.Kids = uniq
+
+	// A layout stack groups what it holds: two or more components make an
+	// unnamed group, fewer make nothing.
+	if n.Kind == KindStack {
+		if len(n.Kids) >= 2 {
+			n.Kind = KindGroup
+			return n
+		}
+		return &Node{Kind: splice, Kids: n.Kids}
+	}
 
 	// An anonymous text or same-kind leaf that only says what its parent says.
 	if n.Kind != KindRoot {
@@ -349,6 +380,24 @@ func fold(n *Node) *Node {
 		return n.Kids[0]
 	}
 	return n
+}
+
+// isScaffolding reports whether n dissolves into its parent whatever it holds:
+// an unnamed group, list or section.
+func isScaffolding(n *Node) bool {
+	switch n.Kind {
+	case KindGroup:
+		return n.ID == "" && n.Text == "" && n.Type == ""
+	case KindList, KindSection:
+		return n.ID == ""
+	}
+	return false
+}
+
+// isBareGroup reports whether n is a group with nothing of its own: no id,
+// text or type, only members.
+func isBareGroup(n *Node) bool {
+	return n.Kind == KindGroup && n.ID == "" && n.Text == "" && n.Type == "" && len(n.Kids) > 0
 }
 
 func keep(nodes []*Node, f func(*Node) bool) []*Node {

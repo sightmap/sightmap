@@ -310,8 +310,10 @@ func TestE2E(t *testing.T) {
 	rich := snapshotUntil(`title="Socks, Wool, Pair of 2"`)
 	expect(rich,
 		`[CatalogRow maker="Acme, Inc." price="9.99" summary="Socks, Wool, Pair of 2, Acme, Inc., $9.99" title="Socks, Wool, Pair of 2"]`,
-		`[CatalogRow maker="Bright, Light & Co." price="24.5" summary="Desk Lamp, Bright, Light & Co., $24.50" title="Desk Lamp"]`,
-		`view[type="CatalogRow"]`)
+		`[CatalogRow maker="Bright, Light & Co." price="24.5" summary="Desk Lamp, Bright, Light & Co., $24.50" title="Desk Lamp"]`)
+	if strings.Contains(rich, "view[") {
+		t.Errorf("--probe snapshot has an app-view node; type names are not shown:\n%s", rich)
+	}
 	expect(must("status"), "probe:   loaded", "warm-up")
 	// A Text only the probe reports is a target like any other.
 	must("click", `text[text="Kiln"]`)

@@ -72,8 +72,7 @@ type probeState struct {
 	ready  chan struct{}
 	key    string
 	items  []*probeItem
-	ax     []*ProbeAX // the dump's accessibility trees, one per window
-	screen Size
+	dump   *ProbeDump // the last dump, whose accessibility trees and view graphs build the tree
 	// excluded outlives launches: a class that took the app down once would
 	// again.
 	excluded []string
@@ -90,7 +89,7 @@ func (s *Session) probeLaunched(pid int) {
 	gen := p.gen
 	ready := make(chan struct{})
 	p.ready = ready
-	p.key, p.items, p.ax = "", nil, nil
+	p.key, p.items, p.dump = "", nil, nil
 	p.status = ProbeStatus{State: "starting", Dylib: s.Probe, Socket: s.probeSocket(), Excluded: p.excluded}
 	p.mu.Unlock()
 	go s.probeWarmup(gen, pid, ready)
@@ -264,10 +263,10 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 	// UIKit-only screen has none, and its accessibility tree is still the one
 	// the snapshot was built from.
 	if p.key != "" && p.key == key {
-		items, ax, screen := p.items, p.ax, p.screen
+		items, dump := p.items, p.dump
 		p.status.CacheHits++
 		p.mu.Unlock()
-		s.applyProbe(d, items, ax, screen)
+		s.applyProbe(d, items, dump)
 		return true
 	}
 	state, gen := p.status.State, p.gen
@@ -300,7 +299,7 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 			stat.Truncated++
 		}
 	}
-	s.applyProbe(d, items, dump.Meta.AX, dump.Meta.Screen)
+	s.applyProbe(d, items, &dump)
 	stat.TotalMS = time.Since(started).Milliseconds()
 	// Publish this dump's results, its graph error included (empty when the
 	// graph read cleanly), only if the app it came from is still the one
@@ -309,7 +308,7 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 	logErr := false
 	if p.gen == gen {
 		logErr = ge != "" && ge != p.status.GraphError
-		p.key, p.items, p.ax, p.screen = key, items, dump.Meta.AX, dump.Meta.Screen
+		p.key, p.items, p.dump = key, items, &dump
 		p.status.LastDump = stat
 		p.status.GraphError = ge
 		p.status.Dumps++
@@ -326,8 +325,8 @@ func (s *Session) mergeProbe(ctx context.Context, d *Describe, mode probeMode) b
 // applyProbe shapes d with a dump: the in-process accessibility tree replaces
 // the out-of-process one, which cannot see an element's container ids, and the
 // SwiftUI graph's app views and Texts are merged under its elements.
-func (s *Session) applyProbe(d *Describe, items []*probeItem, ax []*ProbeAX, screen Size) {
-	if root := ProbeTree(d.Root, ax, cmp.Or(screen, d.Screen)); root != nil {
+func (s *Session) applyProbe(d *Describe, items []*probeItem, dump *ProbeDump) {
+	if root := ProbeTree(d.Root, dump, cmp.Or(dump.Meta.Screen, d.Screen)); root != nil {
 		d.Scrollers = scrollers(d.Root)
 		// The system keyboard belongs to another process, so the probe never
 		// sees it; keep the out-of-process tree's, so taps under it are refused.

@@ -91,7 +91,7 @@ A definition you write against `device` can also be matched by another source: a
 | Role (`button`, `switch`, `heading`, `tab`) | From the element's accessibility type | Not recorded. The source may derive one from a class or type name, and it can differ from `device`'s |
 | State (`(selected)`, `(disabled)`, a switch's checked value) | From accessibility traits and the control's value | Not recorded for SwiftUI controls. A UIKit control keeps its own state |
 | `text` | The element's accessibility label | Missing when the source masks text, which captured sessions often do by default |
-| Type name | Not shown. Planned: `[type="X"]` on the element itself (`switch[type="LabeledSwitch"]`), for apps built with an SDK that records type names. The form is a draft; don't write definitions by type yet. [`--probe`](#reading-inside-the-app) emits an experimental `view[type="X"]` node, which is not this form. | The same form, once the source records type names |
+| Type name | Not shown. Planned: `[type="X"]` on the element itself (`switch[type="LabeledSwitch"]`), for apps built with an SDK that records type names. The form is a draft; don't write definitions by type yet. | The same form, once the source records type names |
 
 **Why they differ.** SwiftUI builds accessibility elements only while an assistive technology such as VoiceOver is running. `device start` turns app accessibility on in the simulator, so `device` sees them; code inside an app on a phone with VoiceOver off finds almost none.
 
@@ -146,7 +146,7 @@ On a running session, `start` reinstalls (with `--app`) and relaunches the same 
 | `--network` | `auto` | Network source: `auto`, `har`, `rn-cdp`, `summary` or `off` (see [`device network`](#device-network)) |
 | `--network-limit` | `1000` | How many network entries the session keeps |
 | `--metro-port` | the app's `RCT_jsLocation`, else `8081` | Where the `rn-cdp` source looks for Metro |
-| `--probe` | off | Load the in-app probe: one node per Text, and an experimental `view` node per SwiftUI view type (see [Reading inside the app](#reading-inside-the-app)) |
+| `--probe` | off | Load the in-app probe: container ids, nesting from the app's layout stacks, and one node per Text (see [Reading inside the app](#reading-inside-the-app)) |
 | `--probe-fields` | all, redacted | With `--probe`, `none` leaves app views' stored fields out of the tree |
 | `--detach` | off | Run the daemon in the background and return once it is ready |
 
@@ -169,22 +169,29 @@ Apps must be built by Xcode (`xcodebuild` or the Xcode app) so they carry the si
 
 ### Reading inside the app
 
-The accessibility tree is read from outside the app, and SwiftUI joins the texts inside a row, a `NavigationLink` or a `Button` into one element whose label separates them with ", ". `start --probe` also loads a small probe into the app, which reads SwiftUI's own view graph from inside it, and each snapshot merges two things from it onto the accessibility tree:
+The accessibility tree is read from outside the app, and SwiftUI joins the texts inside a row, a `NavigationLink` or a `Button` into one element whose label separates them with ", ". `start --probe` also loads a small probe into the app, which reads the app's own accessibility tree and SwiftUI's view graph from inside it. Each snapshot then has:
 
-- a `view` node for each instance of one of your view types, with `type` set to its name and one attribute per stored field (`item.title`, `maker`, `item.price`);
-- a `text` node for each Text in it, with `field` naming the stored field it shows, and for `Text(value, format:)` the unformatted `value` and a `format` such as `currency USD`.
+- the identifiers of containers the app marked (a `List`, a view with `.accessibilityElement(children: .contain)`), which the outside reader can't see;
+- nesting from the app's layout stacks: an `HStack`, `VStack` or `ZStack` that holds two or more components is an unnamed `group`, and one holding fewer is not shown;
+- a `text` node for each Text in an element whose label joins several, with `field` naming the stored field it shows, and for `Text(value, format:)` the unformatted `value` and a `format` such as `currency USD`.
+
+```text
+7 group
+  8 text "Spice level"
+  9 group
+    10 button[id="account.spice.mild"] "Mild"
+    11 button[id="account.spice.medium"] "Medium" (selected)
+    12 button[id="account.spice.hot"] "Hot"
+```
 
 ```text
 4 button[id="catalog-row-1"] "Socks, Wool, Pair of 2, Acme, Inc., $9.99"
-  5 view[type="CatalogRow"]
-    6 text[field="item.title"] "Socks, Wool, Pair of 2"
-    7 text[field="maker"] "Acme, Inc."
-    8 text[field="item.price"][format="currency USD"] "9.99" value="9.99"
+  5 text[field="item.title"] "Socks, Wool, Pair of 2"
+  6 text[field="maker"] "Acme, Inc."
+  7 text[field="item.price"][format="currency USD"] "9.99" value="9.99"
 ```
 
-<Warning>
-The `view[type="…"]` node is experimental, and its type names are not reliable. SwiftUI's view graph inlines your views and names them only sometimes, so a view can have a `view` node on one screen and none on the next, and a definition by type would match some screens and not others. `view` nodes are not the planned form for type names (`[type="X"]` on the element itself; see [Hooks that hold outside `device`](#hooks-that-hold-outside-device)), and the probe is expected to drop them when `device` builds its tree from the view graph. Don't write definitions by type yet. The `text` nodes and their `field`, `value` and `format` don't depend on type names.
-</Warning>
+A `group` has no name of its own: select it by what it holds (`group:has([id="account.spice.mild"])`), or give the stack `.accessibilityElement(children: .contain)` and an identifier. The probe shows no type names: SwiftUI's view graph names an app's views only sometimes, so a definition by type would match some screens and not others.
 
 A corpus then reads each field exactly through child components, commas and all:
 

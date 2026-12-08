@@ -421,19 +421,10 @@ func MergeProbe(d *Describe, items []*probeItem, opts MergeOptions) {
 				}
 				return a.X < b.X
 			})
+			// The Texts go straight under the element. The app view they came from
+			// is not a node: SwiftUI's graph names an app view only sometimes, so a
+			// type name read from it would hold on some screens and not others.
 			parent := target
-			if v != nil {
-				el := &RawElement{Type: "view", Frame: target.Frame, Attrs: map[string]string{"type": v.Name}, Probe: true}
-				if opts.Fields {
-					for _, f := range v.Fields {
-						if f[0] != "type" {
-							el.Attrs[f[0]] = redactField(f[0], f[1])
-						}
-					}
-				}
-				target.Children = append(target.Children, el)
-				parent = el
-			}
 			for _, it := range texts {
 				el := &RawElement{Type: "StaticText", Label: it.Text, Value: Value(it.Value), Frame: it.Frame, Attrs: map[string]string{}, Probe: true}
 				if el.Frame.W == 0 {
@@ -442,9 +433,13 @@ func MergeProbe(d *Describe, items []*probeItem, opts MergeOptions) {
 				if it.Format != "" {
 					el.Attrs["format"] = it.Format
 				}
+				// A Text showing a sensitive stored field is redacted whether or
+				// not fields are shown; --probe-fields none only drops the name.
 				if v != nil {
 					if f := v.fieldFor(it.Text); f != "" {
-						el.Attrs["field"] = f
+						if opts.Fields {
+							el.Attrs["field"] = f
+						}
 						if redactField(f, it.Text) == Redacted {
 							el.Label, el.Value = Redacted, ""
 						}
