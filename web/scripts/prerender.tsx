@@ -234,7 +234,7 @@ function write(routeDir: string, html: string) {
 
 // Alt text for the default site-wide OG card (og-image.png), used whenever a
 // page has no image of its own.
-const DEFAULT_IMAGE_ALT = `${SITE_NAME}: Stable names for every part of your app.`
+const DEFAULT_IMAGE_ALT = `${SITE_NAME}: A stable identity for every part of your app.`
 
 // Alt text for the /sightkick card (public/sightkick/og-image.png, rendered
 // from og/sightkick-card.html), which carries that page's own headline.

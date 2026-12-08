@@ -197,7 +197,7 @@ export function buildLlmsTxt(posts: FeedPost[], atlas: FeedAtlasEntry[]): string
     '',
     '## Key facts',
     '',
-    '- A sightmap is YAML under `.sightmap/` that gives views, components, and API requests stable names and links them to source files. Agents and tools refer to the names.',
+    '- Sightmap is an open specification. A `.sightmap/` directory gives views, components, and API requests a stable identity (a name) and links them to source files, so an agent can tell which code an issue seen in production belongs to.',
     '- Every component still has a CSS selector inside the map. A markup change can break it, and you fix that one selector. The map reduces where selectors live; it does not make them stable.',
     '- The map can drift from the app. `sightmap validate`, `lint`, coverage, and `sel-probe` detect part of that drift, and the `sightmap-authoring` skill has an agent create and update the map.',
     '- A test ID such as `data-testid` is a stable handle for one element. A sightmap adds view scoping, nesting, source links, and notes. For a one-off action a plain selector is less work.',

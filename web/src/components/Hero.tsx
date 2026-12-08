@@ -9,12 +9,12 @@ export default function Hero() {
           Open-source spec · v1
         </div>
         <h1>
-          Stable names for<br className="hidden md:inline" />{" "}
+          Stable identity for<br className="hidden md:inline" />{" "}
           every part of your app.
         </h1>
         <p className="hero-sub">
-          An open spec for a shared map from what users see<br />
-          to the code behind it, for agents and tools, on web and iOS.
+          An open spec that links what users see to the code behind it,<br />
+          so agents can trace a problem in production to the right component.
         </p>
         <div className="hero-ctas">
           <a href="https://github.com/sightmap/sightmap" target="_blank" rel="noreferrer" className="btn-primary">
@@ -25,7 +25,7 @@ export default function Hero() {
           </a>
         </div>
         <p className="hero-robust">
-          A sightmap is YAML checked into your repo. It maps views, components, and API routes to source files, so every agent gets the same context. Agents check it against the running app to keep it current.
+          A sightmap is YAML checked into your repo. It maps views, components, and API routes to source files, so every agent gets the same semantic context about how your app works. Agents check it against the running app to keep it current.
         </p>
       </div>
 
