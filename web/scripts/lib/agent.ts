@@ -54,7 +54,7 @@ export function buildHomeMarkdown(): string {
 
 > ${SITE_DESCRIPTION}
 
-This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open spec that gives every part of your app a stable identity linked to source files, so agents can trace a problem to its code, on web and iOS. A \`.sightmap/\` gives agent tools semantic context about how the app works. Selectors remain inside the map: a name maps to a selector, so when markup changes you fix one line.
+This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open spec that gives every part of your app a stable identity and records how it behaves, so agents understand it without rediscovering it each time, on web and iOS. A \`.sightmap/\` gives agent tools semantic context about how the app works. Selectors remain inside the map: a name maps to a selector, so when markup changes you fix one line.
 
 ## Start here
 

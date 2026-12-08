@@ -13,8 +13,8 @@ export default function Hero() {
           every part of your app.
         </h1>
         <p className="hero-sub">
-          An open spec that links what users see to the code behind it,<br />
-          so agents can trace a problem in production to the right component.
+          An open spec that records what each part of your app is<br />
+          and how it behaves, so agents don't rediscover it every time.
         </p>
         <div className="hero-ctas">
           <a href="https://github.com/sightmap/sightmap" target="_blank" rel="noreferrer" className="btn-primary">
@@ -25,7 +25,7 @@ export default function Hero() {
           </a>
         </div>
         <p className="hero-robust">
-          A sightmap is YAML checked into your repo. It maps views, components, and API routes to source files, so every agent gets the same semantic context about how your app works. Agents check it against the running app to keep it current.
+          A sightmap is YAML checked into your repo. It names views, components, and API routes and records how they behave, so every agent gets the same semantic context about how your app works. Agents check it against the running app to keep it current.
         </p>
       </div>
 
