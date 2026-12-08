@@ -191,7 +191,7 @@ The accessibility tree is read from outside the app, and SwiftUI joins the texts
   7 text[field="item.price"][format="currency USD"] "9.99" value="9.99"
 ```
 
-A `group` has no name of its own: select it by what it holds (`group:has(#account.spice.mild)`), or give the stack `.accessibilityElement(children: .contain)` and an identifier. The probe shows no type names: SwiftUI's view graph names an app's views only sometimes, so a definition by type would match some screens and not others.
+A `group` has no name of its own: select it by what it holds (`group:has([id="account.spice.mild"])`), or give the stack `.accessibilityElement(children: .contain)` and an identifier. The probe shows no type names: SwiftUI's view graph names an app's views only sometimes, so a definition by type would match some screens and not others.
 
 A corpus then reads each field exactly through child components, commas and all:
 

@@ -268,7 +268,7 @@ views:
   from the app's layout stacks: an `HStack` or `VStack` holding two or more
   components is an unnamed `group` (a label with the control it heads, a row
   of choices), and one holding fewer is not shown. Name a group by an id
-  inside it (`group:has(#account.spice.mild)`), or better, give it
+  inside it (`group:has([id="account.spice.mild"])`), or better, give it
   `.accessibilityElement(children: .contain)` and an identifier of its own.
   Read the Texts through child components, exactly:
 
