@@ -98,6 +98,7 @@ type Tree struct {
 	parent map[*sightmap.ComponentNode]*sightmap.ComponentNode
 	traits map[*sightmap.ComponentNode][]string
 	probe  map[*sightmap.ComponentNode]bool
+	secure map[*sightmap.ComponentNode]bool
 }
 
 var tagByType = map[string]string{
@@ -109,13 +110,13 @@ var tagByType = map[string]string{
 	"button":            "button",
 	"statictext":        "text",
 	"text":              "text",
-	"textfield":         "textfield",
-	"securetextfield":   "securetextfield",
-	"searchfield":       "searchfield",
-	"textview":          "textview",
-	"textarea":          "textview",
-	"image":             "image",
-	"icon":              "image",
+	"textfield":         "textbox",
+	"securetextfield":   "textbox",
+	"searchfield":       "textbox",
+	"textview":          "textbox",
+	"textarea":          "textbox",
+	"image":             "img",
+	"icon":              "img",
 	"cell":              "cell",
 	"table":             "table",
 	"collectionview":    "collection",
@@ -136,8 +137,8 @@ var tagByType = map[string]string{
 	"popupbutton":       "popup",
 	"menu":              "menu",
 	"menuitem":          "menuitem",
-	"navigationbar":     "navbar",
-	"tabbar":            "tabbar",
+	"navigationbar":     "navigation",
+	"tabbar":            "tablist",
 	"toolbar":           "toolbar",
 	"alert":             "alert",
 	"sheet":             "sheet",
@@ -155,15 +156,14 @@ var tagBySubrole = map[string]string{
 	subroleGroup:        "group",
 	"AXSwitch":          "switch",
 	"AXTabButton":       "tab",
-	"AXSearchField":     "searchfield",
-	"AXSecureTextField": "securetextfield",
+	"AXSearchField":     "textbox",
+	"AXSecureTextField": "textbox",
 }
 
 const subroleGroup = "SightmapGroup"
 
 var interactiveTags = map[string]bool{
-	"button": true, "link": true, "cell": true, "textfield": true, "securetextfield": true,
-	"searchfield": true, "textview": true, "checkbox": true, "switch": true, "radio": true,
+	"button": true, "link": true, "cell": true, "textbox": true, "checkbox": true, "switch": true, "radio": true,
 	"tab": true, "slider": true, "stepper": true, "segmentedcontrol": true, "picker": true,
 	"pickerwheel": true, "popup": true, "menuitem": true,
 }
@@ -200,6 +200,13 @@ func rnTabTitle(raw *RawElement) (string, bool) {
 		return "", false
 	}
 	return m[1], true
+}
+
+// isSecure reports whether raw is a password field. Its role is textbox like
+// any other field; what it holds stays out of logs.
+func isSecure(raw *RawElement) bool {
+	name := strings.ToLower(strings.TrimPrefix(strings.TrimPrefix(cmpOr(raw.Type, raw.Role), "XCUIElementType"), "AX"))
+	return raw.Subrole == "AXSecureTextField" || name == "securetextfield"
 }
 
 func isWrapper(raw *RawElement, tag string) bool {
@@ -280,6 +287,7 @@ func Normalize(d *Describe) *Tree {
 		parent:    map[*sightmap.ComponentNode]*sightmap.ComponentNode{},
 		traits:    map[*sightmap.ComponentNode][]string{},
 		probe:     map[*sightmap.ComponentNode]bool{},
+		secure:    map[*sightmap.ComponentNode]bool{},
 	}
 	if d.Root == nil {
 		d.Root = &RawElement{}
@@ -342,6 +350,9 @@ func (t *Tree) build(c collapsed, parent *sightmap.ComponentNode, nth int) *sigh
 	if raw.Probe {
 		t.probe[n] = true
 	}
+	if isSecure(raw) {
+		t.secure[n] = true
+	}
 	for i, ch := range c.children {
 		n.Children = append(n.Children, t.build(ch, n, i+1))
 	}
@@ -385,6 +396,9 @@ func truncateRunes(s string, n int) string {
 
 // Parent returns n's parent, or nil for the root.
 func (t *Tree) Parent(n *sightmap.ComponentNode) *sightmap.ComponentNode { return t.parent[n] }
+
+// Secure reports whether n is a password field.
+func (t *Tree) Secure(n *sightmap.ComponentNode) bool { return t.secure[n] }
 
 // FromProbe reports whether the in-app probe added n.
 func (t *Tree) FromProbe(n *sightmap.ComponentNode) bool { return t.probe[n] }

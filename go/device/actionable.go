@@ -10,16 +10,19 @@ import (
 	"github.com/sightmap/sightmap/go/sightmap"
 )
 
-var obstructingTags = map[string]bool{"tabbar": true, "keyboard": true, "navbar": true, "toolbar": true}
+var obstructingTags = map[string]bool{"tablist": true, "keyboard": true, "navigation": true, "toolbar": true}
 var obstructingLabels = map[string]bool{"Tab Bar": true, "Toolbar": true}
 
 func obstructs(o *sightmap.ComponentNode) bool {
 	return obstructingTags[o.Role] || (o.Role == "other" && obstructingLabels[o.Name])
 }
 
+// barNames are the words a covered error uses for an obstructing role.
+var barNames = map[string]string{"tablist": "tab bar", "navigation": "navigation bar", "keyboard": "keyboard", "toolbar": "toolbar"}
+
 func barName(o *sightmap.ComponentNode) string {
-	if obstructingTags[o.Role] {
-		return o.Role
+	if name, ok := barNames[o.Role]; ok {
+		return name
 	}
 	return strings.ToLower(o.Name)
 }
@@ -48,8 +51,8 @@ func (t *Tree) tabBand() *sightmap.ComponentNode {
 	if !found || float64(y) < t.Screen.H/2 {
 		return nil
 	}
-	return &sightmap.ComponentNode{Id: "-", Role: "tabbar", IsVisible: true, State: map[string]string{},
-		Element: &sightmap.Element{Tag: "tabbar"}, Bounds: &sightmap.Bounds{X: 0, Y: y, Width: int(t.Screen.W), Height: int(t.Screen.H) - y}}
+	return &sightmap.ComponentNode{Id: "-", Role: "tablist", IsVisible: true, State: map[string]string{},
+		Element: &sightmap.Element{Tag: "tablist"}, Bounds: &sightmap.Bounds{X: 0, Y: y, Width: int(t.Screen.W), Height: int(t.Screen.H) - y}}
 }
 
 // clearSpot returns a point inside n's frame, on screen and outside zone,
@@ -279,7 +282,7 @@ func (t *Tree) scrollContainer(n *sightmap.ComponentNode) *sightmap.ComponentNod
 
 // topBar returns the bottom edge of a navigation bar drawn over n's list, or
 // 0. A collapsed navigation bar covers the rows scrolled under it but shows in
-// the tree only as its title (and its buttons): a heading or navbar element,
+// the tree only as its title (and its buttons): a heading or navigation element,
 // or a control, in the top 15% of the screen and outside n's list. The bar
 // reaches a little below its title.
 func (t *Tree) topBar(n *sightmap.ComponentNode) int {
@@ -304,7 +307,7 @@ func (t *Tree) topBar(n *sightmap.ComponentNode) int {
 		if list != nil && (o == list || t.IsAncestor(list, o)) || t.IsAncestor(o, n) || t.parent[o] == t.parent[n] {
 			continue
 		}
-		if o.Role == "heading" || o.Role == "navbar" || (o.IsInteractive && !flat) {
+		if o.Role == "heading" || o.Role == "navigation" || (o.IsInteractive && !flat) {
 			bottom = max(bottom, b.Y+b.Height+navBarMargin)
 		}
 	}

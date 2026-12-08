@@ -10,7 +10,7 @@ views:
       - name: SecondaryButton
         selector: '[text="Secondary"]'
       - name: EmailField
-        selector: 'textfield[identifier="simple.email"]'
+        selector: 'textbox[identifier="simple.email"]'
         properties:
           - name: value
             extract: { from: dom.attr, path: value }

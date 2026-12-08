@@ -386,7 +386,7 @@ func TestAssertActionable(t *testing.T) {
 
 	rn := snapshot(t, "describe-rn", "rn-corpus", "")
 	row := byIdentifier(t, rn.Tree, "product-row-15")
-	if err := rn.AssertActionable(row, "product-row-15"); Code(err) != "covered" || !strings.Contains(err.Error(), "tabbar") {
+	if err := rn.AssertActionable(row, "product-row-15"); Code(err) != "covered" || !strings.Contains(err.Error(), "tab bar") {
 		t.Errorf("a row behind React Navigation tabs: %v", err)
 	}
 	if err := rn.AssertActionable(byIdentifier(t, rn.Tree, "tab-network"), "tab-network"); err != nil {

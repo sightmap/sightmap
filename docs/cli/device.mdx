@@ -36,7 +36,7 @@ The spec requires a `route` on every view, and native screens have no URL, so na
 
 ### Selectors on iOS
 
-Each element exposes a role from its accessibility type (`button`, `text`, `textfield`, `securetextfield`, `switch`, `tab`, `cell`, `image`, `other`, and so on), its `accessibilityIdentifier` as the element's **id**, and the attributes `text` (the label) and `value`.
+Each element exposes a role from its accessibility type, in ARIA's names where one fits (`button`, `text`, `textbox`, `switch`, `tab`, `tablist`, `navigation`, `img`, `cell`, `other`, and so on), its `accessibilityIdentifier` as the element's **id**, and the attributes `text` (the label) and `value`.
 
 **Select by id.** `#login-submit` or `[id="login-submit"]` is the form other tools that read the same app match too, such as a pipeline that records the app's views. `device` also exposes the identifier as the attributes `identifier` and `testid` (a React Native `testID` arrives as the identifier), but those names are its own: a definition written with them matches only in `device`.
 
@@ -44,7 +44,7 @@ Only accessible elements reach the iOS tree. An identifier on a plain wrapper vi
 
 Identifiers often contain dots, which `#` reads as a class: escape them and single-quote the selector so YAML keeps the backslashes, as in `'#product\.1'`. Unescaped, `#checkout.submit` means id `checkout` with class `submit` and matches nothing, since native elements have no classes. A leading digit takes a hex escape, its code point followed by a space: `1.circle` is `'#\31 \.circle'`. `[id="1.circle"]` selects the same element and reads more easily.
 
-Role names (the tag: `navbar`, `tabbar`, `other`, `image`, …) may still change, to agree with other sources that read native trees. Prefer ids; use a role in a selector only to tell apart elements that share an id prefix.
+Every text input is a `textbox`, including password, search and multi-line fields; `device` still keeps a password field's text out of the run log. Prefer ids; use a role in a selector only to tell apart elements that share an id prefix. Roles outside ARIA's names (`cell`, `other`, …) may still change.
 
 ```yaml .sightmap/views/login.yaml
 version: 1
