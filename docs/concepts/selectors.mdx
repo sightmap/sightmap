@@ -18,12 +18,11 @@ Sightmap supports tag, ID, class, and attribute selectors; descendant and child 
 
 ## Selectors stay inside the map
 
-A sightmap moves selectors to one place; it does not remove them. A name such as `DepartureDatePicker` maps to a selector, and everything else refers to the name: `memory` notes, the `source:` link, child components, and CLI queries like `sightmap browser click DepartureDatePicker`.
+A sightmap moves selectors to one place; it does not remove them. A name such as `DepartureDatePicker` maps to a selector, and everything else refers to the name: `memory` notes, child components, and CLI queries like `sightmap browser click DepartureDatePicker`.
 
 ```yaml
 - name: DepartureDatePicker
   selector: '[data-picker="departure"]'
-  source: src/components/DatePicker.tsx
 ```
 
 When the markup changes, fix that one selector. A selector on a generated class name breaks as easily in YAML as anywhere else, so prefer source-controlled hooks (see above).

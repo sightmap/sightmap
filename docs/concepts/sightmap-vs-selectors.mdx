@@ -28,11 +28,9 @@ The second form relies on this definition, written once in `.sightmap/`:
 views:
   - name: FlightSearch
     route: /search
-    source: src/pages/FlightSearch.tsx
     components:
       - name: DepartureDatePicker
         selector: '[data-picker="departure"]'
-        source: src/components/DatePicker.tsx
         children:
           - name: day
             selector: '[role="gridcell"]'
@@ -50,7 +48,6 @@ A test ID is already a stable handle for one element, and many teams use them we
 | Names the part | A hook on one element | A named view, component, or request |
 | Scoped to a view | No. The same hook can match on any page | Yes. A component applies only when its view's route is active |
 | Hierarchy | Only what the DOM encodes | Children nest under a parent and match inside its subtree |
-| Links to source | No | Optional `source:` |
 | Carries notes | No | `memory` entries, shown in the snapshot's `[Guide]` |
 | Where it lives | In the markup, and again in each test or script | One `.sightmap/` directory, checked in |
 
