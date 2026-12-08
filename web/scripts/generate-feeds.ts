@@ -201,7 +201,7 @@ export function buildLlmsTxt(posts: FeedPost[], atlas: FeedAtlasEntry[]): string
     '- Every component still has a CSS selector inside the map. A markup change can break it, and you fix that one selector. The map reduces where selectors live; it does not make them stable.',
     '- The map can drift from the app. `sightmap validate`, `lint`, coverage, and `sel-probe` detect part of that drift, and the `sightmap-authoring` skill has an agent create and update the map.',
     '- A test ID such as `data-testid` is a stable handle for one element. A sightmap adds view scoping, nesting, and runtime notes. For a one-off action a plain selector is less work.',
-    '- Web is supported through a Chrome session, and native iOS apps through the iOS Simulator.',
+    '- Sightmap describes web apps and native mobile apps.',
     '',
     '## Docs',
     '',
