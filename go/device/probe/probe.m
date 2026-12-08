@@ -111,6 +111,19 @@ static NSArray *axChildren(id e) {
   return kids;
 }
 
+// hiddenFromAX reports whether e, and so everything under it, is not on screen
+// for accessibility: a hidden or transparent view (a tab that is not selected,
+// which SwiftUI keeps in the hierarchy for a moment after a switch), or one
+// that hides its elements. VoiceOver skips these too.
+static BOOL hiddenFromAX(id e) {
+  if ([e respondsToSelector:@selector(accessibilityElementsHidden)] && [e accessibilityElementsHidden]) return YES;
+  if ([e isKindOfClass:[UIView class]]) {
+    UIView *v = e;
+    if (v.hidden || v.alpha < 0.01) return YES;
+  }
+  return NO;
+}
+
 static NSDictionary *walkAX(id e, int depth) {
   NSMutableDictionary *n = [@{@"cls" : NSStringFromClass([e class]), @"f" : rect([e accessibilityFrame])} mutableCopy];
   if ([e isAccessibilityElement]) n[@"el"] = @YES;
@@ -120,9 +133,15 @@ static NSDictionary *walkAX(id e, int depth) {
   if ((s = [e accessibilityValue]).length) n[@"value"] = s;
   if ([e accessibilityTraits]) n[@"traits"] = @([e accessibilityTraits]);
   if ([e isKindOfClass:[UIView class]]) n[@"ptr"] = ptr(e);
+  // A secure field's accessibilityValue is already bullets. Its traits usually say it is
+  // secure too; this flag covers a field whose traits do not, because the session must
+  // know to keep what is typed out of logs.
+  if ([e isKindOfClass:[UITextField class]] && ((UITextField *)e).secureTextEntry) n[@"secure"] = @YES;
+  if ([e isKindOfClass:[UITextView class]] && ((UITextView *)e).secureTextEntry) n[@"secure"] = @YES;
   if (depth < 60) {
     NSMutableArray *kids = [NSMutableArray array];
-    for (id k in axChildren(e)) [kids addObject:walkAX(k, depth + 1)];
+    for (id k in axChildren(e))
+      if (!hiddenFromAX(k)) [kids addObject:walkAX(k, depth + 1)];
     if (kids.count) n[@"kids"] = kids;
   }
   return n;

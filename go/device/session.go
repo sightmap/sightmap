@@ -289,7 +289,22 @@ func (s *Session) still(ctx context.Context) (*Snapshot, error) {
 		time.Sleep(min(s.Timing.RetryInterval, s.quietLeft()))
 		snap, err = s.fresh(ctx, "")
 	}
-	return snap, err
+	return s.withProbe(ctx, snap, err, "")
+}
+
+// withProbe re-reads a settled snapshot with a fresh probe dump when the
+// cached one no longer fits the screen. The settle loops read only the cache,
+// so after the screen moves they see the plain tree; a target only the probe
+// shows (a container the app marked, a Text in a row) must still resolve once
+// the screen is still.
+func (s *Session) withProbe(ctx context.Context, snap *Snapshot, err error, view string) (*Snapshot, error) {
+	if err != nil || s.Probe == "" || snap.ProbeMerged || snap.Overlay {
+		return snap, err
+	}
+	if next, ferr := s.read(ctx, view, probeFetch); ferr == nil {
+		return next, nil
+	}
+	return snap, nil
 }
 
 // settled re-reads until two reads agree on every element's place, so a
@@ -307,11 +322,11 @@ func (s *Session) settled(ctx context.Context, timeout time.Duration) (*Snapshot
 			return nil, err
 		}
 		if layout(next, true) == layout(snap, true) {
-			return next, nil
+			return s.withProbe(ctx, next, nil, "")
 		}
 		snap = next
 	}
-	return snap, nil
+	return s.withProbe(ctx, snap, nil, "")
 }
 
 // layout fingerprints where things are: frames, not labels, since clocks and
@@ -1067,6 +1082,7 @@ func (s *Session) fill(ctx context.Context, a TargetArgs) (map[string]any, error
 	time.Sleep(s.Timing.Settle)
 	relocate := func() (*Snapshot, *sightmap.ComponentNode, error) {
 		snap, err := s.fresh(ctx, "")
+		snap, err = s.withProbe(ctx, snap, err, "")
 		if err != nil {
 			return nil, nil, err
 		}

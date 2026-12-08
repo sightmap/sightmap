@@ -124,6 +124,65 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
+// A dump with no SwiftUI items (a UIKit-only screen) is still cached: its
+// accessibility tree is what the snapshot was built from, and the reads behind
+// a click must see the same tree rather than fall back to the plain one.
+func TestProbeCachesADumpWithoutSwiftUIItems(t *testing.T) {
+	s, _ := newProbeSession(t)
+	p := startFakeProbe(t, s.UDID, 42)
+	var dump map[string]any
+	if err := json.Unmarshal(p.dump, &dump); err != nil {
+		t.Fatal(err)
+	}
+	dump["hosts"] = []any{}
+	p.dump, _ = json.Marshal(dump)
+	if _, err := handle(t, s, "launch", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.probeWait(5 * time.Second)
+	waitFor(t, "the warm-up dump", func() bool { return p.dumps.Load() == 1 })
+	if _, err := handle(t, s, "snapshot", SnapshotArgs{}); err != nil {
+		t.Fatal(err)
+	}
+	hits := s.ProbeStatus().CacheHits
+	if _, err := handle(t, s, "snapshot", SnapshotArgs{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := p.dumps.Load(); n != 2 {
+		t.Errorf("dumps = %d, want 2 (warm-up + first snapshot): the second read should hit the cache", n)
+	}
+	if st := s.ProbeStatus(); st.CacheHits <= hits {
+		t.Errorf("no cache hit on an unchanged screen: %+v", st)
+	}
+}
+
+// The settle loops behind scroll and fill read only the cached dump. Once the
+// screen has moved and holds still, the settled read fetches a new dump, so a
+// target only the probe shows still resolves.
+func TestProbeSettledReadRefetchesAfterTheScreenMoves(t *testing.T) {
+	s, h := newProbeSession(t)
+	p := startFakeProbe(t, s.UDID, 42)
+	if _, err := handle(t, s, "launch", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.probeWait(5 * time.Second)
+	waitFor(t, "the warm-up dump", func() bool { return p.dumps.Load() == 1 })
+	if _, err := handle(t, s, "snapshot", SnapshotArgs{}); err != nil {
+		t.Fatal(err)
+	}
+	h.describe.Root.Children[3].Label = "Mug, Large, Kiln, $11.00"
+	snap, err := s.settled(context.Background(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snap.ProbeMerged {
+		t.Errorf("settled read after the screen changed has no probe structure")
+	}
+	if n := p.dumps.Load(); n != 3 {
+		t.Errorf("dumps = %d, want 3 (warm-up, snapshot, settled read)", n)
+	}
+}
+
 func TestProbeSessionWarmsUpCachesAndRefetchesOnChange(t *testing.T) {
 	s, h := newProbeSession(t)
 	p := startFakeProbe(t, s.UDID, 42)
@@ -168,6 +227,17 @@ func TestProbeSessionWarmsUpCachesAndRefetchesOnChange(t *testing.T) {
 	}
 	if n := p.dumps.Load(); n != 3 {
 		t.Fatalf("dumps after the layout changed = %d, want 3", n)
+	}
+
+	// So is a state change that moves nothing: the cached dump's tree carries
+	// enabled and Selected, so reusing it would show the old state.
+	off := false
+	h.describe.Root.Children[3].Enabled = &off
+	if _, err := handle(t, s, "snapshot", SnapshotArgs{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := p.dumps.Load(); n != 4 {
+		t.Fatalf("dumps after a row was disabled = %d, want 4", n)
 	}
 }
 
