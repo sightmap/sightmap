@@ -65,7 +65,6 @@ This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open spec t
 - [llms.txt](${SITE_URL}/llms.txt)
 - [Documentation](https://docs.sightmap.org)
 - [Sightmap vs. selectors and test IDs](https://docs.sightmap.org/concepts/sightmap-vs-selectors)
-- [Agent instructions](https://docs.sightmap.org/start/agent-instructions)
 - [Atlas](${SITE_URL}/atlas)
 - [Blog](${SITE_URL}/blog)
 - [GitHub](https://github.com/sightmap/sightmap)
