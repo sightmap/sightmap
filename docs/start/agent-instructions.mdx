@@ -1,0 +1,83 @@
+---
+title: "Agent Instructions: Make Your Agents Use .sightmap/"
+sidebarTitle: "Agent instructions"
+description: "Copy-paste snippets for AGENTS.md, CLAUDE.md, and a Cursor rule that tell an agent to read .sightmap/ before UI work, update it when behavior changes, and run validate and lint."
+---
+
+Once a repo has a `.sightmap/`, tell your agents to use it. The snippets below say the same thing in the file each tool reads: read `.sightmap/` before working on UI, update it when behavior changes, and run `sightmap validate` and `sightmap lint` before finishing.
+
+## What the skills already cover
+
+The `sightmap-authoring`, `sightmap-browser`, and `sightmap-device` skills carry the full workflow for building and maintaining a corpus. The repository's plugin manifests (`.claude-plugin`, `.codex-plugin`, `.cursor-plugin`) and [`sightmap skills install`](/cli/integrate#sightmap-skills-install) deliver those skills. They ship skills only. They do not add instructions to your project's `AGENTS.md`, `CLAUDE.md`, or Cursor rules, which is what these snippets are for. The snippets work with or without the skills installed.
+
+## The instruction
+
+<Tabs>
+  <Tab title="AGENTS.md">
+    Add this to the `AGENTS.md` at your repo root:
+
+    ```markdown
+    ## Sightmap
+
+    This repo has a `.sightmap/` directory. It names the app's views, components, and
+    requests, links them to source files, and holds `memory:` notes about runtime
+    behavior.
+
+    - Before changing UI code, read the `.sightmap/` YAML for the views and components
+      you will touch, including their `source:` links and `memory:` notes.
+    - When you add, rename, or remove a view or component, or change behavior a
+      `memory:` note describes, update the matching `.sightmap/` file in the same change.
+    - Before you finish, run `sightmap validate` and `sightmap lint`, and fix what they report.
+    - Verify any new selector with `sightmap sel-probe -- 'selector'` against the running app.
+    ```
+  </Tab>
+
+  <Tab title="CLAUDE.md">
+    Add this to the `CLAUDE.md` at your repo root:
+
+    ```markdown
+    ## Sightmap
+
+    This repo has a `.sightmap/` directory. It names the app's views, components, and
+    requests, links them to source files, and holds `memory:` notes about runtime
+    behavior.
+
+    - Before changing UI code, read the `.sightmap/` YAML for the views and components
+      you will touch, including their `source:` links and `memory:` notes.
+    - When you add, rename, or remove a view or component, or change behavior a
+      `memory:` note describes, update the matching `.sightmap/` file in the same change.
+    - Before you finish, run `sightmap validate` and `sightmap lint`, and fix what they report.
+    - Verify any new selector with `sightmap sel-probe -- 'selector'` against the running app.
+    ```
+
+    If your `CLAUDE.md` already imports `AGENTS.md`, add the snippet there once.
+  </Tab>
+
+  <Tab title="Cursor rule">
+    Save this as `.cursor/rules/sightmap.mdc`:
+
+    ```text
+    ---
+    description: Read and maintain .sightmap/ when working on UI code
+    alwaysApply: true
+    ---
+
+    This repo has a `.sightmap/` directory. It names the app's views, components, and
+    requests, links them to source files, and holds `memory:` notes about runtime
+    behavior.
+
+    - Before changing UI code, read the `.sightmap/` YAML for the views and components
+      you will touch, including their `source:` links and `memory:` notes.
+    - When you add, rename, or remove a view or component, or change behavior a
+      `memory:` note describes, update the matching `.sightmap/` file in the same change.
+    - Before you finish, run `sightmap validate` and `sightmap lint`, and fix what they report.
+    - Verify any new selector with `sightmap sel-probe -- 'selector'` against the running app.
+    ```
+  </Tab>
+</Tabs>
+
+## Notes
+
+- `sightmap validate` and `sightmap lint` run offline, so an agent can run them without a browser session. `sel-probe` needs a running session; see [Browser sessions](/cli/browser).
+- `lint` exits 1 on warnings. Tell agents to pass `--warn-only` if you want it advisory. See [Corpus commands](/cli/corpus#sightmap-lint).
+- To seed a first draft from the source, see [Seed from source](/start/quickstart#seed-from-source) in the quickstart.

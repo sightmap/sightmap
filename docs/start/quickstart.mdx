@@ -81,6 +81,39 @@ Hand a running app to your agent and it builds a `.sightmap/` directory in your 
   </Step>
 </Steps>
 
+## Seed from source
+
+If the agent can read the app's source, it can write a first draft before it opens a browser. This follows the "Seeding from the codebase" steps in the `sightmap-authoring` skill.
+
+<Steps>
+  <Step title="Grep for stable hooks">
+    Search the source for `data-testid`, `data-component`, `id=`, `aria-label`, and role attributes. These are the attributes most likely to stay the same across renders, so components should select on them.
+  </Step>
+
+  <Step title="Name components after source components">
+    A framework component such as `ProductCard.tsx` usually maps to one sightmap component. Give the sightmap component the same name and set `source:` to the file path, so the next author can trace it. Read the router config for the app's routes and use them as each view's `route:`.
+
+    ```yaml
+    - name: ProductCard
+      selector: '[data-testid="product-pod"]'
+      source: src/components/ProductCard.tsx
+    ```
+  </Step>
+
+  <Step title="Verify every selector against the running app">
+    A seeded selector is a draft. A framework can transform markup, and dynamic content appears only at runtime. Start the app, then for each selector run:
+
+    ```bash
+    sightmap sel-probe -- '[data-testid="product-pod"]'
+    sightmap snapshot --coverage --url 'http://localhost:3000/products'
+    ```
+
+    Fix what does not match, and continue the edit-verify loop above until each view reports `0 orphaned T3 ✓`.
+  </Step>
+</Steps>
+
+To make agents keep the map current after this, add the snippets in [Agent instructions](/start/agent-instructions) to your repo.
+
 ## Keep the corpus current
 
 If the app has no stable selector for a component, add `data-component="ComponentName"` to the source. This gives Sightmap an explicit runtime hook.
@@ -89,6 +122,7 @@ When a route or component changes, have your agent rerun `sightmap snapshot --co
 
 ## Next steps
 
+- [Agent instructions](/start/agent-instructions) for snippets that tell your agents to read and update `.sightmap/`.
 - [Authoring overview](/authoring/overview) for the curation model and workflow.
 - [CLI reference](/cli/overview) for every command and flag.
 - [`sightmap-authoring` skill](https://github.com/sightmap/sightmap/blob/main/go/skills/sightmap-authoring/SKILL.md) for the full agent playbook.
