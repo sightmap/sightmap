@@ -64,7 +64,7 @@ This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open YAML s
 - [OpenAPI specification](${SITE_URL}/openapi.json)
 - [llms.txt](${SITE_URL}/llms.txt)
 - [Documentation](https://docs.sightmap.org)
-- [Sightmap vs. raw selectors](https://docs.sightmap.org/concepts/sightmap-vs-raw-selectors)
+- [Sightmap vs. selectors and test IDs](https://docs.sightmap.org/concepts/sightmap-vs-selectors)
 - [Tools that read and write sightmaps](https://docs.sightmap.org/reference/tools)
 - [Agent instructions](https://docs.sightmap.org/start/agent-instructions)
 - [Atlas](${SITE_URL}/atlas)
