@@ -180,8 +180,9 @@ the placeholders; it is not usable yet.
 ## Authoring `.sightmap/` for iOS
 
 Use the `sightmap-authoring` workflow; only the selectors differ. Elements
-expose `role` (from the accessibility type: `button`, `text`, `textfield`,
-`securetextfield`, `switch`, `tab`, `cell`, `image`, `other`, …), the
+expose `role` (from the accessibility type, in ARIA's names where one fits:
+`button`, `text`, `textbox`, `switch`, `tab`, `tablist`, `navigation`, `img`,
+`cell`, `other`, …), the
 `accessibilityIdentifier` as the element's **id**, and the attributes `text`
 (the label) and `value`.
 
@@ -189,9 +190,10 @@ expose `role` (from the accessibility type: `button`, `text`, `textfield`,
   matches in other tools that read the same app (a pipeline recording its
   views). `device` also exposes the identifier as `identifier` and `testid`
   attributes, but only `device` knows those names.
-- **Role names may still change** (`navbar`, `tabbar`, `other`, `image`, …)
-  to agree with other sources of native trees. Prefer ids; add a role only to
-  tell apart elements that share an id prefix.
+- **Every text input is a `textbox`**: a password, search or multi-line field
+  too (a password field's text still stays out of the run log).
+- **Prefer ids**; add a role only to tell apart elements that share an id
+  prefix. Roles outside ARIA's names (`cell`, `other`, …) may still change.
 
 ```yaml
 version: 1

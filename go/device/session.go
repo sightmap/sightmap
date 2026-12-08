@@ -108,6 +108,8 @@ type Session struct {
 	last       *Snapshot
 	screen     Size
 	lastTarget *sightmap.ComponentNode
+	// lastSecure is whether lastTarget is a password field.
+	lastSecure bool
 	lastSnap   *Snapshot
 	lastView   string
 	// secureFocus is true while the last element tapped is a secure text
@@ -427,7 +429,7 @@ func (s *Session) Handle(ctx context.Context, cmd string, raw json.RawMessage) (
 	if !logged {
 		return s.handle(ctx, cmd, raw)
 	}
-	s.lastTarget = nil
+	s.lastTarget, s.lastSecure = nil, false
 	result, err := s.handle(ctx, cmd, raw)
 	var args map[string]any
 	json.Unmarshal(raw, &args)
@@ -461,7 +463,7 @@ func (s *Session) Handle(ctx context.Context, cmd string, raw json.RawMessage) (
 func (s *Session) redactText(cmd string) bool {
 	switch cmd {
 	case "fill":
-		return s.lastTarget == nil || s.lastTarget.Role == "securetextfield"
+		return s.lastTarget == nil || s.lastSecure
 	case "type":
 		return s.secureFocus
 	}
@@ -946,7 +948,7 @@ func (s *Session) tap(ctx context.Context, target string, settle time.Duration) 
 	for {
 		node, failure := locate(snap)
 		if node != nil {
-			s.lastTarget = node
+			s.lastTarget, s.lastSecure = node, snap.Secure(node)
 		}
 		if failure == nil {
 			failure = snap.AssertActionable(node, target)
@@ -971,7 +973,7 @@ func (s *Session) tap(ctx context.Context, target string, settle time.Duration) 
 			if err := s.tapAt(ctx, node, x, y); err != nil {
 				return tapped{}, err
 			}
-			s.secureFocus = node.Role == "securetextfield"
+			s.secureFocus = snap.Secure(node)
 			return tapped{snap: snap, node: node, x: x, y: y, retries: retries}, nil
 		}
 		if outOfTime && failure == nil && prev != nil {
@@ -1119,7 +1121,7 @@ func (s *Session) fill(ctx context.Context, a TargetArgs) (map[string]any, error
 			return nil, err
 		}
 	}
-	secure := t.node.Role == "securetextfield"
+	secure := t.snap.Secure(t.node)
 	took := func(n *sightmap.ComponentNode) bool {
 		return secure || a.Text == "" || strings.Contains(strings.ToLower(n.Value), strings.ToLower(a.Text))
 	}
@@ -1224,7 +1226,7 @@ func (s *Session) scroll(ctx context.Context, a ScrollArgs) (map[string]any, err
 		if err != nil {
 			return nil, err
 		}
-		s.lastTarget = container
+		s.lastTarget, s.lastSecure = container, snap.Secure(container)
 		region = clipRect(rectOf(container), rect{0, 0, int(snap.Screen.W), int(snap.Screen.H)})
 	}
 	vector, err := scrollVector(a.Direction, region)
@@ -1271,7 +1273,7 @@ func (s *Session) scroll(ctx context.Context, a ScrollArgs) (map[string]any, err
 			continue
 		}
 		if ferr == nil {
-			s.lastTarget, s.last = found, snap
+			s.lastTarget, s.lastSecure, s.last = found, snap.Secure(found), snap
 			return map[string]any{"direction": a.Direction, "scrolls": i, "found": snap.Describe(found), "id": found.Id}, nil
 		}
 		if c := Code(ferr); c != "not_found" && c != "offscreen" && c != "covered" {

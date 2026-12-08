@@ -67,7 +67,7 @@ const floatingMargin = 24
 
 // devMenuSymbol matches the SF Symbol names dev-menu buttons draw, which the
 // accessibility tree reports as their identifier (the Expo dev client's gear
-// is `image[id="gearshape.fill"]`).
+// is `img[id="gearshape.fill"]`).
 var devMenuSymbol = regexp.MustCompile(`^(gearshape(\.2)?|gear|ellipsis\.circle|wrench(\.and\.screwdriver)?|hammer)(\.(fill|circle))*$`)
 
 func small(n *sightmap.ComponentNode) bool {

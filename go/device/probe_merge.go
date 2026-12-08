@@ -378,7 +378,7 @@ func MergeProbe(d *Describe, items []*probeItem, opts MergeOptions) {
 		if target == nil {
 			target = deepestCombining(d.Root, it)
 		}
-		if target == nil || tagFor(target) == "securetextfield" {
+		if target == nil || isSecure(target) {
 			continue
 		}
 		g := groups[target]

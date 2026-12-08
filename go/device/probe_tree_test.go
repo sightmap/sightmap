@@ -141,16 +141,47 @@ func TestProbeTreeBurritoMenu(t *testing.T) {
 	}
 }
 
+// TestIsSecure covers each form a password field arrives in: the helper's
+// element type, the accessibility role, or only the subrole.
+func TestIsSecure(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		raw  RawElement
+		want bool
+	}{
+		{"type", RawElement{Type: "SecureTextField"}, true},
+		{"XCUI type", RawElement{Type: "XCUIElementTypeSecureTextField"}, true},
+		{"role, no type", RawElement{Role: "AXSecureTextField"}, true},
+		{"subrole, no type", RawElement{Role: "AXTextField", Subrole: "AXSecureTextField"}, true},
+		{"plain field", RawElement{Type: "TextField"}, false},
+		{"search field", RawElement{Role: "AXTextField", Subrole: "AXSearchField"}, false},
+	} {
+		if got := isSecure(&c.raw); got != c.want {
+			t.Errorf("%s: isSecure = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // TestProbeTreeFeedsNormalize checks the elements Normalize reads: a switch is a
-// switch, a tab a tab, and the password field keeps its secure type.
+// switch, a tab a tab, and the password field is a textbox that stays secure.
 func TestProbeTreeFeedsNormalize(t *testing.T) {
 	tr := burritoTree(t, "01-signin")
 	var tags []string
 	for _, n := range tr.Nodes {
 		tags = append(tags, n.Element.Tag+"#"+n.Element.Id)
+		switch n.Element.Id {
+		case "signin.password":
+			if !tr.Secure(n) {
+				t.Errorf("the password field is not secure")
+			}
+		case "signin.email":
+			if tr.Secure(n) {
+				t.Errorf("the email field is secure")
+			}
+		}
 	}
-	if !strings.Contains(strings.Join(tags, " "), "securetextfield#signin.password") {
-		t.Errorf("no secure field: %v", tags)
+	if !strings.Contains(strings.Join(tags, " "), "textbox#signin.password") {
+		t.Errorf("no password field: %v", tags)
 	}
 	acct := burritoTree(t, "04-account")
 	sw := 0

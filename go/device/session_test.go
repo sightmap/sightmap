@@ -155,7 +155,7 @@ func TestSessionReloadsAnEditedCorpus(t *testing.T) {
 	if _, err := handle(t, s, "click", TargetArgs{Target: "Greeting"}); Code(err) != "not_found" {
 		t.Fatalf("err = %v", err)
 	}
-	extra := "version: 1\ncomponents:\n  - name: Greeting\n    selector: 'image[identifier=\"2.circle.fill\"]'\n"
+	extra := "version: 1\ncomponents:\n  - name: Greeting\n    selector: 'img[identifier=\"2.circle.fill\"]'\n"
 	if err := os.WriteFile(filepath.Join(s.SightmapDir, "extra.yaml"), []byte(extra), 0o644); err != nil {
 		t.Fatal(err)
 	}
