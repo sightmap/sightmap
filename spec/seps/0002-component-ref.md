@@ -1,5 +1,5 @@
 ---
-sep: 0002
+sep: "0002"
 title: Component references via `$ref`
 author: Joel Webber (@joelgwebber)
 status: Accepted

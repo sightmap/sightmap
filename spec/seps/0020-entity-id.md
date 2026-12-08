@@ -1,5 +1,5 @@
 ---
-sep: 0020
+sep: "0020"
 title: Stable entity identity with `id`
 author: Clint Ayres (@jurassix)
 status: Accepted

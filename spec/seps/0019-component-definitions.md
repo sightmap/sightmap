@@ -1,5 +1,5 @@
 ---
-sep: 0019
+sep: "0019"
 title: Shared component definitions that are not globals
 author: Joel Webber (@joelgwebber)
 status: Draft

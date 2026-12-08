@@ -1,5 +1,5 @@
 ---
-sep: 0023
+sep: "0023"
 title: The most specific definition names an element
 author: Joel Webber (@joelgwebber)
 status: Draft

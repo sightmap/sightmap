@@ -1,5 +1,5 @@
 ---
-sep: 0003
+sep: "0003"
 title: Component property extraction via `properties[]`
 author: Joel Webber (@joelgwebber)
 status: Accepted
