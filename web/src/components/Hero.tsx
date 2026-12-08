@@ -11,7 +11,7 @@ export default function Hero() {
         <h1>
           Persistent context of<br className="hidden md:inline" />{" "}
           your app's structure,<br className="hidden md:inline" />{" "}
-          remembered for every agent and application.
+          remembered for every app and agent.
         </h1>
         <p className="hero-sub">
           Name and describe each part of your app,<br />
