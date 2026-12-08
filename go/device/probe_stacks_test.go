@@ -104,6 +104,25 @@ func TestGroupByStacksRepeatedIDsStayPut(t *testing.T) {
 	}
 }
 
+// TestProbeTreeIgnoresPluginWrappers checks that a build instrumented by a
+// session-capture SDK's SwiftUI plugin, which wraps every app view and control
+// in views of its own, gives the same tree as the plain build: the wrappers are
+// neither stacks nor accessible, so nothing of them shows.
+func TestProbeTreeIgnoresPluginWrappers(t *testing.T) {
+	for _, screen := range []string{"03-item", "05-account"} {
+		var trees [2]string
+		for i, name := range []string{screen, "plugin-" + screen} {
+			d := graphDump(t, name)
+			var lines []string
+			outline(ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d, d.Meta.Screen), 0, &lines)
+			trees[i] = strings.Join(lines, "\n")
+		}
+		if trees[0] != trees[1] {
+			t.Errorf("%s: the plugin build's tree differs\nplain:\n%s\n\nplugin:\n%s", screen, trees[0], trees[1])
+		}
+	}
+}
+
 // A label more than one stack shows ("none" is a choice in three option
 // groups) cannot say which stack holds its element, so the element stays put
 // rather than joining the wrong group.
