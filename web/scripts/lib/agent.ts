@@ -54,7 +54,7 @@ export function buildHomeMarkdown(): string {
 
 > ${SITE_DESCRIPTION}
 
-This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open spec that names every part of your app and records how it behaves, checked in next to your code, so every agent and session starts with the same context, on web and native mobile.
+This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open spec that names and describes every part of your app, checked in next to your code, so every agent and application starts with the same context, on web and native mobile.
 
 ## Start here
 

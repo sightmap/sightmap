@@ -10,12 +10,13 @@ export default function Hero() {
         </div>
         <h1>
           Persistent context of<br className="hidden md:inline" />{" "}
-          how your app works,<br className="hidden md:inline" />{" "}
-          remembered for every agent.
+          your app's structure,<br className="hidden md:inline" />{" "}
+          remembered for every agent and application.
         </h1>
         <p className="hero-sub">
-          Name each part of your app and note how it behaves,<br />
-          checked in next to your code. An open spec, for web and native mobile.
+          Name and describe each part of your app,<br />
+          checked in next to your code.<br />
+          An open spec, for web and native mobile.
         </p>
         <div className="hero-ctas">
           <a href="https://github.com/sightmap/sightmap" target="_blank" rel="noreferrer" className="btn-primary">
