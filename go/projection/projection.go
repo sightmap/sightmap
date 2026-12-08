@@ -185,8 +185,10 @@ func fold(n *Node) *Node {
 		}
 	}
 	// A node whose only content is a layout group holds that group's members
-	// itself: the group says nothing its parent doesn't.
-	if len(kids) == 1 && isBareGroup(kids[0]) {
+	// itself: the group says nothing its parent doesn't. That holds only if the
+	// node survives; scaffolding that will dissolve keeps the group, which then
+	// separates its members from the scaffolding's siblings.
+	if len(kids) == 1 && isBareGroup(kids[0]) && !isScaffolding(n) {
 		kids = kids[0].Kids
 	}
 	n.Kids = kids
@@ -378,6 +380,18 @@ func fold(n *Node) *Node {
 		return n.Kids[0]
 	}
 	return n
+}
+
+// isScaffolding reports whether n dissolves into its parent whatever it holds:
+// an unnamed group, list or section.
+func isScaffolding(n *Node) bool {
+	switch n.Kind {
+	case KindGroup:
+		return n.ID == "" && n.Text == "" && n.Type == ""
+	case KindList, KindSection:
+		return n.ID == ""
+	}
+	return false
 }
 
 // isBareGroup reports whether n is a group with nothing of its own: no id,

@@ -140,6 +140,9 @@ func TestRules(t *testing.T) {
 		{"an id node whose only content is a layout group holds its members", root(&Node{Kind: KindGroup, ID: "card", Kids: []*Node{{Kind: KindStack, Kids: []*Node{
 			{Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}}}),
 			[]string{`group#card`, `  text "a"`, `  text "b"`}},
+		{"a layout group that is the only content of scaffolding keeps its members apart", root(&Node{Kind: KindGroup, Kids: []*Node{{Kind: KindStack, Kids: []*Node{
+			{Kind: KindText, Text: "Spice level"}, {Kind: KindButton, ID: "mild", Text: "Mild"}}}}}, &Node{Kind: KindButton, ID: "save", Text: "Save"}),
+			[]string{`group`, `  text "Spice level"`, `  button#mild "Mild"`, `button#save "Save"`}},
 		{"repeated text rows stay", root(&Node{Kind: KindGroup, ID: "prices", Kids: []*Node{{Kind: KindText, Text: "Free"}, {Kind: KindText, Text: "Free"}}}),
 			[]string{`group#prices`, `  text "Free"`, `  text "Free"`}},
 		{"a nil child is skipped", root(&Node{Kind: KindGroup, ID: "g", Kids: []*Node{nil, {Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}),

@@ -1,9 +1,10 @@
 package device
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/sightmap/sightmap/go/projection"
@@ -23,7 +24,9 @@ import (
 // AccessibilityAttachmentModifier, a label is a Text's string. Frames would
 // not do: inside a ScrollView the graph records positions relative to the
 // scrolled content, not the screen. An element with neither (an unlabeled
-// image), or whose label more than one stack shows, stays where it is.
+// image), or whose identifier or label appears more than once in the graph (a
+// delete button in every row, a "none" choice in every option group), stays
+// where it is: it cannot say which stack holds it.
 
 // layoutStacks are the graph types that are a layout the app wrote.
 var layoutStacks = map[string]bool{
@@ -36,10 +39,10 @@ var layoutStacks = map[string]bool{
 type stackKeys map[string]bool
 
 // graphStacks returns what each layout stack in a dump's view graphs holds,
-// and the Text strings that appear in more than one place, which cannot place
-// an element.
+// and the keys (identifiers and Text strings) that appear in more than one
+// place, which cannot place an element.
 func graphStacks(dump *ProbeDump) (stacks []stackKeys, ambiguous map[string]bool) {
-	textCount := map[string]int{}
+	count := map[string]int{}
 	for _, h := range dump.Hosts {
 		var roots []*graphNode
 		if json.Unmarshal(h.Graph, &roots) != nil {
@@ -55,11 +58,12 @@ func graphStacks(dump *ProbeDump) (stacks []stackKeys, ambiguous map[string]bool
 			}
 			if id := attachmentIdentifier(readable, val); id != "" {
 				keys = append(keys, "id:"+id)
+				count["id:"+id]++
 			}
 			if readable == "Text" {
 				if it := textItem(val); it != nil && it.Text != "" {
 					keys = append(keys, "text:"+it.Text)
-					textCount[it.Text]++
+					count["text:"+it.Text]++
 				}
 			}
 			for _, c := range n.Children {
@@ -79,25 +83,31 @@ func graphStacks(dump *ProbeDump) (stacks []stackKeys, ambiguous map[string]bool
 		}
 	}
 	ambiguous = map[string]bool{}
-	for t, n := range textCount {
+	for k, n := range count {
 		if n > 1 {
-			ambiguous["text:"+t] = true
+			ambiguous[k] = true
 		}
 	}
 	return stacks, ambiguous
 }
 
 // elementKeys is what places an element: its identifier, else its label,
-// else (a container with neither) what places each of its children.
+// else (a container with neither) what places each of its children. An
+// element whose identifier repeats is not placed by its label either: the
+// label is usually its row's, and repeats too.
 func elementKeys(n *projection.Node, ambiguous map[string]bool) []string {
+	var key string
 	switch {
 	case n.ID != "":
-		return []string{"id:" + n.ID}
+		key = "id:" + n.ID
 	case n.Text != "":
-		if ambiguous["text:"+n.Text] {
+		key = "text:" + n.Text
+	}
+	if key != "" {
+		if ambiguous[key] {
 			return nil
 		}
-		return []string{"text:" + n.Text}
+		return []string{key}
 	}
 	var keys []string
 	for _, k := range n.Kids {
@@ -112,8 +122,9 @@ func elementKeys(n *projection.Node, ambiguous map[string]bool) []string {
 
 // groupByStacks nests the siblings in kids under the stacks that hold them,
 // innermost stack deepest, and recurses into each sibling's own children. A
-// stack holding fewer than two of the siblings is left out here; one holding
-// all of them is too, since it adds nothing their parent doesn't say.
+// stack holding fewer than two of the siblings is left out. One holding all of
+// them stays: whether it adds anything depends on whether their parent
+// survives the projection, which decides it (see projection's sole-group rule).
 func groupByStacks(kids []*projection.Node, stacks []stackKeys, ambiguous map[string]bool) []*projection.Node {
 	for _, k := range kids {
 		k.Kids = groupByStacks(k.Kids, stacks, ambiguous)
@@ -125,10 +136,7 @@ func groupByStacks(kids []*projection.Node, stacks []stackKeys, ambiguous map[st
 	for i, k := range kids {
 		keys[i] = elementKeys(k, ambiguous)
 	}
-	type group struct {
-		members []int
-	}
-	var groups []group
+	var groups [][]int // each group's members, as indexes into kids
 	seen := map[string]bool{}
 	for _, s := range stacks {
 		var members []int
@@ -137,7 +145,7 @@ func groupByStacks(kids []*projection.Node, stacks []stackKeys, ambiguous map[st
 				members = append(members, i)
 			}
 		}
-		if len(members) < 2 || len(members) == len(kids) {
+		if len(members) < 2 {
 			continue
 		}
 		key := fmt.Sprint(members)
@@ -145,21 +153,21 @@ func groupByStacks(kids []*projection.Node, stacks []stackKeys, ambiguous map[st
 			continue
 		}
 		seen[key] = true
-		groups = append(groups, group{members})
+		groups = append(groups, members)
 	}
 	// Larger groups first, so each smaller one nests inside the larger one that
 	// holds it. Groups that overlap without nesting (SwiftUI's frames are
 	// approximate) keep the first, larger one.
-	sort.SliceStable(groups, func(i, j int) bool { return len(groups[i].members) > len(groups[j].members) })
+	slices.SortStableFunc(groups, func(a, b []int) int { return cmp.Compare(len(b), len(a)) })
 	owner := make([]int, len(kids)) // innermost group of each sibling, -1 for none
 	for i := range owner {
 		owner[i] = -1
 	}
 	parent := make([]int, len(groups))
 	var kept []int
-	for gi, g := range groups {
+	for gi, members := range groups {
 		p, ok := -2, true
-		for _, m := range g.members {
+		for _, m := range members {
 			if p == -2 {
 				p = owner[m]
 			} else if owner[m] != p {
@@ -171,7 +179,7 @@ func groupByStacks(kids []*projection.Node, stacks []stackKeys, ambiguous map[st
 			continue
 		}
 		parent[gi] = p
-		for _, m := range g.members {
+		for _, m := range members {
 			owner[m] = gi
 		}
 		kept = append(kept, gi)
@@ -181,7 +189,7 @@ func groupByStacks(kids []*projection.Node, stacks []stackKeys, ambiguous map[st
 	nodes := map[int]*projection.Node{}
 	for _, gi := range kept {
 		var members []*projection.Node
-		for _, m := range groups[gi].members {
+		for _, m := range groups[gi] {
 			members = append(members, kids[m])
 		}
 		nodes[gi] = &projection.Node{Kind: projection.KindStack, Ref: &ProbeAX{F: boundsOf(members)}}

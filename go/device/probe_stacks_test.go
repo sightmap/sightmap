@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/sightmap/sightmap/go/projection"
 )
 
 // graphDump reads a Burrito dump that keeps its view graphs (trimmed to the
@@ -80,6 +82,24 @@ func TestProbeTreeGroupsByStacks(t *testing.T) {
 		got := strings.Join(lines, "\n")
 		if !strings.Contains(got, c.want) {
 			t.Errorf("%s: tree has no\n%s\n\ngot:\n%s", c.screen, c.want, got)
+		}
+	}
+}
+
+// An identifier the graph shows more than once (a delete button in every row)
+// cannot say which row's stack holds its element, so it stays put rather than
+// one row's group taking another row's button.
+func TestGroupByStacksRepeatedIDsStayPut(t *testing.T) {
+	ax := func(kind, id, text string) *projection.Node {
+		return &projection.Node{Kind: kind, ID: id, Text: text, Ref: &ProbeAX{F: [4]float64{0, 0, 10, 10}}}
+	}
+	row := func(title string) stackKeys { return stackKeys{"text:" + title: true, "id:delete": true} }
+	stacks := []stackKeys{row("T1"), row("T2")}
+	ambiguous := map[string]bool{"id:delete": true}
+	kids := []*projection.Node{ax("text", "", "T1"), ax("button", "delete", ""), ax("text", "", "T2"), ax("button", "delete", "")}
+	for _, k := range groupByStacks(kids, stacks, ambiguous) {
+		if k.Kind == projection.KindStack {
+			t.Errorf("a repeated id formed a group: %d members", len(k.Kids))
 		}
 	}
 }
