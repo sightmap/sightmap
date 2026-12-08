@@ -260,15 +260,17 @@ views:
   identifier; don't assert on split values.
 - **`--probe` for SwiftUI rows.** `start --probe` loads a probe into the app
   (no app changes, no `get-task-allow`) and each snapshot adds what SwiftUI
-  knows under the row: an experimental `view[type="ProductRow"]` node with the
-  view's stored fields as attributes, and one `text` node per Text with
-  `field="<stored field>"` (plus the unformatted `value` and a `format` for
-  `Text(value, format:)`). The snapshot is also built from the app's own
-  accessibility tree, so its container ids (`menu.list`, `menu.card.*`) and
-  nesting appear only with `--probe`; without it a selector on one of those
-  ids finds nothing. Don't write definitions by `view[type=…]`: SwiftUI's
-  graph inlines your views and names them only sometimes, so the node is
-  missing on some screens. Read the Texts through child components, exactly:
+  knows under the row: one `text` node per Text with `field="<stored field>"`
+  (plus the unformatted `value` and a `format` for `Text(value, format:)`).
+  The snapshot is also built from the app's own accessibility tree, so its
+  container ids (`menu.list`, `menu.card.*`) appear only with `--probe`;
+  without it a selector on one of those ids finds nothing. Its nesting comes
+  from the app's layout stacks: an `HStack` or `VStack` holding two or more
+  components is an unnamed `group` (a label with the control it heads, a row
+  of choices), and one holding fewer is not shown. Name a group by an id
+  inside it (`group:has(#account.spice.mild)`), or better, give it
+  `.accessibilityElement(children: .contain)` and an identifier of its own.
+  Read the Texts through child components, exactly:
 
   ```yaml
   - name: ProductRow
@@ -306,8 +308,7 @@ not all they can match.
 - **Type name:** not shown in `device`. Planned: `[type="X"]` on the element
   itself (`switch[type="LabeledSwitch"]`), for apps built with an SDK that
   records type names; another source has the same form once it records them.
-  The form is a draft, so don't write definitions by type yet. `--probe`'s
-  experimental `view[type="X"]` node is not this form.
+  The form is a draft, so don't write definitions by type yet.
 
 SwiftUI builds accessibility elements only while an assistive technology such
 as VoiceOver is running. `device start` turns app accessibility on in the

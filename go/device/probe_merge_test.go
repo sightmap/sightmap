@@ -55,7 +55,6 @@ func TestProbeSplitsJoinedLabels(t *testing.T) {
 	for _, want := range []string{
 		`[View: Catalog]`,
 		`[CatalogRow maker="Acme, Inc." price="9.99" summary="Socks, Wool, Pair of 2, Acme, Inc., $9.99" title="Socks, Wool, Pair of 2"]`,
-		`view[type="CatalogRow"]`,
 		`[CatalogRow maker="Bright, Light & Co." price="24.5" summary="Desk Lamp, Bright, Light & Co., $24.50" title="Desk Lamp"]`,
 		`[CatalogRow maker="Kiln" price="12" summary="Mug, Large, Kiln, $12.00" title="Mug, Large"]`,
 	} {
@@ -63,11 +62,16 @@ func TestProbeSplitsJoinedLabels(t *testing.T) {
 			t.Errorf("missing %s in\n%s", want, out)
 		}
 	}
-	view := d.Root.Children[1].Children[0]
-	if view.Attrs["item.title"] != "Socks, Wool, Pair of 2" || view.Attrs["item.price"] != "9.99" || view.Attrs["maker"] != "Acme, Inc." {
-		t.Errorf("view attrs = %v", view.Attrs)
+	// The Texts sit straight under the row, with no app-view node between: the
+	// graph names app views too unreliably for a node of their own.
+	if strings.Contains(out, "view[") {
+		t.Errorf("an app-view node is back:\n%s", out)
 	}
-	if price := view.Children[2]; price.Attrs["format"] != "currency USD" || price.Value != "9.99" {
+	row := d.Root.Children[1]
+	if len(row.Children) != 3 {
+		t.Fatalf("row children = %+v", row.Children)
+	}
+	if price := row.Children[2]; price.Attrs["format"] != "currency USD" || price.Value != "9.99" || price.Attrs["field"] != "item.price" {
 		t.Errorf("price = %+v", price)
 	}
 }
@@ -114,6 +118,8 @@ func TestAppType(t *testing.T) {
 	}
 }
 
+// A Text that shows a sensitive stored field of its app view reads <redacted>,
+// with fields shown or not; --probe-fields none drops only the field name.
 func TestProbeRedactsAppViewFields(t *testing.T) {
 	view := &probeView{Name: "ProfileRow", Fields: [][2]string{
 		{"user.name", "Ada"},
@@ -130,27 +136,15 @@ func TestProbeRedactsAppViewFields(t *testing.T) {
 	row := &RawElement{Type: "Button", Identifier: "profile", Label: "Ada, t-456", Frame: Frame{W: 300, H: 80}}
 	d := &Describe{Root: &RawElement{Type: "Application", Frame: Frame{W: 390, H: 844}, Children: []*RawElement{row}}}
 	MergeProbe(d, items, MergeOptions{Fields: true})
-	v := row.Children[0]
-	want := map[string]string{
-		"type":          "ProfileRow",
-		"user.name":     "Ada",
-		"user.apiKey":   Redacted,
-		"session.token": Redacted,
-		"avatar":        "https://cdn.example.com/a.png?size=2&sig=abc&token=" + Redacted,
-	}
-	for k, w := range want {
-		if v.Attrs[k] != w {
-			t.Errorf("%s = %q, want %q", k, v.Attrs[k], w)
-		}
-	}
-	if len(v.Children) != 2 || v.Children[1].Label != Redacted || v.Children[1].Attrs["field"] != "session.token" {
-		t.Errorf("texts = %+v", v.Children)
+	if len(row.Children) != 2 || row.Children[0].Label != "Ada" || row.Children[0].Attrs["field"] != "user.name" ||
+		row.Children[1].Label != Redacted || row.Children[1].Attrs["field"] != "session.token" {
+		t.Errorf("texts = %+v", row.Children)
 	}
 
 	row.Children = nil
 	MergeProbe(d, items, MergeOptions{})
-	if v := row.Children[0]; len(v.Attrs) != 1 || v.Attrs["type"] != "ProfileRow" || len(v.Children) != 2 {
-		t.Errorf("with fields off: attrs %v, %d texts", v.Attrs, len(v.Children))
+	if len(row.Children) != 2 || row.Children[1].Label != Redacted || row.Children[1].Attrs["field"] != "" {
+		t.Errorf("with fields off: texts = %+v", row.Children)
 	}
 }
 

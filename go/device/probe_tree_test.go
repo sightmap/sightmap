@@ -30,7 +30,7 @@ func burritoDump(t *testing.T, screen string) *ProbeDump {
 func burritoTree(t *testing.T, screen string) *Tree {
 	t.Helper()
 	d := burritoDump(t, screen)
-	root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d.Meta.AX, d.Meta.Screen)
+	root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d, d.Meta.Screen)
 	if root == nil {
 		t.Fatal("no tree")
 	}
@@ -78,7 +78,7 @@ func hasLabel(e *RawElement, label string) bool {
 func TestProbeTreeBurrito(t *testing.T) {
 	for _, screen := range []string{"01-signin", "02-menu", "03-orders", "04-account", "05-cart"} {
 		d := burritoDump(t, screen)
-		root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d.Meta.AX, d.Meta.Screen)
+		root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d, d.Meta.Screen)
 		var lines []string
 		outline(root, 0, &lines)
 		got := strings.Join(lines, "\n")
@@ -99,7 +99,7 @@ func TestProbeTreeBurrito(t *testing.T) {
 // bar's title-derived id do not.
 func TestProbeTreeBurritoMenu(t *testing.T) {
 	d := burritoDump(t, "02-menu")
-	root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d.Meta.AX, d.Meta.Screen)
+	root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d, d.Meta.Screen)
 	var lines []string
 	outline(root, 0, &lines)
 	got := strings.Join(lines, "\n")
@@ -188,7 +188,7 @@ func TestProbeTreeMatchesLidar(t *testing.T) {
 	for _, screen := range []string{"01-signin", "02-menu", "03-orders", "04-account", "05-cart"} {
 		t.Run(screen, func(t *testing.T) {
 			d := burritoDump(t, screen)
-			root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d.Meta.AX, d.Meta.Screen)
+			root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d, d.Meta.Screen)
 			dev := map[string]int{}
 			var walk func(e *RawElement)
 			walk = func(e *RawElement) {
@@ -295,7 +295,7 @@ func TestProbeTreeKeepsScrollRegion(t *testing.T) {
 	}}
 	desc := &Describe{Screen: d.Meta.Screen, Root: plain}
 	desc.Scrollers = scrollers(desc.Root)
-	desc.Root = ProbeTree(plain, d.Meta.AX, d.Meta.Screen)
+	desc.Root = ProbeTree(plain, d, d.Meta.Screen)
 	got := Normalize(desc).scrollRegion()
 	if got != (rect{0, 222, 402, 652}) {
 		t.Errorf("scroll region = %+v, want the menu list", got)
@@ -311,7 +311,7 @@ func TestProbeTreeKeepsTheKeyboard(t *testing.T) {
 		t.Fatalf("keyboards in the fixture = %d, want 1", len(kbs))
 	}
 	dump := burritoDump(t, "01-signin")
-	root := ProbeTree(d.Root, dump.Meta.AX, dump.Meta.Screen)
+	root := ProbeTree(d.Root, dump, dump.Meta.Screen)
 	root.Children = append(root.Children, kbs...)
 	tr := Normalize(&Describe{Screen: dump.Meta.Screen, Root: root})
 	n := 0

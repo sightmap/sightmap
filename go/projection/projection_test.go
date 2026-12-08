@@ -126,6 +126,20 @@ func TestRules(t *testing.T) {
 		{"two buttons with their own ids stay inside an id group", root(&Node{Kind: KindGroup, ID: "g", Kids: []*Node{
 			{Kind: KindButton, ID: "a", Text: "Add"}, {Kind: KindButton, ID: "b", Text: "Add"}}}),
 			[]string{`group#g`, `  button#a "Add"`, `  button#b "Add"`}},
+		// A layout group that is a node's only content says nothing its parent
+		// doesn't, so these cases give it a sibling.
+		{"a stack of two or more components is a group", root(&Node{Kind: KindStack, Kids: []*Node{{Kind: KindText, Text: "Spice level"}, {Kind: KindButton, ID: "mild", Text: "Mild"}}}, &Node{Kind: KindButton, ID: "save", Text: "Save"}),
+			[]string{`group`, `  text "Spice level"`, `  button#mild "Mild"`, `button#save "Save"`}},
+		{"a stack of one component is nothing", root(&Node{Kind: KindStack, Kids: []*Node{{Kind: KindButton, ID: "go", Text: "Go"}}}),
+			[]string{`button#go "Go"`}},
+		{"a stack nests in a stack", root(&Node{Kind: "vstack", Kids: []*Node{{Kind: KindText, Text: "Rice"}, {Kind: "hstack", Kids: []*Node{
+			{Kind: KindButton, ID: "white", Text: "white"}, {Kind: KindButton, ID: "brown", Text: "brown"}}}}}, &Node{Kind: KindButton, ID: "save", Text: "Save"}),
+			[]string{`group`, `  text "Rice"`, `  group`, `    button#white "white"`, `    button#brown "brown"`, `button#save "Save"`}},
+		{"a screen that is one layout group is its members", root(&Node{Kind: KindStack, Kids: []*Node{{Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}),
+			[]string{`text "a"`, `text "b"`}},
+		{"an id node whose only content is a layout group holds its members", root(&Node{Kind: KindGroup, ID: "card", Kids: []*Node{{Kind: KindStack, Kids: []*Node{
+			{Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}}}),
+			[]string{`group#card`, `  text "a"`, `  text "b"`}},
 		{"repeated text rows stay", root(&Node{Kind: KindGroup, ID: "prices", Kids: []*Node{{Kind: KindText, Text: "Free"}, {Kind: KindText, Text: "Free"}}}),
 			[]string{`group#prices`, `  text "Free"`, `  text "Free"`}},
 		{"a nil child is skipped", root(&Node{Kind: KindGroup, ID: "g", Kids: []*Node{nil, {Kind: KindText, Text: "a"}, {Kind: KindText, Text: "b"}}}),

@@ -41,17 +41,20 @@ var traitNames = []struct {
 }
 
 // ProbeTree returns root with its children replaced by the projection of the
-// probe's accessibility trees (one per window). It returns nil when the probe
-// sent none, so the caller keeps the out-of-process tree.
-func ProbeTree(root *RawElement, windows []*ProbeAX, screen Size) *RawElement {
+// dump's accessibility trees (one per window), grouped by the layout stacks of
+// its view graphs (see groupByStacks). It returns nil when the probe sent no
+// accessibility tree, so the caller keeps the out-of-process tree.
+func ProbeTree(root *RawElement, dump *ProbeDump, screen Size) *RawElement {
 	var kids []*projection.Node
-	for _, w := range windows {
+	for _, w := range dump.Meta.AX {
 		kids = append(kids, axNodes(w, screen)...)
 	}
 	if len(kids) == 0 {
 		return nil
 	}
-	p := projection.Project(&projection.Node{Kind: projection.KindRoot, Kids: dedupe(kids)})
+	stacks, ambiguous := graphStacks(dump)
+	kids = groupByStacks(dedupe(kids), stacks, ambiguous)
+	p := projection.Project(&projection.Node{Kind: projection.KindRoot, Kids: kids})
 	out := *root
 	out.Children = nil
 	for _, k := range p.Kids {
@@ -226,7 +229,10 @@ func shape(nodes []*projection.Node) string {
 // node's kind: the rules may have changed it (a group that carries an identifier
 // and a text is a text), in which case the element's own class no longer says it.
 func rawFromNode(n *projection.Node) *RawElement {
-	ax := n.Ref.(*ProbeAX)
+	ax, _ := n.Ref.(*ProbeAX)
+	if ax == nil {
+		ax = &ProbeAX{}
+	}
 	e := &RawElement{
 		Label:      n.Text,
 		Identifier: n.ID,
@@ -276,6 +282,8 @@ func axType(kind string, ax *ProbeAX) (typ, subrole string) {
 			return "SearchField", ""
 		}
 		return "TextField", ""
+	case projection.KindGroup:
+		return "Group", subroleGroup
 	}
 	return "Group", ""
 }

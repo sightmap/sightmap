@@ -1,0 +1,103 @@
+package device
+
+import (
+	"compress/gzip"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+)
+
+// graphDump reads a Burrito dump that keeps its view graphs (trimmed to the
+// properties the device reads), taken on the build whose lidar captures the
+// groupings below were checked against.
+func graphDump(t *testing.T, screen string) *ProbeDump {
+	t.Helper()
+	f, err := os.Open("testdata/probe/graph/burrito-" + screen + ".json.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rep struct {
+		Result ProbeDump `json:"result"`
+	}
+	if err := json.NewDecoder(r).Decode(&rep); err != nil {
+		t.Fatal(err)
+	}
+	return &rep.Result
+}
+
+// TestProbeTreeGroupsByStacks pins the groupings the view graph's stacks give
+// the flat accessibility tree: a label with the control it heads, a row of
+// options, a stepper with its button. Each is a group in lidar's tree of the
+// same screen too (checked by hand against captures of the same build).
+func TestProbeTreeGroupsByStacks(t *testing.T) {
+	cases := []struct {
+		screen string
+		want   string // an excerpt of the outline, indentation and all
+	}{
+		// The spice row: its title, then the three choices as a row of their own.
+		{"05-account", `  group
+    statictext "Spice level"
+    group
+      button#account.spice.mild "Mild"
+      button#account.spice.medium "Medium"
+      button#account.spice.hot "Hot"`},
+		// An option group on the item screen: its heading and its row of choices.
+		{"03-item", `    group
+      statictext "Rice"
+      group
+        button#item.option.rice.white "white"
+        button#item.option.rice.brown "brown"
+        button#item.option.rice.none "none"`},
+		// The quantity stepper beside the add button.
+		{"03-item", `  group
+    group
+      button#item.qty.decrement "Decrease quantity"
+      statictext#item.qty.value "1"
+      button#item.qty.increment "Increase quantity"
+    button#item.addToCart "Add to cart · $11.50"`},
+		// A cart line keeps its id and nests its own rows.
+		{"04-cart", `    group#cart.line.chicken-bowl
+      group
+        group
+          group
+            statictext "Chicken Burrito Bowl"`},
+		// Containers the app marked keep their place: the cards stay in the list.
+		{"02-menu", `    group#menu.list
+      group#menu.card.classic-burrito
+        statictext#menu.card.name "Classic Burrito"`},
+	}
+	for _, c := range cases {
+		d := graphDump(t, c.screen)
+		root := ProbeTree(&RawElement{Type: "Application", Label: "Burrito"}, d, d.Meta.Screen)
+		var lines []string
+		outline(root, 0, &lines)
+		got := strings.Join(lines, "\n")
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%s: tree has no\n%s\n\ngot:\n%s", c.screen, c.want, got)
+		}
+	}
+}
+
+// A label more than one stack shows ("none" is a choice in three option
+// groups) cannot say which stack holds its element, so the element stays put
+// rather than joining the wrong group.
+func TestProbeTreeAmbiguousLabelsStayPut(t *testing.T) {
+	d := graphDump(t, "03-item")
+	_, ambiguous := graphStacks(d)
+	if !ambiguous["text:none"] {
+		t.Fatalf("\"none\" should be ambiguous: %v", ambiguous)
+	}
+	root := ProbeTree(&RawElement{Type: "Application"}, d, d.Meta.Screen)
+	// Each "none" button carries its own id, so it still joins its own group.
+	for _, group := range []string{"rice", "beans", "salsa", "extras"} {
+		if findByID(root, "item.option."+group+".none") == nil {
+			t.Errorf("item.option.%s.none is missing", group)
+		}
+	}
+}

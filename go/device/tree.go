@@ -149,11 +149,17 @@ var tagByType = map[string]string{
 }
 
 var tagBySubrole = map[string]string{
+	// A group the projection kept because it groups two or more components
+	// (probe trees only): unlike the helper's anonymous `other` wrappers, it is
+	// shown and can be selected.
+	subroleGroup:        "group",
 	"AXSwitch":          "switch",
 	"AXTabButton":       "tab",
 	"AXSearchField":     "searchfield",
 	"AXSecureTextField": "securetextfield",
 }
+
+const subroleGroup = "SightmapGroup"
 
 var interactiveTags = map[string]bool{
 	"button": true, "link": true, "cell": true, "textfield": true, "securetextfield": true,
