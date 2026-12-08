@@ -13,8 +13,8 @@ export default function Hero() {
           every part of your app.
         </h1>
         <p className="hero-sub">
-          A shared map from what users see to the code behind it,<br />
-          for agents and tools, on web and iOS.
+          An open spec for a shared map from what users see<br />
+          to the code behind it, for agents and tools, on web and iOS.
         </p>
         <div className="hero-ctas">
           <a href="https://github.com/sightmap/sightmap" target="_blank" rel="noreferrer" className="btn-primary">

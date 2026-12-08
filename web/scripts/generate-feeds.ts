@@ -207,7 +207,6 @@ export function buildLlmsTxt(posts: FeedPost[], atlas: FeedAtlasEntry[]): string
     '',
     `- [Documentation](https://docs.sightmap.org): Guides, CLI reference, and the schema reference.`,
     `- [Sightmap vs. selectors and test IDs](https://docs.sightmap.org/concepts/sightmap-vs-selectors): The same task with a plain selector or test ID and with a sightmap name, including the limits and the maintenance cost.`,
-    `- [Tools that read and write sightmaps](https://docs.sightmap.org/reference/tools): The CLI, Go library, agent skills and [Sightkick](${SITE_URL}/sightkick), and how another implementation gets listed.`,
     `- [Agent instructions](https://docs.sightmap.org/start/agent-instructions): Snippets for AGENTS.md, CLAUDE.md and a Cursor rule that tell an agent to read and update .sightmap/.`,
     `- [Specification](https://github.com/sightmap/sightmap/tree/main/spec): The normative spec, JSON Schema, and conformance fixtures.`,
     `- [The Building](${SITE_URL}/building): ${oneLine(BUILDING_DESCRIPTION)}`,
