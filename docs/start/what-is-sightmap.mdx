@@ -1,16 +1,29 @@
 ---
-title: "What Is Sightmap? Runtime Context for Agents Using Your Web App"
+title: "What Is Sightmap? Stable Names for Every Part of Your App"
 sidebarTitle: "What is Sightmap?"
-description: "Give Sightmap-enabled agents and tools shared context about your app's runtime structure and behavior."
+description: "Sightmap is a shared map from what users see in your app to the code behind it, so agents and tools can refer to the same parts by the same names on web and iOS."
 ---
 
-Sightmap is an open specification for a `.sightmap/` directory checked into your repo. Its YAML files name your app's `views` (URL routes), `components` (CSS selectors), and `requests` (API routes). They also store `memory` notes about runtime quirks, invariants, and shortcuts that source code does not explain. A `sitemap.xml` lists pages for search engines. A `.sightmap/` gives Sightmap-enabled tools semantic context about how the app works.
+Sightmap gives every part of your app a stable name. A `.sightmap/` directory checked into your repo is a shared map from what users see to the code behind it. Its YAML files name your app's `views` (screens, matched by URL route on the web), `components` (the parts of a screen), and `requests` (API routes), and link them to source files. Agents and tools read the same map, on web and iOS.
 
-## Why agents need it
+```yaml
+views:
+  - name: FlightSearch
+    route: /search
+    source: src/pages/FlightSearch.tsx
+    components:
+      - name: DepartureDatePicker
+        selector: '[data-picker="departure"]'
+        source: src/components/DatePicker.tsx
+```
 
-A browser exposes roles, accessible names, and DOM attributes. It does not identify the current product view, connect a rendered component to its source file, or explain runtime behavior such as keyboard shortcuts and disabled states. Without that context, each agent has to reconstruct the same relationships from the DOM and source.
+## Why stable names
 
-Sightmap-enabled clients add view names, component names, source paths, and relevant `memory` notes to browser snapshots. Because the YAML is checked in, those observations remain available after the agent's session ends.
+A browser exposes roles, accessible names, and DOM attributes. An iOS app exposes an accessibility tree. Neither names the current product view or connects a rendered component to its source file, and an id from one snapshot does not carry over to the next. Without shared names, each agent or script rebuilds the same relationships from the DOM, the accessibility tree, and the source.
+
+With a sightmap, `DepartureDatePicker` means the same part of the app to the agent that edits it, the agent that tests it, and the tool that reads it later. Because the YAML is checked in, the names outlast any one session.
+
+Selectors remain inside the map. A name maps to a selector, and when the markup changes you fix that one line while every reference to the name keeps working. See [Selectors](/concepts/selectors#selectors-stay-inside-the-map) and [Sightmap vs. raw selectors](/concepts/sightmap-vs-raw-selectors).
 
 ## Who reads it
 
@@ -18,7 +31,7 @@ Sightmap-enabled tools that drive or analyze the running app read the directory.
 
 ## What it gives you
 
-A sightmap gives views, components, and requests semantic names that can link back to source files. `memory` entries record facts such as "Past dates render but are aria-disabled" and "POST /api/search debounces 300ms." Sightmap-enabled clients put relevant notes in a `[Guide]` section at the top of each enriched snapshot so an agent does not have to rediscover them.
+A sightmap gives views, components, and requests names that can link back to source files. `memory` entries record facts such as "Past dates render but are aria-disabled" and "POST /api/search debounces 300ms." Sightmap-enabled clients put relevant notes in a `[Guide]` section at the top of each enriched snapshot so an agent does not have to rediscover them.
 
 The format is plain YAML validated against a [public JSON Schema](/reference/json-schema). You can review and version it with the rest of your code, and consuming it does not require a hosted service.
 
@@ -27,4 +40,5 @@ The format is plain YAML validated against a [public JSON Schema](/reference/jso
 - [Quickstart](/start/quickstart) to install the CLI and have an agent build a `.sightmap/` against a running app.
 - [Authoring overview](/authoring/overview) for the complete curation and maintenance workflow.
 - [Sightmap vs. other formats](/concepts/vs) to compare Sightmap with README files, agent rules, sitemaps, and OpenAPI.
+- [Tools that read and write sightmaps](/reference/tools) for the CLI, the skills, and how another tool gets listed.
 - [Schema reference](/reference/schema) for every version 1 field and constraint.

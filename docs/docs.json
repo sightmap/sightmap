@@ -51,6 +51,7 @@
             "group": "Concepts",
             "pages": [
               "concepts/vs",
+              "concepts/sightmap-vs-raw-selectors",
               "concepts/curator-vs-consumer",
               "concepts/selectors"
             ]
@@ -148,6 +149,7 @@
               "reference/conformance-fixtures",
               "reference/versioning",
               "reference/go-library",
+              "reference/tools",
               "reference/glossary",
               "reference/contributing"
             ]

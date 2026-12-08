@@ -1,0 +1,30 @@
+---
+title: "Tools That Read and Write Sightmaps"
+sidebarTitle: "Tools"
+description: "The tools that read or write .sightmap/ files, and how another implementation gets added to this list."
+---
+
+This page lists tools that read or write `.sightmap/` files. Each entry names the tool and what it does with a sightmap.
+
+## Listed tools
+
+| Tool | Reads | Writes | Where |
+|---|---|---|---|
+| `sightmap` CLI | Yes | Yes | Reference implementation. [Install](/start/install), [CLI reference](/cli/overview) |
+| `sightmap` Go library | Yes | Yes | `github.com/sightmap/sightmap/go`. [Go library](/reference/go-library) |
+| Agent skills: `sightmap-authoring`, `sightmap-browser`, `sightmap-device` | Yes | `sightmap-authoring` writes | Installed with [`sightmap skills install`](/cli/integrate#sightmap-skills-install), or as a plugin from the repository's `.claude-plugin`, `.codex-plugin`, and `.cursor-plugin` manifests |
+| Sightkick | Yes | No | Compiles a corpus and a tool layer into WebMCP tools. [Sightkick](/sightkick) |
+
+The CLI and Go library, the skills, and these docs live in [`sightmap/sightmap`](https://github.com/sightmap/sightmap). Sightkick ships separately as `@sightmap/sightkick`.
+
+## Get another tool listed
+
+Anyone can build a tool that reads or writes sightmaps without asking for permission. To be listed here:
+
+1. Make the tool follow the [conformance rules](/spec/conformance). That means accepting any file that validates against [`sightmap.schema.json`](/reference/json-schema), implementing route matching and view scoping as specified, and, for a tool that writes `.sightmap/*.yaml`, producing the canonical YAML format.
+2. Run the tool against the shared [conformance fixtures](/reference/conformance-fixtures) and report which it passes.
+3. Open a pull request that adds a row to the table above. State what the tool reads and writes, where to get it, and its fixture results.
+
+If the tool needs behavior the spec does not define, propose it through the SEP process described in [Contributing](/reference/contributing#spec-changes-go-through-seps) before you depend on it. Where a fixture and the spec text disagree, the spec text wins and the fixture is corrected.
+
+To follow spec changes, subscribe to issues labeled `spec-change` in the repository.
