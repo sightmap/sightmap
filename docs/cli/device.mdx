@@ -210,9 +210,9 @@ A corpus then reads each field exactly through child components, commas and all:
 
 Without `--probe` the same corpus still names each row; the properties read from its Texts are absent. The Text nodes are `--probe` output and experimental.
 
-Without `--probe`, the accessibility tree read from outside the app is the source of truth for what is on screen and tappable: the graph merge only adds nodes under elements whose label already contains their text, never duplicates a text the tree reports separately, and adds nothing under a secure field. Its `text` nodes have real frames, so `click` can target them.
+Without `--probe`, the accessibility tree read from outside the app is the source of truth for what is on screen and tappable.
 
-With `--probe`, the app's own accessibility tree replaces the out-of-process one as the snapshot's tree, and the same graph merge runs on top of it.
+With `--probe`, the app's own accessibility tree replaces the out-of-process one as the snapshot's tree, and the graph merge runs on top of it: it only adds nodes under elements whose label already contains their text, never duplicates a text the tree reports separately, and adds nothing under a secure field. Its `text` nodes have real frames, so `click` can target them. The out-of-process tree is kept when the probe fails or has not answered yet, when a system overlay is up, and for the system keyboard and the scroll regions an untargeted `scroll` uses.
 
 How it works and what it costs:
 
@@ -372,7 +372,7 @@ Commands for what no component names. Coordinates are screen points with the ori
 | `device tap-xy X Y` | Tap a screen point; points off the screen are refused |
 | `device swipe X1 Y1 X2 Y2 [--duration S]` | Swipe between two screen points, both of which must be on the screen. `--duration` is in seconds |
 | `device type TEXT` | Type into the focused field, one key at a time on a US keyboard layout. Only printable ASCII, newline and tab can be typed |
-| `device key NAME` | Press one key. `NAME` is `return`, `delete`, `tab`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `forward_delete`, a single character, or a numeric USB HID usage. Also accepted: `enter`, `esc`, `backspace`, `pageup`, `pagedown` |
+| `device key NAME` | Press one key. `NAME` is `return`, `delete`, `tab`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `page_up`, `page_down`, `forward_delete`, a single character that is an unshifted US key (a letter, a digit, or one of ``- = [ ] \ ; ' ` , . /``), or a numeric USB HID usage. Also accepted: `enter`, `esc`, `backspace`, `pageup`, `pagedown`, `forwarddelete`. Use `type` for shifted characters such as `!` or `A` |
 | `device button NAME` | Press `home`, `lock`, `siri`, `side`, `apple_pay`, `volume_up`, or `volume_down` |
 | `device openurl URL` | Open a URL or deep link in the simulator |
 | `device screenshot --out F.png` | Write a PNG of the screen. `--out` is required |
