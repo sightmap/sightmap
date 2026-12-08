@@ -1,10 +1,10 @@
 ---
 title: "What Is Sightmap? Stable Names for Every Part of Your App"
 sidebarTitle: "What is Sightmap?"
-description: "Sightmap is a shared map from what users see in your app to the code behind it, so agents and tools can refer to the same parts by the same names on web and iOS."
+description: "Sightmap is an open specification for a shared map from what users see in your app to the code behind it, so agents and tools can refer to the same parts by the same names on web and iOS."
 ---
 
-Sightmap gives every part of your app a stable name. A `.sightmap/` directory checked into your repo is a shared map from what users see to the code behind it. Its YAML files name your app's `views` (screens, matched by URL route on the web), `components` (the parts of a screen), and `requests` (API routes), and link them to source files. Agents and tools read the same map, on web and iOS.
+Sightmap is an open specification that gives every part of your app a stable name. A `.sightmap/` directory checked into your repo is a shared map from what users see to the code behind it. Its YAML files name your app's `views` (screens, matched by URL route on the web), `components` (the parts of a screen), and `requests` (API routes), and link them to source files. Any agent or tool can read the same map, on web and iOS.
 
 ```yaml
 views:
@@ -38,5 +38,4 @@ The format is plain YAML validated against a [public JSON Schema](/reference/jso
 - [Quickstart](/start/quickstart) to install the CLI and have an agent build a `.sightmap/` against a running app.
 - [Authoring overview](/authoring/overview) for the complete curation and maintenance workflow.
 - [Sightmap vs. other formats](/concepts/vs) to compare Sightmap with README files, agent rules, sitemaps, and OpenAPI.
-- [Tools that read and write sightmaps](/reference/tools) for the CLI, the skills, and how another tool gets listed.
 - [Schema reference](/reference/schema) for every version 1 field and constraint.
