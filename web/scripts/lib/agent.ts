@@ -54,7 +54,7 @@ export function buildHomeMarkdown(): string {
 
 > ${SITE_DESCRIPTION}
 
-This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open YAML spec and CLI that maps views, components, and API requests to source files, with memory for runtime behavior.
+This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open YAML spec and CLI that gives views, components, and API requests stable names, linked to source files, for agents and tools on web and iOS. Selectors remain inside the map: a name maps to a selector, so when markup changes you fix one line.
 
 ## Start here
 
@@ -64,6 +64,9 @@ This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open YAML s
 - [OpenAPI specification](${SITE_URL}/openapi.json)
 - [llms.txt](${SITE_URL}/llms.txt)
 - [Documentation](https://docs.sightmap.org)
+- [Sightmap vs. raw selectors](https://docs.sightmap.org/concepts/sightmap-vs-raw-selectors)
+- [Tools that read and write sightmaps](https://docs.sightmap.org/reference/tools)
+- [Agent instructions](https://docs.sightmap.org/start/agent-instructions)
 - [Atlas](${SITE_URL}/atlas)
 - [Blog](${SITE_URL}/blog)
 - [GitHub](https://github.com/sightmap/sightmap)

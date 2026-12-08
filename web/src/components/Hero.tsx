@@ -9,12 +9,12 @@ export default function Hero() {
           Open-source spec · v1
         </div>
         <h1>
-          Runtime context for agents<br className="hidden md:inline" />{" "}
-          using your web app.
+          Stable names for<br className="hidden md:inline" />{" "}
+          every part of your app.
         </h1>
         <p className="hero-sub">
-          <code>sitemap.xml</code> tells search engines how to crawl your site.<br />
-          <code>.sightmap/</code> <span className="hero-teaches">teaches</span> coding agents how your app works.
+          A shared map from what users see to the code behind it,<br />
+          for agents and tools, on web and iOS.
         </p>
         <div className="hero-ctas">
           <a href="https://github.com/sightmap/sightmap" target="_blank" rel="noreferrer" className="btn-primary">
