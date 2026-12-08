@@ -23,7 +23,7 @@ describe('site constants', () => {
 // drifting into different titles for the same route.
 describe('title builders', () => {
   it('builds the homepage title from SITE_NAME', () => {
-    expect(HOME_TITLE).toBe(`${SITE_NAME} — persistent context of how your app works`)
+    expect(HOME_TITLE).toBe(`${SITE_NAME} — Persistent context of how your app works, remembered for every agent`)
   })
 
   it('builds the blog index title from SITE_NAME', () => {

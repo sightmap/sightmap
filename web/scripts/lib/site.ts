@@ -37,7 +37,7 @@ export const ATLAS_DESCRIPTION =
 // prerender's renderToString) both build titles from these instead of
 // inlining their own template strings, so the two can't drift into different
 // titles for the same route.
-export const HOME_TITLE = `${SITE_NAME} — persistent context of how your app works`
+export const HOME_TITLE = `${SITE_NAME} — Persistent context of how your app works, remembered for every agent`
 export const BLOG_INDEX_TITLE = `Blog — ${SITE_NAME}`
 export const ATLAS_INDEX_TITLE = `Atlas — ${SITE_NAME}`
 // Read by both src/pages/NotFound.tsx and the dist/404.html prerender. The
