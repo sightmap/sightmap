@@ -80,7 +80,7 @@ func (v *Value) UnmarshalJSON(data []byte) error {
 // the corpus matcher, coverage and the offline tools read it like a web page.
 // Each element is one node:
 //
-//	Role, Element.Tag  the normalized type: button, text, textfield, switch, tab, cell, other, …
+//	Role, Element.Tag  the normalized type: button, text, textbox, switch, tab, tablist, img, cell, other, …
 //	Element.Attrs      identifier (testid is an alias), text (the label), value, disabled
 //	Element.Id         the identifier, so `#id` and `[id=…]` select it (escape punctuation: `#product\.1`)
 //	Name               the label

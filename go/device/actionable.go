@@ -10,18 +10,18 @@ import (
 	"github.com/sightmap/sightmap/go/sightmap"
 )
 
-var obstructingTags = map[string]bool{"tablist": true, "keyboard": true, "navigation": true, "toolbar": true}
+// bars are the roles that cover what scrolls under them, with the words a
+// covered error uses for each.
+var bars = map[string]string{"tablist": "tab bar", "navigation": "navigation bar", "keyboard": "keyboard", "toolbar": "toolbar"}
 var obstructingLabels = map[string]bool{"Tab Bar": true, "Toolbar": true}
 
 func obstructs(o *sightmap.ComponentNode) bool {
-	return obstructingTags[o.Role] || (o.Role == "other" && obstructingLabels[o.Name])
+	_, bar := bars[o.Role]
+	return bar || (o.Role == "other" && obstructingLabels[o.Name])
 }
 
-// barNames are the words a covered error uses for an obstructing role.
-var barNames = map[string]string{"tablist": "tab bar", "navigation": "navigation bar", "keyboard": "keyboard", "toolbar": "toolbar"}
-
 func barName(o *sightmap.ComponentNode) string {
-	if name, ok := barNames[o.Role]; ok {
+	if name, ok := bars[o.Role]; ok {
 		return name
 	}
 	return strings.ToLower(o.Name)

@@ -141,6 +141,27 @@ func TestProbeTreeBurritoMenu(t *testing.T) {
 	}
 }
 
+// TestIsSecure covers each form a password field arrives in: the helper's
+// element type, the accessibility role, or only the subrole.
+func TestIsSecure(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		raw  RawElement
+		want bool
+	}{
+		{"type", RawElement{Type: "SecureTextField"}, true},
+		{"XCUI type", RawElement{Type: "XCUIElementTypeSecureTextField"}, true},
+		{"role, no type", RawElement{Role: "AXSecureTextField"}, true},
+		{"subrole, no type", RawElement{Role: "AXTextField", Subrole: "AXSecureTextField"}, true},
+		{"plain field", RawElement{Type: "TextField"}, false},
+		{"search field", RawElement{Role: "AXTextField", Subrole: "AXSearchField"}, false},
+	} {
+		if got := isSecure(&c.raw); got != c.want {
+			t.Errorf("%s: isSecure = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // TestProbeTreeFeedsNormalize checks the elements Normalize reads: a switch is a
 // switch, a tab a tab, and the password field is a textbox that stays secure.
 func TestProbeTreeFeedsNormalize(t *testing.T) {
