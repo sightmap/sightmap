@@ -15,13 +15,8 @@ This page lists tools that read or write `.sightmap/` files. Each entry names th
 | Agent skills: `sightmap-authoring`, `sightmap-browser`, `sightmap-device` | Yes | `sightmap-authoring` writes | Installed with [`sightmap skills install`](/cli/integrate#sightmap-skills-install), or as a plugin from the repository's `.claude-plugin`, `.codex-plugin`, and `.cursor-plugin` manifests |
 | Sightkick | Yes | No | Compiles a corpus and a tool layer into WebMCP tools. [Sightkick](/sightkick) |
 
-The CLI and Go library, the skills, and these docs live in [`sightmap/sightmap`](https://github.com/sightmap/sightmap). Sightkick ships separately as `@sightmap/sightkick`.
+The CLI and Go library, the skills, and these docs live in [`sightmap/sightmap`](https://github.com/sightmap/sightmap). [Sightkick](https://sightmap.org/sightkick) ships separately as `@sightmap/sightkick`.
 
 ## Get another tool listed
 
-Anyone can build a tool that reads or writes sightmaps without asking. To be listed here, open a pull request that adds a row to the table, saying what the tool reads and writes and where to get it. The tool should:
-
-1. Follow the [conformance rules](/spec/conformance): accept any file that validates against [`sightmap.schema.json`](/reference/json-schema), match routes and scope views as specified, and, if it writes `.sightmap/*.yaml`, produce the canonical YAML format.
-2. Report which of the shared [conformance fixtures](/reference/conformance-fixtures) it passes.
-
-If the tool needs behavior the spec does not define, propose it through the [SEP process](/reference/contributing#spec-changes-go-through-seps) first. Where a fixture and the spec text disagree, the spec text wins.
+Anyone can build a tool that reads or writes sightmaps without asking. To be listed here, follow the [conformance rules](/spec/conformance), report which [conformance fixtures](/reference/conformance-fixtures) it passes, and open a pull request that adds a row to the table with what the tool reads and writes and where to get it. For behavior the spec does not define, propose a [SEP](/reference/contributing#spec-changes-go-through-seps) first.
