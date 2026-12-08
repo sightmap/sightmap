@@ -39,3 +39,9 @@ Implemented on branch browser-verification-verbs (local only): see BRANCH-NOTES.
 *delta:sightmap*
 
 Final commit on branch browser-verification-verbs (local remote only, no PR): f0f37bc2. Changeset browser-value.md. No spec change or SEP needed.
+
+#### 2026-12-08T02:15:56Z
+
+*signals-design*
+
+Also hit by sightkick's signal driver on todo-next: an input's value isn't readable via get --props; the app mirrors it into data-value as a workaround.
