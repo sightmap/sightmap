@@ -15,7 +15,7 @@ export default function Hero() {
         </h1>
         <p className="hero-sub">
           Name each part of your app and note how it behaves,<br />
-          checked in next to your code. An open spec, for web and iOS.
+          checked in next to your code. An open spec, for web and native mobile.
         </p>
         <div className="hero-ctas">
           <a href="https://github.com/sightmap/sightmap" target="_blank" rel="noreferrer" className="btn-primary">

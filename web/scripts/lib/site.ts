@@ -5,7 +5,7 @@
 export const SITE_URL = 'https://sightmap.org'
 export const SITE_NAME = 'Sightmap'
 export const SITE_DESCRIPTION =
-  'An open spec that names every part of your app and records how it behaves, checked in next to your code, so every agent and session starts with the same context. Web and iOS.'
+  'An open spec that names every part of your app and records how it behaves, checked in next to your code, so every agent and session starts with the same context. Web and native mobile.'
 
 // The blog's own tagline, distinct from SITE_DESCRIPTION (which is the
 // CLI/spec pitch). Used for /blog's meta description, the copy under the /blog
