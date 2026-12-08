@@ -1,10 +1,10 @@
 ---
-title: "What Is Sightmap? A Stable Identity for Every Part of Your App"
+title: "What Is Sightmap? Persistent Context of How Your App Works"
 sidebarTitle: "What is Sightmap?"
-description: "Sightmap is an open specification that gives every part of your app a stable identity and records how it behaves, so agents understand it without rediscovering it each time."
+description: "Sightmap is an open specification for persistent context about how your app works, checked in next to your code and shared by every agent and session."
 ---
 
-Sightmap is an open specification that gives every part of your app a stable identity. A `.sightmap/` directory checked into your repo names your app's `views`, `components`, and `requests`, and records how they behave in `memory` notes. It gives agent tools semantic context about how the app works, on web and iOS.
+Sightmap is an open specification for persistent context about how your app works. A `.sightmap/` directory checked into your repo names your app's `views`, `components`, and `requests`, and records how they behave in `memory` notes. Every agent and session starts with the same context, on web and iOS.
 
 ```yaml
 views:
@@ -15,11 +15,11 @@ views:
         selector: '[data-picker="departure"]'
 ```
 
-## Why stable identity
+## Why persistent context
 
 A browser exposes roles, accessible names, and DOM attributes, and an iOS app exposes an accessibility tree. Neither says what a part of your app is, which product view it belongs to, or how it behaves, and an id from one snapshot does not carry to the next. Each agent rediscovers the same things from the DOM and the source.
 
-A sightmap gives each part a stable identity and notes on its quirks, such as "typed dates skip the calendar". The next agent starts with that context. Any tool that observes your app can refer to the same identities, and because the YAML is checked in, they outlast any one session.
+A sightmap gives each part a stable identity and notes on its quirks, such as "typed dates skip the calendar". That gives agent tools semantic context about how the app works, and the next agent starts with it. Any tool that observes your app can refer to the same identities, and because the YAML is checked in, they outlast any one session.
 
 Selectors remain inside the map. When markup changes, you fix one selector and every reference to the name keeps working. See [Sightmap vs. selectors and test IDs](/concepts/sightmap-vs-selectors).
 
