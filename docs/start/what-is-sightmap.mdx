@@ -1,10 +1,7 @@
 ---
-title: "What Is Sightmap? Stable Names for Every Part of Your App"
+title: "What Is Sightmap? A Stable Identity for Every Part of Your App"
 sidebarTitle: "What is Sightmap?"
-description: "Sightmap is an open specification for a shared map from what users see in your app to the code behind it, so agents and tools can refer to the same parts by the same names on web and iOS."
----
-
-Sightmap is an open specification that gives every part of your app a stable name. A `.sightmap/` directory checked into your repo is a shared map from what users see to the code behind it. Its YAML files name your app's `views` (screens, matched by URL route on the web), `components` (the parts of a screen), and `requests` (API routes), and link them to source files. Any agent or tool can read the same map, on web and iOS.
+description: "Sightmap is an open specification that gives every part of your app a stable identity. A `.sightmap/` directory checked into your repo names your app's `views` (screens, matched by URL route on the web), `components` (the parts of a screen), and `requests` (API routes), and links each one to its source file. It gives agent tools semantic context about how the app works, on web and iOS.
 
 ```yaml
 views:
@@ -17,9 +14,11 @@ views:
         source: src/components/DatePicker.tsx
 ```
 
-## Why stable names
+## Why stable identity
 
-A browser exposes roles, accessible names, and DOM attributes, and an iOS app exposes an accessibility tree. Neither names the current product view or links a component to its source file, and an id from one snapshot does not carry to the next. A sightmap gives agents and tools one shared name for each part, and because the YAML is checked in, the names outlast any one session.
+When something goes wrong in production, the report says what a user saw: a button, a form, a step in a flow. An agent then has to work out which code renders it. A browser exposes roles, accessible names, and DOM attributes, and an iOS app exposes an accessibility tree, but neither names the product view or links a component to its source file, and an id from one snapshot does not carry to the next.
+
+A sightmap gives each part a stable identity, a name that points to its source file and runtime notes. An issue that names `DepartureDatePicker` leads straight to `src/components/DatePicker.tsx`, so the agent does not search the codebase to find it. Any tool that observes your app can report against the same identities, and because the YAML is checked in, they outlast any one session.
 
 Selectors remain inside the map. When markup changes, you fix one selector and every reference to the name keeps working. See [Sightmap vs. selectors and test IDs](/concepts/sightmap-vs-selectors).
 

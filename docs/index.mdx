@@ -1,10 +1,10 @@
 ---
-title: "Sightmap: Stable Names for Every Part of Your App"
+title: "Sightmap: A Stable Identity for Every Part of Your App"
 sidebarTitle: "Overview"
-description: "An open YAML format and CLI that give the parts of your app stable names and link them to source, for agents and tools, on web and iOS."
+description: "An open specification and CLI that give every part of your app a stable identity linked to its source file, so agents can trace a problem seen in production to the code behind it."
 ---
 
-Sightmap is an open specification and CLI that give every part of your app a stable name. A `.sightmap/` directory in your repo names views, components, and API requests, links them to source files, and records runtime notes in `memory`. Any agent or tool can read the same map, on web and iOS.
+Sightmap is an open specification and CLI that give every part of your app a stable identity. A `.sightmap/` directory in your repo names views, components, and API requests, links them to source files, and records runtime notes in `memory`. When an issue is seen in production, an agent can tell which component, and which file, it belongs to. A `.sightmap/` gives agent tools semantic context about how the app works, on web and iOS.
 
 Selectors remain inside the map. When markup changes, you fix one selector and every reference to the name keeps working.
 
