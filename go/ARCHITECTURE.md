@@ -175,7 +175,7 @@ Intentional differences:
   `subtext-live` naming is expected to be revisited on that side (those tools are
   not yet formally launched).
 - **`capture` overlap.** Sightmap `capture` = persist a snapshot into a view
-  set. Subtext `capture_status` = whether Fullstory session recording is active.
+  set. Subtext `capture_status` = whether session recording is active.
   Different namespaces (our CLI vs their MCP); tolerated, called out here so docs
   don't conflate them.
 - **Exceptions are not a separate tool.** Both siblings fold uncaught exceptions

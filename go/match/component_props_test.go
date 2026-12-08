@@ -86,9 +86,10 @@ func TestResolveRawText(t *testing.T) {
 }
 
 // TestDOMAttrReadsIdAndClassLikeSelectors: a native element (sightmap device,
-// a lidar mobile tree) carries its id only in Element.Id. A component selected
-// by [id^="menu.tab."] must also extract that id with { from: dom.attr, path:
-// id }, as it does on the web where id is also an attribute.
+// a recorded session's mobile tree) carries its id only in Element.Id. A
+// component selected by [id^="menu.tab."] must also extract that id with
+// { from: dom.attr, path: id }, as it does on the web where id is also an
+// attribute.
 func TestDOMAttrReadsIdAndClassLikeSelectors(t *testing.T) {
 	tests := []struct {
 		name    string

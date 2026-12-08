@@ -287,7 +287,7 @@ func TestKeySteps(t *testing.T) {
 	}{
 		{[]string{"g", "m"}, []string{"g", "m"}, []keyStep{k("g"), k("m")}},
 		{[]string{"Meta+k", "--type", "prio", "Enter"}, []string{"Meta+k", "Enter"}, []keyStep{k("Meta+k"), ty("prio"), k("Enter")}},
-		// Plumb i2: two --type flags in one call; the second must not swallow the first.
+		// Two --type flags in one call; the second must not swallow the first.
 		{[]string{"f", "--type", "Labels", "Enter", "--type", "Bug", "Enter"}, []string{"f", "Enter", "Enter"},
 			[]keyStep{k("f"), ty("Labels"), k("Enter"), ty("Bug"), k("Enter")}},
 		{[]string{"--type=hi", "Meta+Enter"}, []string{"Meta+Enter"}, []keyStep{ty("hi"), k("Meta+Enter")}},
@@ -307,8 +307,8 @@ func TestEvalHint(t *testing.T) {
 		`[...document.querySelectorAll("[data-component=Toast]")].map(e=>e.innerText)`: "browser get",
 		`new Promise(r => setTimeout(r, 500))`:                                         "browser expect",
 		`document.querySelector("[data-action=apply]").click()`:                        "browser click",
-		`location.pathname`:                   "",
-		`localStorage.getItem("plumb.draft")`: "",
+		`location.pathname`:                 "",
+		`localStorage.getItem("app.draft")`: "",
 	}
 	for script, want := range cases {
 		got := evalHint(script)

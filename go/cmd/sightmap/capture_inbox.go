@@ -3,7 +3,7 @@
 //
 // `capture` files a capture under the view a corpus route matches, which
 // presumes the views are already known. A tool that LEARNS the views from the
-// captures (surveyor infers routes from every captured URL) cannot ask for that
+// captures (one that infers routes from every captured URL) cannot ask for that
 // up front without circularity, so captures for it go to
 // .sightmap/snapshots/_inbox_/<stamp>.snap instead: no view lookup, no novelty gate, always
 // a screenshot. Sorting the inbox into views is the consumer's job.
