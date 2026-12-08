@@ -1,7 +1,7 @@
 ---
 title: "Sightmap vs. Selectors and Test IDs"
 sidebarTitle: "Sightmap vs. selectors"
-description: "How a sightmap differs from CSS selectors, test IDs, and accessibility-tree ids, and where it costs more."
+description: "How a sightmap differs from CSS selectors, test IDs, and accessibility-tree ids, and what it does not do."
 ---
 
 An agent or script that works on a UI has to point at things in it. Without a sightmap it points with a CSS selector, a test ID such as `data-testid`, or an id from an accessibility snapshot. With a sightmap it points with a name that the map resolves to a selector.
@@ -59,8 +59,8 @@ Accessibility-tree ids (`uid=1_21`) are weaker still: they belong to one snapsho
 ## What the map does not do
 
 - **Selectors remain.** Every component has one, and a markup change can still break it. The map reduces where selectors live. See [Selectors stay inside the map](/concepts/selectors#selectors-stay-inside-the-map).
-- **It needs upkeep.** The YAML can fall behind the app. [`validate`](/cli/corpus#sightmap-validate), [`lint`](/cli/corpus#sightmap-lint), [coverage](/cli/coverage), and [`sel-probe`](/cli/selectors#sightmap-sel-probe) detect part of that drift. They do not rewrite the map.
-- **It adds files to review.** For a one-off click, a plain selector is less work.
+- **It still needs review.** The YAML can fall behind the app. [`validate`](/cli/corpus#sightmap-validate), [`lint`](/cli/corpus#sightmap-lint), [coverage](/cli/coverage), and [`sel-probe`](/cli/selectors#sightmap-sel-probe) detect part of that drift, and an agent can update the map with the skill below, but someone reviews the diff.
+- **It is more than you need for a one-off.** For a single click, a plain selector is less work.
 
 ## Agents can write the map
 
