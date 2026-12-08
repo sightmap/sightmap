@@ -5,7 +5,7 @@
 export const SITE_URL = 'https://sightmap.org'
 export const SITE_NAME = 'Sightmap'
 export const SITE_DESCRIPTION =
-  'An open spec that gives every part of your app a stable identity and records how it behaves, so agents understand it without rediscovering it each time.'
+  'An open spec that names every part of your app and records how it behaves, checked in next to your code, so every agent and session starts with the same context. Web and iOS.'
 
 // The blog's own tagline, distinct from SITE_DESCRIPTION (which is the
 // CLI/spec pitch). Used for /blog's meta description, the copy under the /blog
@@ -37,7 +37,7 @@ export const ATLAS_DESCRIPTION =
 // prerender's renderToString) both build titles from these instead of
 // inlining their own template strings, so the two can't drift into different
 // titles for the same route.
-export const HOME_TITLE = `${SITE_NAME} — a stable identity for every part of your app`
+export const HOME_TITLE = `${SITE_NAME} — persistent context of how your app works`
 export const BLOG_INDEX_TITLE = `Blog — ${SITE_NAME}`
 export const ATLAS_INDEX_TITLE = `Atlas — ${SITE_NAME}`
 // Read by both src/pages/NotFound.tsx and the dist/404.html prerender. The

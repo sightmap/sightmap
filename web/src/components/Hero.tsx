@@ -9,12 +9,13 @@ export default function Hero() {
           Open-source spec · v1
         </div>
         <h1>
-          Stable identity for<br className="hidden md:inline" />{" "}
-          every part of your app.
+          Persistent context of<br className="hidden md:inline" />{" "}
+          how your app works,<br className="hidden md:inline" />{" "}
+          remembered for every agent.
         </h1>
         <p className="hero-sub">
-          An open spec that records what each part of your app is<br />
-          and how it behaves, so agents don't rediscover it every time.
+          Name each part of your app and note how it behaves,<br />
+          checked in next to your code. An open spec, for web and iOS.
         </p>
         <div className="hero-ctas">
           <a href="https://github.com/sightmap/sightmap" target="_blank" rel="noreferrer" className="btn-primary">
