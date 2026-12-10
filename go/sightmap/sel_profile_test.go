@@ -219,3 +219,46 @@ func FuzzParseProfileSelector(f *testing.F) {
 		}
 	})
 }
+
+// TestParseProfileSelector_UTF8 checks that a literal U+FFFD is an ordinary
+// code point while a raw invalid byte, bare or inside a string, is rejected.
+func TestParseProfileSelector_UTF8(t *testing.T) {
+	for _, c := range []struct {
+		sel  string
+		pos  int // -1 = accepted
+		want string
+	}{
+		{".a�b", -1, ""},
+		{"[title=\"�\"]", -1, ""},
+		{".a\xffb", 2, "invalid UTF-8"},
+		{"[title=\"a\xffb\"]", 9, "invalid UTF-8"},
+	} {
+		_, err := sightmap.ParseProfileSelector(c.sel, sightmap.ProfileCaptureBaseline)
+		if c.pos < 0 {
+			if err != nil {
+				t.Errorf("%q: want accepted, got %v", c.sel, err)
+			}
+			continue
+		}
+		var pe *sightmap.ProfileError
+		if !errors.As(err, &pe) {
+			t.Errorf("%q: want *ProfileError, got %v", c.sel, err)
+			continue
+		}
+		if pe.Code != notProfile || pe.Pos != c.pos || !strings.Contains(pe.Msg, c.want) {
+			t.Errorf("%q: got code %q pos %d msg %q, want %q pos %d %q", c.sel, pe.Code, pe.Pos, pe.Msg, notProfile, c.pos, c.want)
+		}
+	}
+}
+
+// TestParseProfileSelector_TokenWhitespace pins C6 to CSS whitespace: the
+// matcher splits ~= tokens on those five bytes only, so a value holding a
+// non-breaking space can match and must stay in the profile.
+func TestParseProfileSelector_TokenWhitespace(t *testing.T) {
+	if _, err := sightmap.ParseProfileSelector("[class~=\"a b\"]", sightmap.ProfileCaptureBaseline); err != nil {
+		t.Errorf("U+00A0 in a ~= value: want accepted, got %v", err)
+	}
+	if _, err := sightmap.ParseProfileSelector("[data-x~=\"a b\"]", sightmap.ProfileCaptureBaseline); err == nil {
+		t.Error("U+0020 in a ~= value: want rejected")
+	}
+}
