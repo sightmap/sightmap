@@ -277,7 +277,7 @@ func validateComponent(comp ComponentDef, seen map[string]string) []ValidationEr
 				Component: comp.Name,
 				Selector:  selStr,
 				Code:      profileCode(selStr),
-				Message:   "selector parse error: " + err.Error(),
+				Message:   "selector parse error: " + err.Error() + inheritedFrom(comp),
 			})
 		}
 	}
