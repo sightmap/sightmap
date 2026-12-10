@@ -257,40 +257,61 @@ func (m *Matcher) Watched(root *sightmap.ComponentNode, pageURL string) map[*sig
 }
 
 // PrivacyForChain resolves the effective privacy of each element on an
-// observed element's ancestor chain (root first, leaf last) for pageURL. Every
-// rule in the capture-baseline profile depends only on an element and its
-// ancestors, so this equals what Privacy gives the same elements in the full
-// tree. The result has one entry per chain element: "block",
-// "mask", "unmask" or "".
+// observed element's ancestor chain (root first, leaf last) in the top
+// document of pageURL. Every rule in the capture-baseline profile depends only
+// on an element and its ancestors, so this equals what Privacy gives the same
+// elements in the full tree. The result has one entry per chain element:
+// "block", "mask", "unmask" or "".
+//
+// A chain inside a child frame's document starts at that document's root, so
+// it cannot see the iframe that hosts it: use PrivacyForFrameChain.
 func (m *Matcher) PrivacyForChain(chain []sightmap.Element, pageURL string) []string {
-	return m.entryFor(pageURL).capture.chainPrivacy(chain)
+	return m.entryFor(pageURL).capture.chainPrivacy(chain, rankNone)
+}
+
+// PrivacyForFrameChain is PrivacyForChain for a chain inside a child frame's
+// document, matched at frameURL. hostPrivacy is the effective privacy of the
+// <iframe> element that hosts the document, as PrivacyForChain gives it
+// ("block", "mask", "unmask" or ""): the document inherits it, as Privacy has
+// it inherit across the frame boundary.
+func (m *Matcher) PrivacyForFrameChain(chain []sightmap.Element, frameURL, hostPrivacy string) []string {
+	inherit := rankNone
+	if hostPrivacy != "" {
+		inherit = rankOf(hostPrivacy)
+	}
+	return m.entryFor(frameURL).capture.chainPrivacy(chain, inherit)
 }
 
 // WatchedForChain returns, for each element on an ancestor chain, the names of
-// the watched components matching it, sorted; nil where none does.
+// the watched components matching it, sorted; nil where none does. Like
+// Watched, it has one entry per matching component definition, so a name
+// appears twice when two distinct components share it.
 func (m *Matcher) WatchedForChain(chain []sightmap.Element, pageURL string) [][]string {
 	return m.entryFor(pageURL).capture.chainWatched(chain)
 }
 
-// candidateBuf sizes the stack buffer for one element's candidate queries;
-// only an element hitting more buckets than this allocates.
-const candidateBuf = 64
-
 // chainPrivacy resolves each element of chain from the queries whose subject
-// the element could match, each verified against the element's ancestors.
+// the element could match, each verified against the element's ancestors, below
+// a document that inherits the rank inherit from its host.
 // It allocates only the result.
-func (cs *captureSet) chainPrivacy(chain []sightmap.Element) []string {
+func (cs *captureSet) chainPrivacy(chain []sightmap.Element, inherit int) []string {
 	privacy := make([]string, len(chain))
-	if len(cs.queries) == 0 && cs.floor == rankNone {
+	if len(cs.queries) == 0 && cs.floor == rankNone && inherit == rankNone {
+		return privacy
+	}
+	if inherit == rankBlock {
+		// Block is absolute: the whole document is blocked.
+		for i := range privacy {
+			privacy[i] = rankNames[rankBlock]
+		}
 		return privacy
 	}
 	v := cs.verifier(chain)
 	defer cs.scratch.Put(v.sc)
-	var buf [candidateBuf]int
-	parent := rankNone
+	parent := inherit
 	for i := range chain {
 		local := rankNone
-		for _, qi := range cs.index.subjects(v.sc.keys[i], buf[:0]) {
+		for _, qi := range v.candidates(i) {
 			q := &cs.queries[qi]
 			if q.privacyRank > local && v.matches(qi, i) {
 				if local = q.privacyRank; local == rankBlock {
@@ -312,8 +333,9 @@ func (cs *captureSet) chainPrivacy(chain []sightmap.Element) []string {
 }
 
 // chainWatched collects, for each element of chain, the names of the watch
-// queries matching it, sorted and deduplicated. It allocates the result and a
-// name slice for each element some watch query matches.
+// queries matching it, one per matching component definition and sorted, as
+// Watched does. It allocates the result and a name slice for each element some
+// watch query matches.
 func (cs *captureSet) chainWatched(chain []sightmap.Element) [][]string {
 	watched := make([][]string, len(chain))
 	if len(cs.queries) == 0 {
@@ -321,13 +343,15 @@ func (cs *captureSet) chainWatched(chain []sightmap.Element) [][]string {
 	}
 	v := cs.verifier(chain)
 	defer cs.scratch.Put(v.sc)
-	var buf [candidateBuf]int
 	var nameBuf [8]string
+	var defBuf [8]*sightmap.ComponentDef
 	for i := range chain {
-		names := nameBuf[:0]
-		for _, qi := range cs.index.subjects(v.sc.keys[i], buf[:0]) {
+		names, defs := nameBuf[:0], defBuf[:0]
+		for _, qi := range v.candidates(i) {
 			q := &cs.queries[qi]
-			if q.watch && !slices.Contains(names, q.Name) && v.matches(qi, i) {
+			// A component with several selectors counts once.
+			if q.watch && !slices.Contains(defs, q.Def) && v.matches(qi, i) {
+				defs = append(defs, q.Def)
 				names = append(names, q.Name)
 			}
 		}
@@ -347,6 +371,9 @@ type chainScratch struct {
 	slots []memoSlot
 	// keys[i] is the index keys chain[i] meets, computed once per call.
 	keys [][]int32
+	// cand holds one element's candidate queries. It keeps the storage it
+	// grew to, so an element that hits many buckets allocates only once.
+	cand []int
 }
 
 // memoSlot records, for one query and one part k, the lowest chain index where
@@ -377,6 +404,13 @@ func (cs *captureSet) verifier(chain []sightmap.Element) chainVerifier {
 		sc.keys[i] = cs.index.keys.nodeKeys(&chain[i], sc.keys[i][:0])
 	}
 	return chainVerifier{cs, chain, sc}
+}
+
+// candidates returns the queries whose subject chain[i] could match, in query
+// order, in storage owned by the scratch: valid until the next call.
+func (v chainVerifier) candidates(i int) []int {
+	v.sc.cand = v.cs.index.subjects(v.sc.keys[i], v.sc.cand[:0])
+	return v.sc.cand
 }
 
 // matches reports whether query qi matches chain[i].
