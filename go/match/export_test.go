@@ -26,10 +26,12 @@ func (m *Matcher) ChainCaptureSpine(chain []sightmap.Element, pageURL string) ([
 	}
 	local, parent := rankNone, rankNone
 	var names []string
+	var defs []*sightmap.ComponentDef
 	walkMatches(&nodes[0], cs.queries, cs.index,
 		func(_ *sightmap.ComponentNode, q *MatchQuery) {
 			local = max(local, q.privacyRank)
-			if q.watch && !slices.Contains(names, q.Name) {
+			if q.watch && !slices.Contains(defs, q.Def) {
+				defs = append(defs, q.Def)
 				names = append(names, q.Name)
 			}
 		},
@@ -40,7 +42,7 @@ func (m *Matcher) ChainCaptureSpine(chain []sightmap.Element, pageURL string) ([
 				slices.Sort(names)
 				watched[depth] = names
 			}
-			local, names = rankNone, nil
+			local, names, defs = rankNone, nil, nil
 		})
 	return privacy, watched
 }

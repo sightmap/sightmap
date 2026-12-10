@@ -11,9 +11,7 @@ import (
 
 // checkChainCapture resolves every root-to-node chain under root and checks it,
 // at every depth, against the tree-walk spine resolution and against full-tree
-// Privacy and Watched on the same nodes. Full-tree Watched reports one name per
-// matching definition while chain resolution reports each name once, so the
-// tree's names are compacted before comparing. It returns the chains checked.
+// Privacy and Watched on the same nodes. It returns the chains checked.
 func checkChainCapture(t *testing.T, label string, m *match.Matcher, root *sightmap.ComponentNode, pageURL string) int {
 	t.Helper()
 	privacy, watched := m.Privacy(root, pageURL), m.Watched(root, pageURL)
@@ -34,8 +32,8 @@ func checkChainCapture(t *testing.T, label string, m *match.Matcher, root *sight
 			if gotP[d] != privacy[node] {
 				t.Fatalf("%s: depth %d of %d: chain privacy %q, tree %q", label, d, len(chain), gotP[d], privacy[node])
 			}
-			if want := slices.Compact(slices.Clone(watched[node])); !slices.Equal(gotW[d], want) {
-				t.Fatalf("%s: depth %d of %d: chain watched %v, tree %v", label, d, len(chain), gotW[d], want)
+			if !slices.Equal(gotW[d], watched[node]) {
+				t.Fatalf("%s: depth %d of %d: chain watched %v, tree %v", label, d, len(chain), gotW[d], watched[node])
 			}
 		}
 		checked++
@@ -184,5 +182,105 @@ func TestChainCapture_ZeroAllocs(t *testing.T) {
 				t.Errorf("rules %d depth %d: WatchedForChain allocates %.0f times, want at most %d", rules, depth, a, 1+hits)
 			}
 		}
+	}
+}
+
+// TestChainCapture_FrameInheritsHostPrivacy: a chain inside a child frame's
+// document resolves as full-tree Privacy does, which starts the document at
+// the effective privacy of the iframe hosting it. The frame's view has no rule
+// of its own for the chain, so only the inherited privacy can supply one.
+func TestChainCapture_FrameInheritsHostPrivacy(t *testing.T) {
+	m := match.NewMatcher(loadCorpus(t, `views:
+  - name: Host
+    route: /
+    components:
+      - name: Ad
+        selector: 'iframe.ad'
+        privacy: block
+      - name: Note
+        selector: 'iframe.note'
+        privacy: mask
+  - name: Widget
+    route: /sandbox
+    components:
+      - name: Unrelated
+        selector: '.nothing'
+        privacy: block
+`))
+	el := func(tag string, classes ...string) *sightmap.Element {
+		return &sightmap.Element{Tag: tag, Classes: classes}
+	}
+	for _, c := range []struct {
+		iframeClass string
+		want        string
+	}{{"ad", "block"}, {"note", "mask"}, {"plain", ""}} {
+		p := &sightmap.ComponentNode{Id: "1_2", Element: el("p")}
+		doc := &sightmap.ComponentNode{Id: "1_1", FrameURL: "http://localhost/sandbox", Element: el("html"),
+			Children: []*sightmap.ComponentNode{{Id: "1_3", Element: el("body"), Children: []*sightmap.ComponentNode{p}}}}
+		iframe := &sightmap.ComponentNode{Id: "2", Element: el("iframe", c.iframeClass), Children: []*sightmap.ComponentNode{doc}}
+		root := &sightmap.ComponentNode{Id: "3", Element: el("div"), Children: []*sightmap.ComponentNode{iframe}}
+		doc.Children[0].Children = []*sightmap.ComponentNode{p}
+
+		tree := m.Privacy(root, "http://localhost/")
+		if got := tree[p]; got != c.want {
+			t.Fatalf("iframe.%s: full tree gives %q for the frame's element, want %q", c.iframeClass, got, c.want)
+		}
+		host := m.PrivacyForChain([]sightmap.Element{*root.Element, *iframe.Element}, "http://localhost/")
+		chain := []sightmap.Element{*doc.Element, *doc.Children[0].Element, *p.Element}
+		got := m.PrivacyForFrameChain(chain, "http://localhost/sandbox", host[len(host)-1])
+		if leaf := got[len(got)-1]; leaf != c.want {
+			t.Errorf("iframe.%s: PrivacyForFrameChain leaf = %q, want %q as in the full tree", c.iframeClass, leaf, c.want)
+		}
+		if leaf := m.PrivacyForChain(chain, "http://localhost/sandbox"); c.want != "" && leaf[len(leaf)-1] == c.want {
+			t.Errorf("iframe.%s: PrivacyForChain should not see the host, got %q", c.iframeClass, leaf)
+		}
+	}
+}
+
+// TestChainCapture_WatchedKeepsDistinctDefinitionsWithOneName: two components
+// that share a name under different parents are two definitions, and the chain
+// reports both, as the full tree does.
+func TestChainCapture_WatchedKeepsDistinctDefinitionsWithOneName(t *testing.T) {
+	m := match.NewMatcher(loadCorpus(t, `components:
+  - name: Field
+    selector: 'input.a'
+    watch: true
+  - name: Field
+    selector: 'input.b'
+    watch: true
+`))
+	el := &sightmap.Element{Tag: "input", Classes: []string{"a", "b"}}
+	node := &sightmap.ComponentNode{Id: "1", Element: el}
+	want := m.Watched(node, "")[node]
+	if len(want) != 2 {
+		t.Fatalf("full tree names %v, want the name twice", want)
+	}
+	got := m.WatchedForChain([]sightmap.Element{*el}, "")
+	if !slices.Equal(got[0], want) {
+		t.Errorf("WatchedForChain = %v, want %v as in the full tree", got[0], want)
+	}
+	checkChainCapture(t, "shared name", m, node, "")
+}
+
+// TestChainCapture_SharedSubjectAllocatesOnce: 65 privacy rules ending in one
+// class overflow any fixed candidate buffer for every element carrying it, yet
+// a chain still allocates only its result once the pooled storage has grown.
+func TestChainCapture_SharedSubjectAllocatesOnce(t *testing.T) {
+	var defs []sightmap.ComponentDef
+	for i := range 65 {
+		defs = append(defs, sightmap.ComponentDef{
+			Name:      fmt.Sprintf("R%d", i),
+			Selectors: []string{fmt.Sprintf("section.s%d .hot", i)},
+			Privacy:   "mask",
+		})
+	}
+	m := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs})
+	chain := make([]sightmap.Element, 12)
+	for i := range chain {
+		chain[i] = sightmap.Element{Tag: "div", Classes: []string{"hot"}}
+	}
+	m.PrivacyForChain(chain, "")
+	if a := testing.AllocsPerRun(50, func() { m.PrivacyForChain(chain, "") }); a > 1 {
+		t.Errorf("PrivacyForChain allocates %.0f times on a shared subject, want 1 (the result)", a)
 	}
 }
