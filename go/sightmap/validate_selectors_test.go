@@ -52,6 +52,22 @@ func TestValidateComponentSelectors_NamesParentsForAChild(t *testing.T) {
 	}
 }
 
+func TestValidateComponentSelectors_ReportsTheFailureOffset(t *testing.T) {
+	// ":has" starts at byte 5 of the selector.
+	got := validateComponentSelectors(ComponentDef{Name: "A", Selectors: []string{`.card:has(.x)`}, Privacy: "block"})
+	if len(got) != 1 || !strings.Contains(got[0].Message, "at position 5:") {
+		t.Fatalf("want one finding carrying the profile parser's byte offset, got %v", got)
+	}
+}
+
+func TestValidate_CodedParseErrorNamesParentsForAChild(t *testing.T) {
+	child := ComponentDef{Name: "Next", Selectors: []string{`.a + .b`}, ParentChain: []string{"Carousel"}}
+	errs := validateComponent(child, map[string]string{})
+	if len(errs) != 1 || errs[0].Code != CodeSelectorNotInProfile || !strings.Contains(errs[0].Message, "Carousel") {
+		t.Fatalf("want one coded parse error naming the parent Carousel, got %v", errs)
+	}
+}
+
 func TestValidate_SiblingCombinatorParseErrorHasTheProfileCode(t *testing.T) {
 	errs := validateComponent(ComponentDef{Name: "A", Selectors: []string{`.a + .b`}}, map[string]string{})
 	if len(errs) != 1 || errs[0].Code != CodeSelectorNotInProfile || !errs[0].IsError() {

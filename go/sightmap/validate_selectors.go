@@ -2,6 +2,7 @@ package sightmap
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -45,7 +46,7 @@ func validateComponentSelectors(comp ComponentDef) []ValidationError {
 				Selector:  sel,
 				Code:      pe.Code,
 				Severity:  severity,
-				Message:   pe.Msg + inheritedFrom(comp),
+				Message:   fmt.Sprintf("at position %d: %s", pe.Pos, pe.Msg) + inheritedFrom(comp),
 			})
 			continue
 		}
