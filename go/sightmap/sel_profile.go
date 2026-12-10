@@ -424,7 +424,10 @@ func (p *profileParser) ident(what string) error {
 			p.i++
 		case c >= utf8.RuneSelf:
 			r, n := utf8.DecodeRuneInString(p.s[p.i:])
-			if unicode.IsSpace(r) || r == utf8.RuneError {
+			if r == utf8.RuneError && n == 1 {
+				return p.notInProfile(p.i, "invalid UTF-8")
+			}
+			if unicode.IsSpace(r) {
 				return p.notInProfile(p.i, "whitespace other than U+0020 outside a string")
 			}
 			p.i += n
@@ -540,6 +543,8 @@ func (p *profileParser) attribute() (string, error) {
 	switch {
 	case op != "=" && value == "":
 		return "", p.notInProfile(opStart, "%s with an empty value never matches", op)
+	// C6 means CSS whitespace: the same five bytes the matcher splits on, so
+	// a value holding U+00A0 or another Unicode space can still match.
 	case op == "~=" && strings.ContainsAny(value, " \t\n\r\f"):
 		return "", p.notInProfile(valStart, "a ~= value with whitespace never matches")
 	case name == "class" && op != "~=" && op != "*=":
@@ -587,6 +592,12 @@ func (p *profileParser) str() (string, error) {
 			}
 		case c < 0x20 || c == 0x7f:
 			return "", p.notInProfile(p.i, "control character in a string")
+		case c >= utf8.RuneSelf:
+			r, n := utf8.DecodeRuneInString(p.s[p.i:])
+			if r == utf8.RuneError && n == 1 {
+				return "", p.notInProfile(p.i, "invalid UTF-8")
+			}
+			p.i += n
 		default:
 			p.i++
 		}
