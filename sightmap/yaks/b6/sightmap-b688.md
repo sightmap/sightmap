@@ -8,6 +8,7 @@ created: '2026-11-26T01:36:25Z'
 parent: sightmap-cd4b
 tags:
 - agent-pilot
+source: https://github.com/sightmap/sightmap/issues/596
 ---
 
 #### 2026-11-26T01:36:26Z
