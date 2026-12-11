@@ -27,6 +27,7 @@ instead of brittle CSS. To build or maintain the corpus itself, see the
 - **re-check:** `browser run journey.steps` runs a list of these commands in one call and
   stops at the first that fails, saying which and what the page showed. Write a journey
   once, rerun it after every change (see [Journeys as scripts](#journeys-as-scripts-browser-run)).
+- **`back` / `forward`**: step through history and settle, then `expect --url`. Not `eval history.back()`.
 - **`browser screenshot`**: visual evidence; clip to one component with `--component`.
 - **`console` / `network`**: debug what the page logged and requested.
 - **`browser eval`** is the last resort, for what no verb covers. Reading a component's
@@ -367,8 +368,8 @@ sightmap browser run j8.steps --quiet     # "all 10 steps passed in 7.2s", or:
 #   page: http://localhost:5173/my-issues/assigned?peek=PLT-211 ("My issues · Tracker")
 ```
 
-- Steps: `navigate click fill hover keypress keys scroll drag wait-for get expect eval
-  screenshot dialog`. A `navigate` path (`/inbox`) resolves against the current page's
+- Steps: `navigate back forward click fill hover keypress keys scroll drag wait-for get expect
+  eval screenshot dialog`. A `navigate` path (`/inbox`) resolves against the current page's
   origin. `--sightmap-dir`, `--addr` and `--tab` given to `run` apply to every step.
 - Quotes, a trailing `\` to continue a line, `# comments` and `$VARS` work as in `sh`;
   `-` reads the steps from stdin.

@@ -28,11 +28,14 @@ import (
 // runSteps are the subcommands a step may use: the ones that act on or read the session's
 // page. Session management (start, stop, tabs) stays outside a script.
 var runSteps = map[string]func([]string) error{
-	"navigate": runNavigate, "click": runClick, "fill": runFill, "hover": runHover,
+	"navigate": runNavigate, "back": runBack, "forward": runForward, "click": runClick, "fill": runFill, "hover": runHover,
 	"keypress": runKeyPress, "keys": runKeys, "scroll": runScroll, "drag": runDrag,
 	"wait-for": runWaitFor, "get": runGet, "expect": runExpect, "eval": runEval,
 	"screenshot": runScreenshot, "dialog": runDialog,
 }
+
+func runBack(args []string) error    { return runHistory("back", -1, args) }
+func runForward(args []string) error { return runHistory("forward", 1, args) }
 
 // step is one line of a script. Its words are split when the step runs, not
 // when the script is read, so a $VAR a previous step set (`get ... --as N`)

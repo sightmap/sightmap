@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"net/http"
 	"os"
@@ -34,6 +35,10 @@ func runBrowser(args []string) error {
 		return runStatus(args[1:])
 	case "navigate":
 		return runNavigate(args[1:])
+	case "back":
+		return runBack(args[1:])
+	case "forward":
+		return runForward(args[1:])
 	case "front", "activate":
 		return runFront(args[1:])
 	case "eval":
@@ -92,6 +97,7 @@ Session:
   stop
   status
   navigate <url>
+  back | forward [--settle]                     step through the tab's history, waiting for the page to arrive (then expect --url)
   front                                         foreground the tab (Page.bringToFront) so it's visible & rAF runs (fixes hidden-tab throttling)
   eval [--timeout-ms N] <script>                run a script; awaits a returned Promise (default 30 000 ms bound)
   inject [--file PATH | <script>] [--persist]   run a script now; --persist re-injects it on every new document/tab (whole session)
@@ -590,6 +596,45 @@ func runNavigate(args []string) error {
 		return nil
 	}
 	return settleAfter(ctx, conn, settle)
+}
+
+// runHistory is `back` and `forward`: one step through the tab's session
+// history, waiting for the page to arrive, as navigate waits for load. It fails
+// when there is no entry that way, so a script that expects to go back says it
+// could not.
+func runHistory(name string, delta int, args []string) error {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
+	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
+	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir")
+	settle := addSettleFlag(fs)
+	rest, err := parseFlagsAroundArgs(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) > 0 {
+		return fmt.Errorf("usage: browser %s [--settle]  (one step through the tab's history)", name)
+	}
+	conn, err := browser.Connect(resolveCDPAddr(*addrFlag, *sightmapDirFlag), *tabFlag)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	from, _ := browser.GetURL(ctx, conn)
+	if err := armSettle(ctx, conn, *settle); err != nil {
+		return err
+	}
+	to, err := browser.HistoryGo(ctx, conn, delta)
+	if errors.Is(err, browser.ErrNoHistoryEntry) {
+		return fmt.Errorf("%s: nothing to go %s to (the history has no entry %s %s)", name, name, map[bool]string{true: "before", false: "after"}[delta < 0], from)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "went %s to %s\n", name, to)
+	return settleAfter(ctx, conn, *settle)
 }
 
 // awaitRecognised polls until the corpus at sightmapDir matches at least one

@@ -25,7 +25,7 @@ var stepStart time.Time
 // actionSteps are the run steps that act on the page, and so start a new
 // `--since step` window. Reads (get, expect, eval, wait-for, screenshot) do not.
 var actionSteps = map[string]bool{
-	"navigate": true, "click": true, "fill": true, "hover": true, "keypress": true,
+	"navigate": true, "back": true, "forward": true, "click": true, "fill": true, "hover": true, "keypress": true,
 	"keys": true, "scroll": true, "drag": true, "dialog": true,
 }
 
