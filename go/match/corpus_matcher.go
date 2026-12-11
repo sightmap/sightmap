@@ -217,7 +217,7 @@ func (m *Matcher) matchDoc(d frameDoc, conflicts bool, entry *queryCacheEntry) (
 		if depth > 0 {
 			parent = eff[depth-1]
 		}
-		e := foldRank(parent, local)
+		e := max(foldRank(parent, local), entry.capture.floor)
 		eff = append(eff[:depth], e)
 		frames = append(frames, framesOf(node, e)...)
 		if local != rankNone {
