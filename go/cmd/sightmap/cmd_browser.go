@@ -113,8 +113,9 @@ Interaction (component queries like 'IssueRow[identifier=WEB-143]', or IDs from 
                                       like KeyC/Digit1/Period, Enter Tab Escape Space Home End PageUp/Down Arrow* F1-F12)
   keys     KEY... [--type TEXT] [--focus QUERY]   a key sequence in one call: keys g m   keys Meta+k --type prio Enter
   scroll   [--component-id ID] [--delta-x N] [--delta-y N]
-  drag        SOURCE (--to TARGET [--to-position above|below|center] | --delta-x N --delta-y N) [--steps N] [--from-offset X,Y]
+  drag        SOURCE (--to TARGET [--to-position above|below|center] | --delta-x N --delta-y N) [--steps N] [--from-offset X,Y] [--hold]
                 pointer drag: scrolls SOURCE into view, presses inside it, moves in N steps (default 10), releases
+                --hold stops at the drop point with the button down (expect/get/screenshot see it mid-drag); drag --release drops it
   wait-for    --url PATTERN | --selector SEL | --component QUERY | --view NAME | --load  [--timeout-ms N]
   dialog      accept|dismiss [--text INPUT]
   screenshot  [--out FILE] [--stdout] [--full-page | --component NAME | --selector SEL] [--expand-pct N]

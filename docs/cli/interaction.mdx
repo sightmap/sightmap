@@ -274,10 +274,21 @@ Drags an element by pixel deltas. The target is a positional probe ID from snaps
 | `--addr` | `localhost:7892` | CDP address |
 | `--delta-x` | `0` | Horizontal drag delta in pixels |
 | `--delta-y` | `0` | Vertical drag delta in pixels |
+| `--hold` | off | Stop at the drop point with the button still down, so the page can be read mid-drag |
+| `--release` | off | Let go of the drag held by `--hold`, where it was held. Takes no other argument |
 | `--tab` | the lone content tab | Target tab ID (from `browser start` output) |
 
 ```bash
 sightmap browser drag 214 --delta-x 120 --delta-y 0
+```
+
+`--hold` is for what a page shows only *during* a drag: a hint, a highlighted drop column, a drop line. The button stays down in the browser after the command returns, so `expect`, `get` and `screenshot` (separate commands, or steps of a `run` script) see the page as it is mid-drag, and `drag --release` drops it at the held point. A second `--hold` is refused while one is held, and a held drag ends when the page reloads. It does not work for a source in a frame of another process.
+
+```bash
+sightmap browser drag 'IssueCard#0' --to 'Column[group=done]' --hold
+sightmap browser expect Hint --text 'Ordered by priority'
+sightmap browser expect 'Column[group=done]' --prop highlighted=true
+sightmap browser drag --release
 ```
 
 ---
