@@ -10,6 +10,8 @@ tags:
 - browser
 - agent-pilot
 source: https://github.com/sightmap/sightmap/issues/597
+prs:
+- https://github.com/sightmap/sightmap/pull/606
 ---
 
 #### 2026-11-24T02:15:25Z
@@ -41,3 +43,9 @@ Final commit on branch browser-verification-verbs (local remote only, no PR): 22
 *delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-11T00:06:00Z
+
+*signals-design*
+
+PR #606 opened (browser-verbs/computed-style), in GitHub stack #613 on origin/main 6be51408. Needs Joel's approving review; not merged.
