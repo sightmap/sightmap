@@ -9,6 +9,8 @@ parent: sightmap-cd4b
 tags:
 - agent-pilot
 source: https://github.com/sightmap/sightmap/issues/600
+prs:
+- https://github.com/sightmap/sightmap/pull/609
 ---
 
 Want `expect --request 'PATCH /api/issues/…' [--body-has k=v] [--count N] [--since-step]` and a `network` read with --method/--path filters. ~55 checks read the network log through eval (one write per edit, no request on an unchanged value, request order). Related: f903 (buffers not reset per navigation), 66f6.
@@ -30,3 +32,9 @@ Final commit on branch browser-verification-verbs (local remote only, no PR): eb
 *delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-11T00:06:03Z
+
+*signals-design*
+
+PR #609 opened (browser-verbs/expect-request), in GitHub stack #613 on origin/main 6be51408. Needs Joel's approving review; not merged.
