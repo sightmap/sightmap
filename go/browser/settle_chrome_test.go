@@ -101,6 +101,43 @@ func TestAwaitNavigationUntil_Chrome(t *testing.T) {
 	}
 }
 
+// TestWaitSettledAcrossNavigation_Chrome checks that a page navigating away while
+// WaitSettled watches it (a key press or click that routes to another document)
+// is waited out on the new document, not reported as an error.
+func TestWaitSettledAcrossNavigation_Chrome(t *testing.T) {
+	ctx, conn := fullPageChrome(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/next" {
+			fmt.Fprint(w, `<!doctype html><html><body><p id="p">next</p><script>setTimeout(() => p.textContent = "done", 150)</script></body></html>`)
+			return
+		}
+		fmt.Fprint(w, `<!doctype html><html><body>start</body></html>`)
+	}))
+	t.Cleanup(srv.Close)
+	if err := NavigateAndWaitIdle(ctx, conn, srv.URL+"/", 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	// The document is replaced 30 ms into the wait, as a routing key press does.
+	if _, err := EvalJSON(ctx, conn, `setTimeout(() => location.assign("/next"), 30), true`); err != nil {
+		t.Fatal(err)
+	}
+	r, err := WaitSettled(ctx, conn, 300*time.Millisecond, 5*time.Second)
+	if err != nil {
+		t.Fatalf("a navigation during the wait is the page reacting, not an error: %v", err)
+	}
+	if !r.Quiet {
+		t.Fatalf("WaitSettled never went quiet on the new page (%v)", r.Elapsed)
+	}
+	raw, err := EvalJSON(ctx, conn, `document.getElementById("p").textContent`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `"done"` {
+		t.Errorf("settled on the new page before it finished rendering: text %s", raw)
+	}
+}
+
 // TestWaitSettledXHRThrow_Chrome checks that an XMLHttpRequest whose send throws
 // does not leave the in-flight counter up, which would make every later settle
 // run to its cap.

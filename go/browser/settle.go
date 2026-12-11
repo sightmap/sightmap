@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -34,7 +35,47 @@ type SettleResult struct {
 // It is the condition-free wait an agent wants after an action ("let the page
 // finish reacting") where it used to sleep a fixed time; a wait with a
 // condition is `expect`.
+//
+// An action that navigates (a key press or click that routes to another page)
+// takes the document the wait is watching away mid-wait; Chrome then fails the
+// evaluation ("Inspected target navigated or closed", or the context is gone).
+// That is the page reacting, not an error: the wait starts again on the new
+// document, within the same max.
 func WaitSettled(ctx context.Context, conn *CDPConn, quiet, max time.Duration) (SettleResult, error) {
+	start := time.Now()
+	for {
+		left := max - time.Since(start)
+		if left < 0 {
+			left = 0
+		}
+		r, err := waitSettledOnce(ctx, conn, quiet, left)
+		if err != nil && documentGone(err) && time.Since(start) < max {
+			// Let the new document come up before watching it.
+			select {
+			case <-ctx.Done():
+				return SettleResult{}, ctx.Err()
+			case <-time.After(50 * time.Millisecond):
+			}
+			continue
+		}
+		if err != nil {
+			return r, err
+		}
+		r.Elapsed = time.Since(start).Round(time.Millisecond)
+		return r, nil
+	}
+}
+
+// documentGone reports a CDP evaluation that failed because its document was
+// replaced (a navigation) rather than because the script failed.
+func documentGone(err error) bool {
+	s := err.Error()
+	return strings.Contains(s, "Inspected target navigated or closed") ||
+		strings.Contains(s, "Cannot find context with specified id") ||
+		strings.Contains(s, "Execution context was destroyed")
+}
+
+func waitSettledOnce(ctx context.Context, conn *CDPConn, quiet, max time.Duration) (SettleResult, error) {
 	script := fmt.Sprintf(`new Promise((resolve) => {
   const quiet = %d, max = %d, start = performance.now();
   const opts = { subtree: true, childList: true, attributes: true, characterData: true };
