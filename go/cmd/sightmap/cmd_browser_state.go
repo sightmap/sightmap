@@ -37,6 +37,12 @@ type componentState struct {
 	Text      string            `json:"text,omitempty"`
 	Visible   bool              `json:"visible"`
 	Focused   bool              `json:"focused,omitempty"`
+	// Value is the live value of the form control the component is, or holds
+	// (its first descendant control), as the accessibility tree reports it;
+	// HasValue says there is such a control and privacy does not withhold it, so
+	// a cleared input reads "" and a component with no control reads nothing.
+	Value    string `json:"-"`
+	HasValue bool   `json:"-"`
 	// Box is the viewport bounding box in CSS pixels, nil when the tree carried
 	// none. It feeds the built-in x, y, width, height, right and bottom.
 	Box *sightmap.Bounds `json:"-"`
@@ -59,14 +65,10 @@ type pageState struct {
 // The extraction runs first because it stamps the data-sightmap-id the focus
 // lookup reads.
 func readState(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q *compquery.Query) (*pageState, error) {
-	var (
-		root    *sightmap.ComponentNode
-		matches map[*sightmap.ComponentNode]*sightmap.ComponentMatch
-		props   map[string]map[string]string
-	)
+	var page *matchedPage
 	if q != nil {
 		var err error
-		if root, matches, props, err = extractMatchedComponents(ctx, conn, sightmapDir); err != nil {
+		if page, err = extractMatchedPage(ctx, conn, sightmapDir); err != nil {
 			return nil, err
 		}
 	}
@@ -83,7 +85,7 @@ func readState(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q
 	if q == nil {
 		return st, nil
 	}
-	cands := compquery.FindCandidates(root, matches, props, q)
+	cands := compquery.FindCandidates(page.root, page.matches, page.props, q)
 	if q.Index >= 0 {
 		if q.Index < len(cands) {
 			cands = cands[q.Index : q.Index+1]
@@ -92,14 +94,70 @@ func readState(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q
 		}
 	}
 	for _, n := range cands {
-		cs := componentState{Props: props[n.Id], Text: n.Text, Visible: n.IsVisible, Box: n.Bounds}
-		if m := matches[n]; m != nil {
+		cs := componentState{Props: page.props[n.Id], Text: n.Text, Visible: n.IsVisible, Box: n.Bounds}
+		if m := page.matches[n]; m != nil {
 			cs.Component = m.Name
+		}
+		if c := valueControl(n); c != nil {
+			// A masked or blocked control's value is the content SEP-0009 withholds.
+			if pr := page.privacyOf(c); pr != "block" && pr != "mask" {
+				cs.Value, cs.HasValue = c.Value, true
+			}
 		}
 		cs.Focused = meta.FocusID != "" && containsID(n, meta.FocusID)
 		st.Nodes = append(st.Nodes, cs)
 	}
 	return st, nil
+}
+
+// valueControl is the form control whose value n reports: n itself when it is
+// one, else the first control among its descendants in document order, so a
+// component that wraps its input (a labelled field) reads the input's value as
+// `focused` reads focus inside it. It does not look into a child frame, which
+// is a page of its own. Nil when there is none.
+func valueControl(n *sightmap.ComponentNode) *sightmap.ComponentNode {
+	if isValueControl(n) {
+		return n
+	}
+	for _, c := range n.Children {
+		if c.IsFrameRoot() {
+			continue
+		}
+		if v := valueControl(c); v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
+// valueRoles are the accessibility roles of controls that hold a value the user
+// edits or picks.
+var valueRoles = map[string]bool{"textbox": true, "searchbox": true, "combobox": true, "spinbutton": true, "slider": true}
+
+// nonValueInputs are the <input> types that have no value to read: their state
+// is `checked`, or they are buttons.
+var nonValueInputs = map[string]bool{"checkbox": true, "radio": true, "button": true, "submit": true, "reset": true, "image": true, "hidden": true, "file": true}
+
+// isValueControl reports whether n is a form control with a live value: an
+// input of a type that has one, a textarea, a select, a contenteditable region,
+// or a node the accessibility tree gives a value role (a custom textbox). A
+// control whose value is empty still counts, so an emptied field reads "".
+func isValueControl(n *sightmap.ComponentNode) bool {
+	if n.Value != "" || valueRoles[n.Role] {
+		return true
+	}
+	el := n.Element
+	if el == nil {
+		return false
+	}
+	switch strings.ToLower(el.Tag) {
+	case "textarea", "select":
+		return true
+	case "input":
+		return !nonValueInputs[strings.ToLower(el.Attrs["type"])]
+	}
+	ce, has := el.Attrs["contenteditable"]
+	return has && strings.ToLower(ce) != "false"
 }
 
 // containsID reports whether id is n or one of its descendants: focus inside a
@@ -123,7 +181,7 @@ func runGet(args []string) error {
 	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir")
-	propsFlag := fs.String("props", "", "Comma-separated properties to print (default: all, with text cut to 80 characters; 'text', 'visible' and 'focused' work too)")
+	propsFlag := fs.String("props", "", "Comma-separated properties to print (default: all, with text cut to 80 characters; 'text', 'visible', 'focused', 'value' and the box work too)")
 	countFlag := fs.Bool("count", false, "Print only how many components match")
 	limitFlag := fs.Int("limit", 25, "Print at most N matches (0 = all); the rest are counted")
 	asFlag := fs.String("as", "", "In a `run` script: keep the value as $NAME for later steps (needs --count, or one match and one --props field)")
@@ -219,6 +277,9 @@ func project(n componentState, fields []string) map[string]any {
 		if _, own := n.Props["focused"]; n.Focused && !own {
 			out["focused"] = true
 		}
+		if _, own := n.Props["value"]; n.HasValue && n.Value != "" && !own {
+			out["value"] = clip(n.Value, 80)
+		}
 		return out
 	}
 	for _, f := range fields {
@@ -251,7 +312,7 @@ func singleValue(st *pageState, count bool, fields []string) (string, error) {
 }
 
 // field reads one named value off a component: a corpus property, or one of the
-// built-ins text, visible, focused and the box (x or left, y or top, width,
+// built-ins text, visible, focused, value and the box (x or left, y or top, width,
 // height, right, bottom: viewport CSS pixels). The corpus wins: an app whose rows carry their
 // own `focused` (a data-focused hook) keeps its meaning.
 func field(n componentState, name string) (string, bool) {
@@ -265,6 +326,8 @@ func field(n componentState, name string) (string, bool) {
 		return strconv.FormatBool(n.Visible), true
 	case "focused":
 		return strconv.FormatBool(n.Focused), true
+	case "value":
+		return n.Value, n.HasValue
 	}
 	if n.Box != nil {
 		b := n.Box
