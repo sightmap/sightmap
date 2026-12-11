@@ -8,6 +8,7 @@ created: '2026-12-03T23:56:55Z'
 parent: sightmap-cd4b
 tags:
 - agent-pilot
+source: https://github.com/sightmap/sightmap/issues/601
 ---
 
 Want `back` and `forward` steps (settling like navigate, and `expect --url` after). ~23 checks call history.back() through eval to test URL-replace vs push and Back behaviour.
