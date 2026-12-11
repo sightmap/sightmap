@@ -22,6 +22,11 @@ import (
 // `expect --request` right after a `fill` sees what the fill sent.
 var stepStart time.Time
 
+// runStart is when the running `run` script began (zero outside a script):
+// `--since run` is the whole script so far, for "no console errors from here to
+// the end".
+var runStart time.Time
+
 // actionSteps are the run steps that act on the page, and so start a new
 // `--since step` window. Reads (get, expect, eval, wait-for, screenshot) do not.
 var actionSteps = map[string]bool{
@@ -30,7 +35,7 @@ var actionSteps = map[string]bool{
 }
 
 // sinceHelp describes --since for the commands that take it.
-const sinceHelp = "Only requests since: navigate (the tab's last page load, the default), step (the last action step of a run script) or start (this command)"
+const sinceHelp = "With --request or --console, only those since: navigate (the tab's last page load, the default), step (the last action step of a run script), run (the start of the run script) or start (this command)"
 
 // sinceQuery turns a --since value into the daemon query parameters that bound a
 // network read. `navigate` is the page load of each request's tab (SPA route
@@ -46,10 +51,15 @@ func sinceQuery(since string) (url.Values, error) {
 			return nil, errors.New("--since step needs a `run` script: it is the window since the last action step began (use navigate or start here)")
 		}
 		q.Set("since_ts", strconv.FormatInt(stepStart.UnixMilli(), 10))
+	case "run":
+		if runStart.IsZero() {
+			return nil, errors.New("--since run needs a `run` script (use navigate or start here)")
+		}
+		q.Set("since_ts", strconv.FormatInt(runStart.UnixMilli(), 10))
 	case "start":
 		q.Set("since_ts", strconv.FormatInt(time.Now().UnixMilli(), 10))
 	default:
-		return nil, fmt.Errorf("--since wants navigate, step or start, got %q", since)
+		return nil, fmt.Errorf("--since wants navigate, step, run or start, got %q", since)
 	}
 	return q, nil
 }
@@ -211,12 +221,9 @@ func requestCondition(spec string, bodyHas []string, count, since string) (condi
 		}
 		checks = append(checks, c)
 	}
-	op, n := ">=", 1
-	if count != "" {
-		op, n, err = parseCountSpec(count)
-		if err != nil {
-			return condition{}, fmt.Errorf("expect: --count with --request wants N, >=N or <=N, got %q", count)
-		}
+	op, n, err := countOrDefault(count)
+	if err != nil {
+		return condition{}, fmt.Errorf("expect: --count with --request wants N, >=N or <=N, got %q", count)
 	}
 	if since == "" {
 		since = "navigate"
@@ -313,6 +320,14 @@ func parseCountSpec(spec string) (op string, n int, err error) {
 	}
 	n, err = strconv.Atoi(strings.TrimSpace(num))
 	return op, n, err
+}
+
+// countOrDefault reads --count for an event check: at least one when absent.
+func countOrDefault(spec string) (op string, n int, err error) {
+	if spec == "" {
+		return ">=", 1, nil
+	}
+	return parseCountSpec(spec)
 }
 
 func countHolds(op string, want, got int) bool {

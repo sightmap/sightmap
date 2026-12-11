@@ -77,7 +77,10 @@ type Collector struct {
 	// page load (a Document request of the tab's main frame), so a query can ask
 	// for what the page has requested since it loaded without the buffers being
 	// cleared on navigation. A tab with no entry has had no load observed.
-	navIndex       map[string]int
+	navIndex map[string]int
+	// navTs is the same boundary as a time (unix ms), for the console, whose
+	// entries have no request index.
+	navTs          map[string]int64
 	nextConsole    int
 	nextNetwork    int
 	consoleDropped int
@@ -147,6 +150,7 @@ func NewCollector(addr string) *Collector {
 		maxStatic:  DefaultMaxStatic,
 		tabs:       make(map[string]*tabColl),
 		navIndex:   make(map[string]int),
+		navTs:      make(map[string]int64),
 		ctx:        ctx,
 		cancel:     cancel,
 	}
@@ -402,6 +406,7 @@ func (c *Collector) addNetwork(e networkRecord) {
 	// order, rather than on a Page event from another channel.
 	if e.Tab != "" && e.frameID == e.Tab && strings.EqualFold(e.ResourceType, "Document") {
 		c.navIndex[e.Tab] = e.Index
+		c.navTs[e.Tab] = e.Ts
 	}
 	c.place(e)
 }
@@ -552,6 +557,15 @@ type ConsoleFilter struct {
 	Level string // exact level match, or "" for all
 	Tab   string // exact tab match, or "" for all
 	Limit int    // keep only the most recent N (0 = all)
+	// Errors keeps console errors and uncaught exceptions (level "error" or
+	// "exception"): what a page that is failing logs. It is for Level == "".
+	Errors bool
+
+	// SinceNavigation keeps only entries logged since their tab last began a page
+	// load (see NetworkFilter); SinceTs keeps entries at or after this
+	// unix-millisecond time (0 = no bound).
+	SinceNavigation bool
+	SinceTs         int64
 }
 
 // Console returns the buffered console entries matching f (oldest→newest) plus
@@ -564,7 +578,13 @@ func (c *Collector) Console(f ConsoleFilter) ([]sightmap.Message, int) {
 		if f.Level != "" && e.Level != f.Level {
 			continue
 		}
+		if f.Errors && e.Level != "error" && e.Level != "exception" {
+			continue
+		}
 		if f.Tab != "" && e.Tab != f.Tab {
+			continue
+		}
+		if e.Ts < f.SinceTs || (f.SinceNavigation && e.Ts < c.navTs[e.Tab]) {
 			continue
 		}
 		out = append(out, e)

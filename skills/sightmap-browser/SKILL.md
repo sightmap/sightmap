@@ -323,11 +323,15 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
   `--storage-absent KEY`, `--session` for sessionStorage. `KEY.path` reads into a JSON value
   (`--storage prefs.sort.order=desc`).
 - **Requests** (what the page sent): `expect --request 'PATCH /api/issues/*' [--body-has status=done]
-  [--count N] [--since navigate|step|start]`. `*` globs the path; the body (JSON or form) is
+  [--count N] [--since navigate|step|run|start]`. `*` globs the path; the body (JSON or form) is
   checked by key (`a.b` nested, `KEY` alone for present). `--count 1` is "exactly one write",
   `--count 0 --for 500` "nothing was sent". The window defaults to since the page load;
   `--since step` is since the last action in a `run` script. To list instead:
   `sightmap network list --method POST --path '/api/*' --since navigate`.
+- **Console**: `expect --console error --count 0 --since run` as the last step is "no console
+  errors in this script"; `--console warn --console-text deprecated --count 1` waits for a message.
+  Levels `error warn log info debug any`; `error` includes uncaught exceptions. `--since run` (the
+  script's start) also works for `--request`.
 - **Clipboard**: after a Copy button, `expect --clipboard 'WEB-1'`; `get clipboard` prints it.
 - `--prop NAME=` (nothing after `=`) says no match has `NAME`, and `NAME!=` that every match
   has it: a count badge that must not be shown is `--prop count=`.

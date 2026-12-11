@@ -1080,3 +1080,33 @@ func TestParseRequestKeepsFrame(t *testing.T) {
 		t.Errorf("parseRequest = %+v, %v", rec, ok)
 	}
 }
+
+func TestConsoleErrorsAndWindows(t *testing.T) {
+	c := NewCollector("localhost:0")
+	c.addConsole(sightmap.Message{Level: "log", Text: "boot", Tab: "T1", Ts: 100})
+	c.addConsole(sightmap.Message{Level: "error", Text: "old error", Tab: "T1", Ts: 150})
+	c.addNetwork(networkRecord{Request: sightmap.Request{Tab: "T1", Method: "GET", URL: "http://x/2", ResourceType: "Document", Ts: 200}, frameID: "T1"})
+	c.addConsole(sightmap.Message{Level: "warn", Text: "w", Tab: "T1", Ts: 250})
+	c.addConsole(sightmap.Message{Level: "error", Text: "e", Tab: "T1", Ts: 300})
+	c.addConsole(sightmap.Message{Level: "exception", Text: "boom", Tab: "T1", Ts: 350})
+	c.addConsole(sightmap.Message{Level: "error", Text: "other tab", Tab: "T2", Ts: 360})
+
+	errs, _ := c.Console(ConsoleFilter{Errors: true, Tab: "T1"})
+	if len(errs) != 3 {
+		t.Errorf("errors incl. exceptions = %+v, want 3", errs)
+	}
+	since, _ := c.Console(ConsoleFilter{Errors: true, Tab: "T1", SinceNavigation: true})
+	if len(since) != 2 || since[0].Text != "e" || since[1].Text != "boom" {
+		t.Errorf("errors since the page load = %+v", since)
+	}
+	// A tab with no observed load has no boundary.
+	if got, _ := c.Console(ConsoleFilter{Errors: true, Tab: "T2", SinceNavigation: true}); len(got) != 1 {
+		t.Errorf("tab without a load: %+v", got)
+	}
+	if got, _ := c.Console(ConsoleFilter{Tab: "T1", SinceTs: 300}); len(got) != 2 {
+		t.Errorf("SinceTs 300 = %+v", got)
+	}
+	if got, _ := c.Console(ConsoleFilter{Level: "error", Tab: "T1"}); len(got) != 2 {
+		t.Errorf("exact level error must not include exceptions: %+v", got)
+	}
+}
