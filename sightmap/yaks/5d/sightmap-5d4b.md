@@ -9,6 +9,7 @@ parent: sightmap-cd4b
 tags:
 - browser
 - agent-pilot
+source: https://github.com/sightmap/sightmap/issues/597
 ---
 
 #### 2026-11-24T02:15:25Z
