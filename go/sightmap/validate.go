@@ -276,10 +276,14 @@ func validateComponent(comp ComponentDef, seen map[string]string) []ValidationEr
 			errs = append(errs, ValidationError{
 				Component: comp.Name,
 				Selector:  selStr,
-				Message:   "selector parse error: " + err.Error(),
+				Code:      profileCode(selStr),
+				Message:   "selector parse error: " + err.Error() + inheritedFrom(comp),
 			})
 		}
 	}
+
+	// SEP-0021: in the capture-baseline profile, and not universal.
+	errs = append(errs, validateComponentSelectors(comp)...)
 
 	// duplicate-name+selector within scope: same name AND same selector set
 	// under the same parent is a true duplicate. Same name with different
