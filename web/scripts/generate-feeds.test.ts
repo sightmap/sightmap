@@ -138,7 +138,7 @@ describe('buildLlmsTxt', () => {
   it('opens with the site name and a one-line summary', () => {
     const txt = buildLlmsTxt(POSTS, ATLAS)
     expect(txt.startsWith('# Sightmap\n')).toBe(true)
-    expect(txt).toContain('> An open YAML spec and CLI')
+    expect(txt).toContain('> An open spec that names and describes every part of your app')
     expect(txt).toContain('## Sightmap developer resources')
     expect(txt).toContain('https://sightmap.org/openapi.json')
     expect(txt).toContain('https://sightmap.org/developers')
