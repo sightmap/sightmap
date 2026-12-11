@@ -697,6 +697,8 @@ func runEval(args []string) error {
 // stderr; stdout keeps only the result.
 func evalHint(script string) string {
 	switch {
+	case evalReadsStyle.MatchString(script):
+		return "hint: `browser get QUERY --props style:color,style:font-weight` reads computed style, and `browser expect QUERY --prop style:color=red` waits for it; colours compare as rgb however they are written"
 	case evalWaits.MatchString(script):
 		return "hint: to wait for a result use `browser expect QUERY --prop k=v` (or --text, --count, --gone, --url); to let the page finish reacting, add --settle to the action"
 	case evalReadsComponent.MatchString(script):
@@ -708,6 +710,7 @@ func evalHint(script string) string {
 }
 
 var (
+	evalReadsStyle     = regexp.MustCompile(`getComputedStyle`)
 	evalWaits          = regexp.MustCompile(`setTimeout|setInterval|new Promise|requestAnimationFrame`)
 	evalReadsComponent = regexp.MustCompile(`data-component[\s\S]*(getAttribute|dataset|innerText|textContent|\.length)|(getAttribute|dataset|innerText|textContent)[\s\S]*data-component`)
 	evalDrivesUI       = regexp.MustCompile(`\.click\(\)|dispatchEvent\(|new (Keyboard|Mouse|Pointer)Event`)

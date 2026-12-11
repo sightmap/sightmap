@@ -307,6 +307,7 @@ func TestEvalHint(t *testing.T) {
 		`[...document.querySelectorAll("[data-component=Toast]")].map(e=>e.innerText)`: "browser get",
 		`new Promise(r => setTimeout(r, 500))`:                                         "browser expect",
 		`document.querySelector("[data-action=apply]").click()`:                        "browser click",
+		`getComputedStyle(document.querySelector(".x")).color`:                         "style:color",
 		`location.pathname`:                 "",
 		`localStorage.getItem("app.draft")`: "",
 	}
