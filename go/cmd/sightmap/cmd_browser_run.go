@@ -30,7 +30,7 @@ import (
 var runSteps = map[string]func([]string) error{
 	"navigate": runNavigate, "back": runBack, "forward": runForward, "click": runClick, "fill": runFill, "hover": runHover,
 	"keypress": runKeyPress, "keys": runKeys, "scroll": runScroll, "drag": runDrag,
-	"wait-for": runWaitFor, "get": runGet, "expect": runExpect, "eval": runEval,
+	"wait-for": runWaitFor, "get": runGet, "storage": runStorage, "expect": runExpect, "eval": runEval,
 	"screenshot": runScreenshot, "dialog": runDialog,
 }
 

@@ -213,7 +213,10 @@ Waits until every condition holds, then exits `0`. On timeout it exits `1` and p
 | `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. Repeatable |
 | `--request` | none | `METHOD /path/*`: the page sent a matching request (`*` matches any run). Waits for at least one, or for `--count` |
 | `--since` | `navigate` | With `--request`, the window: `navigate` (the tab's last page load), `step` (the last action in a `run` script) or `start` (this command) |
+| `--session` | off | With `--storage` and `--storage-absent`: read `sessionStorage` instead of `localStorage` |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
+| `--storage` | none | `KEY=VALUE`: web storage holds `VALUE` under `KEY` (`KEY.PATH` reads into a JSON value; `KEY` alone means present). Repeatable |
+| `--storage-absent` | none | `KEY`: nothing is stored under `KEY` (or the JSON path into it). Repeatable |
 | `--tab` | the lone content tab | Target tab ID |
 | `--text` | none | Substring of every match's text. Repeatable |
 | `--timeout-ms` | `5000` | How long to wait |
@@ -230,6 +233,20 @@ sightmap browser expect --request 'POST /api/*' --count 0 --for 500             
 ```
 
 `--request` asserts what the page *sent*, from the session's network collector, so "one write per edit" and "no request when the value did not change" need no `eval`. The collector's buffers are not cleared on navigation, so the window is explicit: by default requests since the tab's last page load (a client-side route change does not start a new one), or `--since step` for what the last action of a [`run`](#browser-run) script sent. A failure lists the requests it did see and says whether the method and URL or the body fell short. It needs a running session (`browser start`).
+
+---
+
+### `browser storage`
+
+`storage get KEY` prints the value the page's `localStorage` holds under `KEY` (`--session`: `sessionStorage`); with no key it lists them. A stored JSON value can be read into with `KEY.path` (`prefs.sort.order`, `prefs.cols.0`), and a key that itself contains dots (`app.draft`) is tried whole before it is split, so it wins over a path into a shorter key. A missing key is an error that says what is stored. `--as NAME` keeps the value for later `run` steps.
+
+`expect --storage KEY=VALUE` and `--storage-absent KEY` wait for it, with the usual timeout, `--for` and `want …; saw …` failure, so a saved draft, a persisted display option or a remembered choice is checked without `eval`.
+
+```bash
+sightmap browser storage get app.draft
+sightmap browser expect --storage prefs.sort.order=desc --storage-absent app.draft
+sightmap browser expect --session --storage wizard.step=2
+```
 
 ---
 
