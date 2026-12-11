@@ -9,6 +9,7 @@ parent: sightmap-cd4b
 tags:
 - browser
 - agent-pilot
+source: https://github.com/sightmap/sightmap/issues/599
 ---
 
 J4 step 5 checks what shows DURING a drag (hint 'Ordered by priority', column highlight, no drop line). The only way was to background 'browser drag --steps 80' and race an eval against it. Want drag --hold-ms N (pause before release, so snapshot/screenshot can run), or a --snapshot-before-release / --screenshot-mid flag.
