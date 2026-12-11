@@ -9,6 +9,8 @@ parent: sightmap-cd4b
 tags:
 - agent-pilot
 source: https://github.com/sightmap/sightmap/issues/598
+prs:
+- https://github.com/sightmap/sightmap/pull/607
 ---
 
 Want `expect --clipboard TEXT` (grant clipboard-read in the session). ~6 checks (Copy link, Copy ID) stub navigator.clipboard through eval.
@@ -30,3 +32,9 @@ Final commit on branch browser-verification-verbs (local remote only, no PR): 79
 *delta:App-Builder Bake-Off · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAFwLw5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-11T00:06:01Z
+
+*signals-design*
+
+PR #607 opened (browser-verbs/clipboard), in GitHub stack #613 on origin/main 6be51408. Needs Joel's approving review; not merged.
