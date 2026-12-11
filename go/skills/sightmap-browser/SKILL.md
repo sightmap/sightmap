@@ -318,6 +318,12 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
 - **Computed style**: `get Q --props style:color,style:font-weight`, `expect Q --prop style:opacity=0.5`.
   Colours compare as colours (`red`, `#f00` and `rgb(255 0 0)` are equal), `bold` is `700`, a px
   length is a number (`style:font-size>=14`). `style:--accent` reads a custom property.
+- **Requests** (what the page sent): `expect --request 'PATCH /api/issues/*' [--body-has status=done]
+  [--count N] [--since navigate|step|start]`. `*` globs the path; the body (JSON or form) is
+  checked by key (`a.b` nested, `KEY` alone for present). `--count 1` is "exactly one write",
+  `--count 0 --for 500` "nothing was sent". The window defaults to since the page load;
+  `--since step` is since the last action in a `run` script. To list instead:
+  `sightmap network list --method POST --path '/api/*' --since navigate`.
 - **Clipboard**: after a Copy button, `expect --clipboard 'WEB-1'`; `get clipboard` prints it.
 - `--prop NAME=` (nothing after `=`) says no match has `NAME`, and `NAME!=` that every match
   has it: a count badge that must not be shown is `--prop count=`.

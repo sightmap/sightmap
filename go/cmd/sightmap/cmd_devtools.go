@@ -288,6 +288,9 @@ func runNetworkList(args []string) error {
 	urlRe := fs.String("filter", "", "Filter by URL regular expression (Go syntax, unanchored)")
 	static := fs.Bool("static", false, "Include successful static requests (scripts, styles, images, fonts, ...), hidden by default; a static --type implies it")
 	tab := fs.String("tab", "", "Filter by tab ID")
+	method := fs.String("method", "", "Filter by HTTP method (GET, POST, PATCH, ...)")
+	path := fs.String("path", "", "Filter by URL path, where * matches any run: /api/issues/* (as in `browser expect --request`)")
+	since := fs.String("since", "", "Only requests since the tab's last page load (navigate); the buffer is otherwise not cleared on navigation")
 	limit := fs.Int("limit", 0, "Show only the most recent N requests (0 = all)")
 	sightmapDir := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (keys session lookup)")
 	if err := fs.Parse(args); err != nil {
@@ -296,12 +299,18 @@ func runNetworkList(args []string) error {
 	if _, err := regexp.Compile(*urlRe); err != nil {
 		return fmt.Errorf("network list: --filter: %w", err)
 	}
+	if *since != "" && *since != "navigate" {
+		return fmt.Errorf("network list: --since wants navigate, got %q", *since)
+	}
 	q := url.Values{}
+	setNonEmpty(q, "method", *method)
+	setNonEmpty(q, "since", *since)
 	setNonEmpty(q, "type", *rtype)
 	setNonEmpty(q, "url", *urlSub)
 	setNonEmpty(q, "filter", *urlRe)
 	setNonEmpty(q, "tab", *tab)
-	if *limit > 0 {
+	// The path glob runs here, so the daemon's limit would cut the list before it.
+	if *limit > 0 && *path == "" {
 		q.Set("limit", strconv.Itoa(*limit))
 	}
 	if *static {
@@ -314,6 +323,18 @@ func runNetworkList(args []string) error {
 	var res networkResult
 	if err := json.Unmarshal(body, &res); err != nil {
 		return fmt.Errorf("parse response: %w", err)
+	}
+	if *path != "" {
+		kept := res.Entries[:0]
+		for _, e := range res.Entries {
+			if requestURLMatches(e.URL, *path) {
+				kept = append(kept, e)
+			}
+		}
+		res.Entries = kept
+		if *limit > 0 && len(res.Entries) > *limit {
+			res.Entries = res.Entries[len(res.Entries)-*limit:]
+		}
 	}
 	printNetworkList(os.Stdout, res, *static)
 	return nil

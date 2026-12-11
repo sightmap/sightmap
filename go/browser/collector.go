@@ -43,6 +43,7 @@ type networkRecord struct {
 	sightmap.Request
 
 	requestID string   // CDP requestId, for lazy body fetch
+	frameID   string   // CDP frameId that issued the request; a page tab's main frame has the tab's target id
 	conn      *CDPConn // the collector connection that observed this request
 	// failed is set by Network.loadingFailed and is sticky: drain reads
 	// responseReceived and loadingFailed from separate channels, so a 200 can be
@@ -70,8 +71,13 @@ type Collector struct {
 	// ordered by Index. static holds requests of a static resource type that have
 	// not failed (see inStaticRing); network holds everything else. A record moves
 	// between them when its response or failure settles which it belongs to.
-	network        []networkRecord
-	static         []networkRecord
+	network []networkRecord
+	static  []networkRecord
+	// navIndex is, per tab, the Index of the request that began its current
+	// page load (a Document request of the tab's main frame), so a query can ask
+	// for what the page has requested since it loaded without the buffers being
+	// cleared on navigation. A tab with no entry has had no load observed.
+	navIndex       map[string]int
 	nextConsole    int
 	nextNetwork    int
 	consoleDropped int
@@ -140,6 +146,7 @@ func NewCollector(addr string) *Collector {
 		maxEntries: DefaultMaxEntries,
 		maxStatic:  DefaultMaxStatic,
 		tabs:       make(map[string]*tabColl),
+		navIndex:   make(map[string]int),
 		ctx:        ctx,
 		cancel:     cancel,
 	}
@@ -389,6 +396,13 @@ func (c *Collector) addNetwork(e networkRecord) {
 	defer c.mu.Unlock()
 	e.Index = c.nextNetwork
 	c.nextNetwork++
+	// A tab's main frame has its target id as frame id, so its Document request
+	// starts a page load (a redirect hop starts it again, which is the same load).
+	// The decision is made on the request stream itself, whose events arrive in
+	// order, rather than on a Page event from another channel.
+	if e.Tab != "" && e.frameID == e.Tab && strings.EqualFold(e.ResourceType, "Document") {
+		c.navIndex[e.Tab] = e.Index
+	}
 	c.place(e)
 }
 
@@ -567,6 +581,15 @@ type NetworkFilter struct {
 	Tab           string         // exact tab match, or "" for all
 	Limit         int            // keep only the most recent N (0 = all)
 	IncludeStatic bool           // also return successful static requests (see inStaticRing); implied by a static ResourceType
+	Method        string         // exact HTTP method (case-insensitive), or "" for all
+
+	// SinceNavigation keeps only requests made since their tab last began a page
+	// load (the load's own document request included), the boundary the buffers
+	// do not otherwise have. SinceTs keeps requests observed at or after this
+	// unix-millisecond time (0 = no bound). Both are bounds on the same stream, so
+	// the later one wins when both are set.
+	SinceNavigation bool
+	SinceTs         int64
 }
 
 // NetworkDrops counts the entries each ring has dropped from its front.
@@ -588,7 +611,10 @@ func (c *Collector) Network(f NetworkFilter) ([]sightmap.Request, NetworkDrops) 
 		return (rt == "" || strings.ToLower(e.ResourceType) == rt) &&
 			(sub == "" || strings.Contains(strings.ToLower(e.URL), sub)) &&
 			(f.URLPattern == nil || f.URLPattern.MatchString(e.URL)) &&
-			(f.Tab == "" || e.Tab == f.Tab)
+			(f.Tab == "" || e.Tab == f.Tab) &&
+			(f.Method == "" || strings.EqualFold(e.Method, f.Method)) &&
+			(!f.SinceNavigation || e.Index >= c.navIndex[e.Tab]) &&
+			e.Ts >= f.SinceTs
 	}
 	records := c.network
 	drops := NetworkDrops{Main: c.networkDropped}
@@ -981,6 +1007,7 @@ func framesFromCallFrames(cfs []cdpCallFrame) []sightmap.Frame {
 func parseRequest(raw json.RawMessage) (networkRecord, bool) {
 	var ev struct {
 		RequestID string `json:"requestId"`
+		FrameID   string `json:"frameId"`
 		Type      string `json:"type"`
 		Request   struct {
 			URL      string            `json:"url"`
@@ -1001,6 +1028,7 @@ func parseRequest(raw json.RawMessage) (networkRecord, bool) {
 			ReqHeaders:   headersFromMap(ev.Request.Headers),
 		},
 		requestID: ev.RequestID,
+		frameID:   ev.FrameID,
 	}
 	// The request body is delivered inline on requestWillBeSent (no round-trip),
 	// so retain it directly. The response body is not — it's fetched on
