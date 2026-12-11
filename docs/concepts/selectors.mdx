@@ -16,6 +16,30 @@ CSS selectors operate on the DOM that the agent already sees. Their stability de
 Sightmap supports tag, ID, class, and attribute selectors; descendant and child (`>`) combinators; and the pseudo-classes `:not()`, `:is()`, `:where()`, and `:has()`. It does not support sibling combinators (`+`, `~`) or positional pseudo-classes such as `:nth-child()`. Verify selectors with `sightmap sel-probe` or `sightmap sel-check`. See [Selector tools](/cli/selectors).
 </Note>
 
+## Selectors stay inside the map
+
+A sightmap moves selectors to one place; it does not remove them. A name such as `DepartureDatePicker` maps to a selector, and everything else refers to the name: `memory` notes, child components, and CLI queries like `sightmap browser click DepartureDatePicker`.
+
+```yaml
+- name: DepartureDatePicker
+  selector: '[data-picker="departure"]'
+```
+
+When the markup changes, fix that one selector. A selector on a generated class name breaks as easily in YAML as anywhere else, so prefer source-controlled hooks (see above).
+
+### How you find out a selector is stale
+
+The YAML does not change when the app does, so these checks compare the map with the app:
+
+| Check | What it catches | Needs |
+|---|---|---|
+| [`sightmap validate`](/cli/corpus#sightmap-validate) | Selector syntax Sightmap cannot parse, unresolved `$ref`s, and name or route collisions. It does not look at the app, so it cannot tell that a valid selector no longer matches | Nothing, runs offline |
+| [`sightmap lint`](/cli/corpus#sightmap-lint) | Fragile selector shapes (generated ids, bare tags, deep chains). With saved captures, a selector that matched 0 elements in them is flagged as possibly broken | Nothing, or saved captures |
+| [Coverage](/cli/coverage) | Components that report `0 matches` in saved captures, and interactive nodes no component covers (orphaned nodes) | A snapshot or capture |
+| [`sightmap sel-probe`](/cli/selectors#sightmap-sel-probe) | The live match count for one selector, with its parent chain | A running browser session |
+
+A `0 matches` result can mean the component was absent from that capture, so check the live page with `sel-probe` before you rewrite a selector.
+
 ## Use arrays for fallbacks
 
 A `selector` can be one CSS string or an ordered array. Sightmap uses the first selector that matches one or more elements.

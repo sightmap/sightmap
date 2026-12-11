@@ -50,6 +50,10 @@ selector: '#\31 \.circle'     # id "1.circle": a leading digit takes a hex escap
 
 Unescaped, `#product.1` is a parse error and `#checkout.submit` means id `checkout` with class `submit`, which silently matches nothing on an element whose id is `checkout.submit`. A leading digit is written as its hex code point and a space (`1` is `\31 `), the form `CSS.escape` produces; the space ends the escape and is not part of the id. The CLI writes ids this way when it suggests selectors.
 
+## Names stay put when selectors change
+
+A component's `name` is its stable identity, and its `selector` is how a tool finds it in the DOM today. When the markup changes, edit the selector on that one definition; every reference to the name keeps working. Selectors do not go away. See [Selectors stay inside the map](/concepts/selectors#selectors-stay-inside-the-map) for how to find a stale one.
+
 ## The `data-component` convention
 
 The recommended pattern is to render a `data-component="<Name>"` attribute on the root element of each named component, then select on that attribute:
