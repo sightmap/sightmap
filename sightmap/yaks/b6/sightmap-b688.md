@@ -9,6 +9,8 @@ parent: sightmap-cd4b
 tags:
 - agent-pilot
 source: https://github.com/sightmap/sightmap/issues/596
+prs:
+- https://github.com/sightmap/sightmap/pull/605
 ---
 
 #### 2026-11-26T01:36:26Z
@@ -46,3 +48,9 @@ Final commit on branch browser-verification-verbs (local remote only, no PR): f0
 *signals-design*
 
 Also hit by sightkick's signal driver on todo-next: an input's value isn't readable via get --props; the app mirrors it into data-value as a workaround.
+
+#### 2026-12-11T00:06:00Z
+
+*signals-design*
+
+PR #605 opened (browser-verbs/value), in GitHub stack #613 on origin/main 6be51408. Needs Joel's approving review; not merged.
