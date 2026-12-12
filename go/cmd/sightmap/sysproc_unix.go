@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 	"time"
@@ -33,28 +34,45 @@ func killGroup(pgid int) error {
 	return syscall.Kill(-pgid, syscall.SIGKILL)
 }
 
-// reapByProfile force-terminates any process whose command line contains
-// profilePath (a Chrome --user-data-dir). This catches orphans the recorded
-// session id can't address — including the no-session-file case and macOS PID
-// reuse where the recorded id missed the real browser. Best-effort via pkill.
-// Returns true if it terminated at least one process.
-func reapByProfile(profilePath string) bool {
+// profilePIDs lists the processes started with --user-data-dir equal to
+// profilePath, read from every process's argv (ps) and compared exactly, not as
+// a substring: another session's profile that merely starts with the same
+// characters is not this one. Best-effort: a ps failure means none.
+func profilePIDs(profilePath string) []int {
 	if profilePath == "" {
-		return false
+		return nil
 	}
-	term := exec.Command("pkill", "-TERM", "-f", profilePath).Run() == nil
-	if term {
-		time.Sleep(700 * time.Millisecond)
+	out, err := exec.Command("ps", "-axww", "-o", "pid=,args=").Output()
+	if err != nil {
+		return nil
 	}
-	kill := exec.Command("pkill", "-KILL", "-f", profilePath).Run() == nil
-	return term || kill
+	return pidsUsingProfile(parsePS(string(out)), profilePath, os.Getpid())
 }
 
-// profileProcessAlive reports whether any process's command line contains
-// profilePath. Best-effort via pgrep (exit 0 = match found).
-func profileProcessAlive(profilePath string) bool {
-	if profilePath == "" {
+// reapByProfile force-terminates the processes whose --user-data-dir is exactly
+// profilePath. This catches orphans the recorded session id can't address,
+// including the no-session-file case and macOS PID reuse where the recorded id
+// missed the real browser. It signals only the pids it found, so a session on a
+// profile whose path shares a prefix with this one is left alone. Returns true
+// if it signalled at least one process.
+func reapByProfile(profilePath string) bool {
+	pids := profilePIDs(profilePath)
+	if len(pids) == 0 {
 		return false
 	}
-	return exec.Command("pgrep", "-f", profilePath).Run() == nil
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+	}
+	time.Sleep(700 * time.Millisecond)
+	// Re-list rather than reuse pids: one may have exited and its number been reused.
+	for _, pid := range profilePIDs(profilePath) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+	return true
+}
+
+// profileProcessAlive reports whether any process is running with
+// --user-data-dir equal to profilePath.
+func profileProcessAlive(profilePath string) bool {
+	return len(profilePIDs(profilePath)) > 0
 }

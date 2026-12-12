@@ -305,7 +305,7 @@ func runStop(args []string) error {
 	// Only drop the session file once nothing is alive.
 	if portOrProfileAlive(info.Port, profile) {
 		return fmt.Errorf("Chrome may still be running for this profile after stop attempts\n"+
-			"  try manually: pkill -f %q", profile)
+			"  look for processes started with --user-data-dir=%s and stop those", profile)
 	}
 	if hasSession {
 		os.Remove(browser.SessionFilePath(sightmapDir))
