@@ -8,6 +8,15 @@ created: '2026-12-08T02:15:55Z'
 parent: sightmap-cd4b
 tags:
 - plumb-pilot
+source: https://github.com/sightmap/sightmap/issues/615
+prs:
+- https://github.com/sightmap/sightmap/pull/616
 ---
 
 Seen once by sightkick's signal driver: after several clear-storage + reload cycles in one session the network and console logs stopped growing while the app kept working; a fresh session fixed it. Not reproduced yet. The driver now probes liveness before each run.
+
+#### 2026-12-12T17:12:02Z
+
+*signals-design*
+
+Root cause confirmed: a tab's per-tab CDPConn websocket ended while the target stayed listed (readLoop closed conn.done, but drain never selected on it), so the tab stayed in c.tabs and syncTabs never reattached. Not related to clear-storage/reload cycles or to cross-process navigation: a real-Chrome test shows a cross-site navigation keeps the target id and the connection. Fix in PR #616: syncTabs detaches a tab whose connection is closed (stderr log) and reattaches it in the same pass, re-applying persistent scripts. Fake-browser and real-Chrome tests both fail on main and pass with the fix. Collector is the only long-lived per-tab connection holder. Awaiting Joel's review; not merged. Existing sessions started from an older build need a restart to get the fix.
