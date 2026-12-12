@@ -254,9 +254,24 @@ func (c *Collector) syncTabs() {
 	if err != nil {
 		return
 	}
-	seen := make(map[string]bool, len(tabs))
+	listed := make(map[string]bool, len(tabs))
 	for _, t := range tabs {
-		seen[t.TargetID] = true
+		listed[t.TargetID] = true
+	}
+	// One rule: a tab is attached only while its target is listed and its
+	// connection is open. A tab that closed, or whose connection ended under us
+	// (machine sleep, Chrome closing the socket, a renderer swap), is detached;
+	// the attach pass below then picks a still-listed one up again.
+	c.detachTabs(func(id string, tc *tabColl) (reason string, detach bool) {
+		switch {
+		case !listed[id]:
+			return "", true
+		case tc.conn.isClosed():
+			return "connection closed", true
+		}
+		return "", false
+	})
+	for _, t := range tabs {
 		c.tabsMu.Lock()
 		_, attached := c.tabs[t.TargetID]
 		c.tabsMu.Unlock()
@@ -264,16 +279,43 @@ func (c *Collector) syncTabs() {
 			c.attachTab(t.TargetID)
 		}
 	}
-	// Detach tabs that have closed.
+}
+
+// detachTabs drops every attached tab for which drop reports true: it stops the
+// tab's drain, closes its connection, and forgets the persistent scripts
+// applied through it, so a later attach of the same target applies them again
+// (applyScriptsToTab skips a tab that still has a cdpID). A non-empty reason is
+// logged: a tab that simply closed is routine, one whose connection ended is
+// the collector going deaf, and must not happen silently.
+func (c *Collector) detachTabs(drop func(id string, tc *tabColl) (reason string, detach bool)) {
+	var gone []string
 	c.tabsMu.Lock()
 	for id, tc := range c.tabs {
-		if !seen[id] {
-			tc.cancel()
-			tc.conn.Close()
-			delete(c.tabs, id)
+		reason, detach := drop(id, tc)
+		if !detach {
+			continue
 		}
+		if reason != "" {
+			fmt.Fprintf(os.Stderr, "[collector] tab %s detached: %s; will reattach\n", id, reason)
+		}
+		tc.cancel()
+		tc.conn.Close()
+		delete(c.tabs, id)
+		gone = append(gone, id)
 	}
 	c.tabsMu.Unlock()
+	if len(gone) == 0 {
+		return
+	}
+	// Not nested in tabsMu: scriptsMu is held across CDP calls elsewhere, and
+	// its order relative to tabsMu is scriptsMu then tabsMu.
+	c.scriptsMu.Lock()
+	for _, ps := range c.scripts {
+		for _, id := range gone {
+			delete(ps.cdpIDs, id)
+		}
+	}
+	c.scriptsMu.Unlock()
 }
 
 func (c *Collector) attachTab(tabID string) {

@@ -276,6 +276,96 @@ func TestCollector_PersistentScripts(t *testing.T) {
 	}
 }
 
+// consoleLog is the Runtime.consoleAPICalled params for one console.log(text).
+func consoleLog(text string) map[string]any {
+	return map[string]any{
+		"type": "log", "timestamp": 1,
+		"args": []map[string]any{{"type": "string", "value": text}},
+	}
+}
+
+// waitForConsole blocks until the collector has recorded a console entry with
+// text, and fails with why if none arrives.
+func waitForConsole(t *testing.T, c *Collector, text, why string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		entries, _ := c.Console(ConsoleFilter{})
+		for _, e := range entries {
+			if e.Text == text {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: console %q never recorded", why, text)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestCollector_ReattachesAfterConnectionCloses pins that a tab whose CDP
+// connection ends under the collector stays recorded: the connection's websocket
+// can end while the target is still listed (machine sleep, Chrome closing the
+// socket, a renderer swap). The tab must then be detached and attached again on
+// the next sync, or its console and network logs silently stop growing while the
+// page keeps working. Persistent scripts must reach the new connection too.
+//
+// syncTabs is driven by hand rather than by Start's two-second poll; attachTab
+// is meant to run on one goroutine, so the collector's own loop is not started.
+func TestCollector_ReattachesAfterConnectionCloses(t *testing.T) {
+	rec := &cdpRecorder{}
+	b := newTabBrowser(t, rec)
+	c := NewCollector(b.addr)
+	t.Cleanup(c.Stop)
+
+	c.syncTabs()
+	waitForTabs(t, c, 1, "collector never attached the fake tab")
+	if _, err := c.AddPersistentScript(context.Background(), "window.__x = 1;"); err != nil {
+		t.Fatal(err)
+	}
+	b.emit(t, "Runtime.consoleAPICalled", consoleLog("before"))
+	waitForConsole(t, c, "before", "a healthy connection")
+
+	// The websocket ends; the target is still listed.
+	b.dropSocket(t)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		c.tabsMu.Lock()
+		closed := c.tabs["tab-1"].conn.isClosed()
+		c.tabsMu.Unlock()
+		if closed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the collector's connection never noticed the websocket ended")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	c.syncTabs()
+	waitForTabs(t, c, 1, "tab was not reattached after its connection closed")
+	if got := b.socketCount(); got != 2 {
+		t.Fatalf("websockets opened = %d, want 2 (one per attach)", got)
+	}
+	b.emit(t, "Runtime.consoleAPICalled", consoleLog("after"))
+	waitForConsole(t, c, "after", "recording did not resume on the new connection")
+
+	// The script was registered on the new connection, and the registry counts
+	// the tab once.
+	if adds := rec.withMethod("Page.addScriptToEvaluateOnNewDocument"); len(adds) != 2 {
+		t.Errorf("addScriptToEvaluateOnNewDocument sent %d times, want 2 (once per connection)", len(adds))
+	}
+	if got := c.PersistentScripts(); len(got) != 1 || got[0].Tabs != 1 {
+		t.Errorf("PersistentScripts() = %+v, want one script on one tab", got)
+	}
+
+	// A healthy connection is left alone.
+	c.syncTabs()
+	if got := b.socketCount(); got != 2 {
+		t.Errorf("websockets opened = %d after a sync with nothing wrong, want 2", got)
+	}
+}
+
 // cdpRecorder captures the injection-related CDP commands a fake browser saw.
 type cdpRecorder struct {
 	mu    sync.Mutex
@@ -323,6 +413,37 @@ func (r *cdpRecorder) firstIndexOf(method string) int {
 // with a stable identifier so removal has something to target.
 func newRecordingBrowser(t *testing.T, rec *cdpRecorder) string {
 	t.Helper()
+	return newTabBrowser(t, rec).addr
+}
+
+// tabBrowser is a fake Chrome with one page tab whose CDP websocket the test
+// controls: it records the commands the collector sends (into rec), can push an
+// event to it, and can end the websocket from the browser's side the way a
+// machine sleep, a Chrome-side close or a renderer swap does, while the target
+// stays listed at /json/list.
+type tabBrowser struct {
+	addr string
+	rec  *cdpRecorder
+
+	mu       sync.Mutex
+	sockets  []*tabSocket // every websocket opened, oldest first
+	scriptID int
+}
+
+type tabSocket struct {
+	ws *websocket.Conn
+	mu sync.Mutex // serialises ws writes
+}
+
+func (s *tabSocket) write(msg []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ws.WriteMessage(websocket.TextMessage, msg)
+}
+
+func newTabBrowser(t *testing.T, rec *cdpRecorder) *tabBrowser {
+	t.Helper()
+	b := &tabBrowser{rec: rec}
 	mux := http.NewServeMux()
 	srv := httptest.NewUnstartedServer(mux)
 
@@ -333,18 +454,20 @@ func newRecordingBrowser(t *testing.T, rec *cdpRecorder) string {
 		}}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(targets); err != nil {
-			t.Logf("newRecordingBrowser: encode targets: %v", err)
+			t.Logf("newTabBrowser: encode targets: %v", err)
 		}
 	})
 
-	var scriptSeq int
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		wsConn, err := wsUpgrader.Upgrade(w, r, nil)
 		if err != nil {
-			t.Logf("newRecordingBrowser: ws upgrade: %v", err)
+			t.Logf("newTabBrowser: ws upgrade: %v", err)
 			return
 		}
-		var wsMu sync.Mutex
+		sock := &tabSocket{ws: wsConn}
+		b.mu.Lock()
+		b.sockets = append(b.sockets, sock)
+		b.mu.Unlock()
 		go func() {
 			for {
 				_, raw, readErr := wsConn.ReadMessage()
@@ -365,8 +488,10 @@ func newRecordingBrowser(t *testing.T, rec *cdpRecorder) string {
 				result := map[string]any{}
 				switch req.Method {
 				case "Page.addScriptToEvaluateOnNewDocument":
-					scriptSeq++
-					ident := fmt.Sprintf("cdp-script-%d", scriptSeq)
+					b.mu.Lock()
+					b.scriptID++
+					ident := fmt.Sprintf("cdp-script-%d", b.scriptID)
+					b.mu.Unlock()
 					result["identifier"] = ident
 					rec.add(recordedCall{Method: req.Method, Source: req.Params.Source, Identifier: ident})
 				case "Page.removeScriptToEvaluateOnNewDocument":
@@ -377,10 +502,7 @@ func newRecordingBrowser(t *testing.T, rec *cdpRecorder) string {
 					rec.add(recordedCall{Method: req.Method})
 				}
 				reply, _ := json.Marshal(map[string]any{"id": req.ID, "result": result})
-				wsMu.Lock()
-				err := wsConn.WriteMessage(websocket.TextMessage, reply)
-				wsMu.Unlock()
-				if err != nil {
+				if sock.write(reply) != nil {
 					return
 				}
 			}
@@ -389,7 +511,43 @@ func newRecordingBrowser(t *testing.T, rec *cdpRecorder) string {
 
 	srv.Start()
 	t.Cleanup(srv.Close)
-	return srv.Listener.Addr().String()
+	b.addr = srv.Listener.Addr().String()
+	return b
+}
+
+// socketCount is how many websockets the collector has opened to the tab.
+func (b *tabBrowser) socketCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.sockets)
+}
+
+// live returns the newest websocket.
+func (b *tabBrowser) live(t *testing.T) *tabSocket {
+	t.Helper()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.sockets) == 0 {
+		t.Fatal("the collector never opened a websocket")
+	}
+	return b.sockets[len(b.sockets)-1]
+}
+
+// emit pushes a CDP event down the newest websocket.
+func (b *tabBrowser) emit(t *testing.T, method string, params any) {
+	t.Helper()
+	msg, _ := json.Marshal(map[string]any{"method": method, "params": params})
+	if err := b.live(t).write(msg); err != nil {
+		t.Fatalf("emit %s: %v", method, err)
+	}
+}
+
+// dropSocket closes the newest websocket from the browser's side.
+func (b *tabBrowser) dropSocket(t *testing.T) {
+	t.Helper()
+	if err := b.live(t).ws.Close(); err != nil {
+		t.Fatalf("close websocket: %v", err)
+	}
 }
 
 // newFakeBrowser starts a fake Chrome CDP endpoint exposing a single page target
