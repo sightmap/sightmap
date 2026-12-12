@@ -124,6 +124,18 @@ func (c *CDPConn) Close() error {
 	return err
 }
 
+// isClosed reports whether the connection has ended: its read loop returned,
+// because the peer closed the socket, the network dropped, or Close was called.
+// A closed connection never delivers another event or answers a command.
+func (c *CDPConn) isClosed() bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
+}
+
 // ---- CDP protocol internals -------------------------------------------------
 
 type cdpRequest struct {
