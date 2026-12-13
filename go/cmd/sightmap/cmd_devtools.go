@@ -332,7 +332,7 @@ func printNetworkList(w io.Writer, res networkResult, static bool) {
 		}
 	} else {
 		for _, e := range res.Entries {
-			fmt.Fprintf(w, "[%d] %s %s %s → %s (%s)%s\n", e.Index, matchSlot(e.Matches), e.Method, e.URL, statusStr(e.Request), e.ResourceType, propsSlot(e.Props))
+			fmt.Fprintf(w, "[%d] %s %s %s → %s (%s)%s\n", e.Index, matchSlot(e.Matches), e.Method, e.URL, statusStr(e.Request), e.ResourceType+interceptedSlot(e.Request), propsSlot(e.Props))
 		}
 	}
 	reportDropped(w, res.Dropped, "network")
@@ -376,6 +376,9 @@ func runNetworkGet(args []string) error {
 	fmt.Printf("URL: %s\n", entry.URL)
 	fmt.Printf("Resource Type: %s\n", entry.ResourceType)
 	fmt.Printf("Status: %s\n", statusStr(entry.Request))
+	if entry.Intercepted {
+		fmt.Println("Intercepted: true (the status and body are what the page saw, set by an intercept rule)")
+	}
 	fmt.Printf("Tab: %s\n", entry.Tab)
 	if len(entry.Matches) > 0 {
 		fmt.Printf("Matches: %s\n", strings.Join(entry.Matches, ", "))
@@ -446,8 +449,20 @@ func printBodyPreview(b []byte) {
 	fmt.Printf("Response Body:\n%s\n", string(b))
 }
 
+// interceptedSlot marks a list line whose request a rule acted on, so a status
+// the server never sent is not read as the server's.
+func interceptedSlot(e sightmap.Request) string {
+	if e.Intercepted {
+		return ", intercepted"
+	}
+	return ""
+}
+
 func statusStr(e sightmap.Request) string {
 	if e.Status == 0 {
+		if e.Intercepted && e.StatusText != "" {
+			return e.StatusText // a request a rule failed: no response will come
+		}
 		return "pending"
 	}
 	return fmt.Sprintf("%d %s", e.Status, e.StatusText)

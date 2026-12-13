@@ -1,6 +1,7 @@
 package sightmap
 
 import (
+	"net/url"
 	"strings"
 )
 
@@ -99,19 +100,51 @@ func (c *Corpus) RequestsForURL(requestURL, method string) []RequestDef {
 	var out []RequestDef
 	appendMatches := func(defs []RequestDef) {
 		for _, rd := range defs {
-			if !matchRouteURL(rd.Route, path, q) {
-				continue
+			if rd.matches(path, q, method) {
+				out = append(out, rd)
 			}
-			if rd.Method != "" && method != "" && !strings.EqualFold(rd.Method, method) {
-				continue
-			}
-			out = append(out, rd)
 		}
 	}
 
 	appendMatches(c.Requests)
 	for i := range c.Views {
 		appendMatches(c.Views[i].Requests)
+	}
+	return out
+}
+
+// Matches reports whether the observed request (requestURL, method) is one this
+// RequestDef names: the rule RequestsForURL applies to every def in a corpus,
+// for a def held on its own (a consumer that acts on one request, such as an
+// interception rule, has a def and no corpus).
+func (d RequestDef) Matches(requestURL, method string) bool {
+	path, q, ok := splitPageURL(requestURL)
+	return ok && d.matches(path, q, method)
+}
+
+func (d RequestDef) matches(path string, q url.Values, method string) bool {
+	if !matchRouteURL(d.Route, path, q) {
+		return false
+	}
+	return d.Method == "" || method == "" || strings.EqualFold(d.Method, method)
+}
+
+// RequestsByName returns every RequestDef called name, global requests first
+// (corpus-file order), then view-scoped ones in view-declaration order. A name
+// is not required to be unique: one endpoint may be declared in several views.
+func (c *Corpus) RequestsByName(name string) []RequestDef {
+	var out []RequestDef
+	for _, rd := range c.Requests {
+		if rd.Name == name {
+			out = append(out, rd)
+		}
+	}
+	for i := range c.Views {
+		for _, rd := range c.Views[i].Requests {
+			if rd.Name == name {
+				out = append(out, rd)
+			}
+		}
 	}
 	return out
 }

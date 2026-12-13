@@ -40,6 +40,8 @@ func runBrowser(args []string) error {
 		return runEval(args[1:])
 	case "inject", "add-script":
 		return runInject(args[1:])
+	case "intercept":
+		return runIntercept(args[1:])
 	case "mcp":
 		return runMCP(args[1:])
 	case "click":
@@ -96,6 +98,12 @@ Session:
   eval [--timeout-ms N] <script>                run a script; awaits a returned Promise (default 30 000 ms bound)
   inject [--file PATH | <script>] [--persist]   run a script now; --persist re-injects it on every new document/tab (whole session)
   inject --list | --remove ID                   list or remove persisted scripts
+
+Network faults (rules last for the session; they survive navigation and new tabs):
+  intercept add REQUEST|--url GLOB [--method M] [--status N] [--body JSON|--body-file F] [--delay MS] [--times N] [--abort]
+                                                fail, delay or stub a request named in the corpus (REQUEST is a requests: name); prints the rule id
+  intercept list [--json]                       the rules, with how many matches each has left
+  intercept clear [ID]                          remove one rule, or all of them
 
 WebMCP (tools a page exposes via document.modelContext):
   mcp list [--json]                             enumerate the page's WebMCP tools (name, description, input schema)
