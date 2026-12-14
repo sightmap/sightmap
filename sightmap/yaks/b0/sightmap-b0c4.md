@@ -44,3 +44,15 @@ PR #610 opened (browser-verbs/back-forward), in GitHub stack #613 on origin/main
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker stack-fb-1 addresses Clint's and Indent's review feedback on PR #610 as a follow-up commit on its branch, restacked with gh stack. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., skills drift check, plus the new CI-run unit tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:50:11Z
+
+*stack-fb-1*
+
+Milestone: #610 follow-up committed as 0f828e9f on `browser-verbs/back-forward` (not yet pushed).
+
+Done: `HistoryGo` arrival is the requested entry being current (`Page.getNavigationHistory` currentIndex) plus `readyState` complete; a redirect on arrival succeeds and reports the actual URL; a timeout reports `waited for <want>, the page was at <at>`; the `map[bool]string` is an `if`; docs intro/Steps/--settle lists, both skill copies, changeset. Fake-CDP tests (same URL, redirect, timeout, no entry; the same-URL test fails against the old URL-only check, which I verified by temporarily restoring it) plus real-Chrome cases for same-URL entries, a redirect on arrival, and a bfcache back.
+
+Decision: arrival compares `currentIndex` with the requested index, not the entry id. A redirect on arrival replaces the entry in place and keeps its index, and the id of a replaced entry is not stable. Rejected: matching the entry id as well, which would hang on exactly the redirect case Indent described.
+
+Decision: the bfcache check is a real-Chrome test of `expect --request --since navigate` after `back` (the window must exclude the page left behind). It was verified to fail when the boundary moves on Document requests only, and it skips with a message if a Chrome build does not bfcache the page. Rejected: asserting on the collector directly, which would not show the user-visible behaviour Clint asked about.
