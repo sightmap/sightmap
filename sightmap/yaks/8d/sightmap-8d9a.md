@@ -1,7 +1,7 @@
 ---
 id: sightmap-8d9a
 title: 'browser: --settle waits across a navigation the action caused'
-status: hairy
+status: shaving
 type: task
 priority: 3
 created: '2026-12-11T00:02:34Z'
@@ -16,3 +16,9 @@ prs:
 *signals-design*
 
 PR #614 opened (browser-verbs/settle-across-navigation), independent of the stack, based on main. Needs Joel's approving review; not merged.
+
+#### 2026-12-14T20:41:53Z
+
+*signals-design · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAJm69pIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
