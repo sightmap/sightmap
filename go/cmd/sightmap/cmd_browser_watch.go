@@ -59,6 +59,9 @@ type watcher struct {
 	// the page. A gap and the end carry it, because the page may have changed
 	// between the last good read and the failure or the stop.
 	lastRead int64
+	// docID is the in-page observer's identity on the last successful read
+	// (see Document), "" before the first.
+	docID string
 	// fresh is set while the next read follows a discontinuity: the very first
 	// read, the first after a gap, the first on a replaced document. That read's
 	// samples all carry `"fresh":true` (and `"prev"`, when a read succeeded
@@ -94,6 +97,19 @@ func (w *watcher) lastField() string {
 func (w *watcher) NewDocument() {
 	w.last = map[string]watchRows{}
 	w.fresh = true
+}
+
+// Document says which document the next read came from, by its observer's
+// identity (browser.WatchState.ID). A different identity than the last read's
+// is a replaced document, a discontinuity like a reload: nothing printed from
+// the old one is known to hold. The identity, not whether the observer had to
+// be installed, is what catches a page restored from the back/forward cache,
+// which keeps its observer and its window.
+func (w *watcher) Document(id string) {
+	if w.docID != "" && w.docID != id {
+		w.NewDocument()
+	}
+	w.docID = id
 }
 
 // Gap reports that the page could not be read. It prints once per outage, and
@@ -173,7 +189,7 @@ func watchFields(queries, shared, perQuery []string) (map[string][]string, error
 			return nil, fmt.Errorf("watch: --props-for wants QUERY=a,b,c, got %q", spec)
 		}
 		q := spec[:i]
-		if !containsString(queries, q) {
+		if !slices.Contains(queries, q) {
 			return nil, fmt.Errorf("watch: --props-for %q names a query that was not given (queries: %s)", q, strings.Join(queries, ", "))
 		}
 		own[q] = append(own[q], splitList(spec[i+1:])...)
@@ -248,7 +264,7 @@ func runWatch(args []string) error {
 		if qs == "page" {
 			return errors.New("watch: 'page' is not a component query; watch reads components")
 		}
-		if !containsString(uniq, qs) {
+		if !slices.Contains(uniq, qs) {
 			uniq = append(uniq, qs)
 		}
 	}
@@ -310,9 +326,10 @@ func watchLoop(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q
 			sleepCtx(ctx, watchRetryOutage)
 			continue
 		}
-		if rd.fresh {
+		if rd.replaced {
 			w.NewDocument()
 		}
+		w.Document(rd.id)
 		reads := make(map[string]watchRows, len(queries))
 		for _, qs := range queries {
 			rows := watchRows{}
@@ -334,33 +351,50 @@ func watchLoop(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q
 }
 
 // watchRead is one consistent read: the extraction, the observer's counter
-// from before it, when it was taken (midpoint, Unix ms), and whether the
-// document is one the observer had not seen.
+// and identity from before it, when it was taken (midpoint, Unix ms), and
+// whether the document was replaced by another while it was being read.
 type watchRead struct {
-	ex      *extraction
-	counter int64
-	at      int64
-	fresh   bool
+	ex       *extraction
+	counter  int64
+	id       string
+	at       int64
+	replaced bool
 }
+
+// readAttempt is one try at a read (see readOnce), split out so retryRead can
+// be tested without a browser.
+type readAttempt func(ctx context.Context) (rd *watchRead, replaced, moved bool, err error)
 
 // readConsistent reads the page so that what it returns is one state: the
 // observer's counter is read, the components are extracted once, and the
 // counter is read again. If it moved the page changed during the read, and the
 // read is repeated, up to watchAttempts times, after which the last one is
 // accepted (its counter is the one from before it, so the wait that follows
-// returns at once and the next read catches up).
+// returns at once and the next read catches up). A last attempt that saw the
+// document replaced is not accepted: it holds the outgoing document's rows,
+// which would be published as a fresh baseline of a document never sampled, so
+// it is an error (the loop reports a gap and reads again).
 func readConsistent(ctx context.Context, conn *browser.CDPConn, sightmapDir string) (*watchRead, error) {
-	fresh := false
+	return retryRead(ctx, func(ctx context.Context) (*watchRead, bool, bool, error) {
+		return readOnce(ctx, conn, sightmapDir)
+	})
+}
+
+func retryRead(ctx context.Context, once readAttempt) (*watchRead, error) {
+	replacedBefore := false
 	var rd *watchRead
 	for attempt := 0; attempt < watchAttempts; attempt++ {
 		rctx, cancel := context.WithTimeout(ctx, watchReadTimeout)
-		rd2, replaced, moved, err := readOnce(rctx, conn, sightmapDir)
+		rd2, replaced, moved, err := once(rctx)
 		cancel()
 		if err != nil {
 			return nil, err
 		}
-		fresh = fresh || rd2.fresh || replaced
-		rd2.fresh = fresh
+		if replaced && attempt == watchAttempts-1 {
+			return nil, errors.New("the document kept being replaced while it was read")
+		}
+		replacedBefore = replacedBefore || replaced
+		rd2.replaced = replacedBefore
 		rd = rd2
 		if !moved {
 			break
@@ -370,7 +404,8 @@ func readConsistent(ctx context.Context, conn *browser.CDPConn, sightmapDir stri
 }
 
 // readOnce is one attempt. replaced says the document changed under the read
-// (the observer was missing at its end); moved, that the counter did.
+// (the observer's identity after the extraction is not the one before it);
+// moved, that the counter did or the document was replaced.
 func readOnce(ctx context.Context, conn *browser.CDPConn, sightmapDir string) (rd *watchRead, replaced, moved bool, err error) {
 	s0, err := browser.WatchInstall(ctx, conn)
 	if err != nil {
@@ -386,8 +421,9 @@ func readOnce(ctx context.Context, conn *browser.CDPConn, sightmapDir string) (r
 	if err != nil {
 		return nil, false, false, err
 	}
-	rd = &watchRead{ex: ex, counter: s0.N, fresh: s0.Fresh, at: (t0.UnixMilli() + t1.UnixMilli()) / 2}
-	return rd, s1.Fresh, s1.Fresh || s1.N != s0.N, nil
+	rd = &watchRead{ex: ex, counter: s0.N, id: s0.ID, at: (t0.UnixMilli() + t1.UnixMilli()) / 2}
+	replaced = s1.ID != s0.ID
+	return rd, replaced, replaced || s1.N != s0.N, nil
 }
 
 // watchReason is the first line of err, bounded: what a gap says.
@@ -405,13 +441,4 @@ func sleepCtx(ctx context.Context, d time.Duration) {
 	case <-ctx.Done():
 	case <-t.C:
 	}
-}
-
-func containsString(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }

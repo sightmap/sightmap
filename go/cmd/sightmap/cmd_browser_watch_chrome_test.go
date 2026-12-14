@@ -42,6 +42,8 @@ views:
         selector: '[data-component="Add"]'
       - name: Name
         selector: '[data-component="Name"]'
+      - name: Head
+        selector: '[data-component="Head"]'
       - name: Item
         selector: '[data-component="Item"]'
         properties:
@@ -95,11 +97,20 @@ func waitWatch(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// TestBrowserWatchChrome runs `watch` against a real Chrome: a button adds a
-// row and an input's .value changes, and each change must arrive as a sample.
-//
-// Opt-in: SIGHTMAP_CHROME_E2E=1 (uses FindChrome, or SIGHTMAP_CHROME).
-func TestBrowserWatchChrome(t *testing.T) {
+// watchChrome is a headless Chrome with one tab, served by a test server, and
+// two connections to it: the test's own, and one for the watch, as the command
+// opens its own.
+type watchChrome struct {
+	ctx    context.Context
+	conn   *browser.CDPConn // the test's hand on the page
+	wconn  *browser.CDPConn // the watch's
+	corpus string
+}
+
+// startWatchChrome skips unless SIGHTMAP_CHROME_E2E=1 (it uses FindChrome, or
+// SIGHTMAP_CHROME), and opens the tab on startPath of handler's server.
+func startWatchChrome(t *testing.T, handler http.Handler, startPath string) *watchChrome {
+	t.Helper()
 	if os.Getenv("SIGHTMAP_CHROME_E2E") == "" {
 		t.Skip("set SIGHTMAP_CHROME_E2E=1 to run against a real Chrome")
 	}
@@ -143,10 +154,7 @@ func TestBrowserWatchChrome(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(corpus, "app.yaml"), []byte(watchFixtureCorpus), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		fmt.Fprint(w, watchFixturePage)
-	}))
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
 	var conn *browser.CDPConn
@@ -161,7 +169,7 @@ func TestBrowserWatchChrome(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { conn.Close() })
-	if err := browser.NavigateAndWaitIdle(ctx, conn, srv.URL+"/", 5*time.Second); err != nil {
+	if err := browser.NavigateAndWaitIdle(ctx, conn, srv.URL+startPath, 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	// The watch gets its own connection, as the command does.
@@ -174,6 +182,19 @@ func TestBrowserWatchChrome(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { wconn.Close() })
+	return &watchChrome{ctx: ctx, conn: conn, wconn: wconn, corpus: corpus}
+}
+
+// TestBrowserWatchChrome runs `watch` against a real Chrome: a button adds a
+// row and an input's .value changes, and each change must arrive as a sample.
+//
+// Opt-in: SIGHTMAP_CHROME_E2E=1 (uses FindChrome, or SIGHTMAP_CHROME).
+func TestBrowserWatchChrome(t *testing.T) {
+	c := startWatchChrome(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, watchFixturePage)
+	}), "/")
+	ctx, conn, wconn, corpus := c.ctx, c.conn, c.wconn, c.corpus
 
 	out := &lineBuffer{}
 	wctx, wcancel := context.WithCancel(ctx)
@@ -281,5 +302,140 @@ func TestBrowserWatchChrome(t *testing.T) {
 		if m["gap"] == true {
 			t.Logf("gap during the reload: %v", m["reason"])
 		}
+	}
+}
+
+// bfcachePage is a page whose Item row is the same on both pages (so a Back
+// prints nothing under the old rule) and whose Head row differs. pageshow
+// records whether the page came back from the back/forward cache.
+func bfcachePage(head string) string {
+	return `<!doctype html><html><body>
+<h1 data-component="Head">` + head + `</h1>
+<ul><li data-component="Item" data-n="1">same row</li></ul>
+<script>
+window.__pageshows = [];
+addEventListener("pageshow", (e) => window.__pageshows.push(e.persisted));
+</script>
+</body></html>`
+}
+
+// TestBrowserWatchChromeBackForwardCache: page A, then page B, then Back. Chrome
+// restores A from the back/forward cache with its window, and so its in-page
+// observer, intact, so nothing is "installed fresh"; the observer's id is what
+// says the document is not the one last read. The Back must print a fresh
+// batch with prev (every query, though Item's rows equal what B last printed),
+// and so must Forward.
+//
+// Whether the restore really came from the cache is read back from the page
+// (pageshow's persisted flag) and logged; the assertions hold either way (a
+// restore Chrome did not take from the cache is a new document, fresh too), but
+// only a run that logs "restored from the back/forward cache" exercised the
+// path this test is for.
+func TestBrowserWatchChromeBackForwardCache(t *testing.T) {
+	c := startWatchChrome(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		// Both pages are the corpus's "/" view, told apart by the query.
+		if r.URL.Query().Get("p") == "b" {
+			fmt.Fprint(w, bfcachePage("B"))
+		} else {
+			fmt.Fprint(w, bfcachePage("A"))
+		}
+	}), "/?p=a")
+	ctx := c.ctx
+
+	out := &lineBuffer{}
+	wctx, wcancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		done <- watchLoop(wctx, c.wconn, c.corpus, []string{"Item", "Head"}, map[string][]string{"Item": {"n", "text"}, "Head": {"text"}}, 250*time.Millisecond, out)
+	}()
+	waitWatch(t, "the first batch", func() bool { return len(out.samples("Head")) >= 1 })
+
+	// step runs act, waits for one more sample of each query, and returns the latest of each.
+	step := func(what string, act func()) (item, head map[string]any) {
+		t.Helper()
+		before := len(out.samples("Head"))
+		act()
+		waitWatch(t, what, func() bool { return len(out.samples("Head")) > before && len(out.samples("Item")) > before })
+		out.mu.Lock()
+		defer out.mu.Unlock()
+		for i := len(out.lines) - 1; i >= 0; i-- {
+			switch out.lines[i]["query"] {
+			case "Head":
+				if head == nil {
+					head = out.lines[i]
+				}
+			case "Item":
+				if item == nil {
+					item = out.lines[i]
+				}
+			}
+		}
+		return item, head
+	}
+	wantFresh := func(what string, item, head map[string]any) {
+		t.Helper()
+		for _, m := range []map[string]any{item, head} {
+			if m["fresh"] != true || m["prev"] == nil {
+				t.Fatalf("%s: want a fresh sample with prev, got %v", what, m)
+			}
+		}
+		if item["at"] != head["at"] || item["prev"] != head["prev"] {
+			t.Fatalf("%s: one batch wants one at and one prev: %v %v", what, item, head)
+		}
+		if item["prev"].(float64) > item["at"].(float64) {
+			t.Fatalf("%s: prev is after at: %v", what, item)
+		}
+	}
+
+	// A -> B: a new document, whatever the cache does.
+	item, head := step("page B", func() {
+		if _, err := browser.EvalJSON(ctx, c.conn, `location.href = "/?p=b", true`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	wantFresh("A to B", item, head)
+	if got, _ := json.Marshal(head["rows"]); string(got) != `[{"text":"B"}]` {
+		t.Fatalf("on B, Head = %s", got)
+	}
+
+	// Back: A, from the cache if Chrome keeps it. Item's rows equal B's.
+	item, head = step("Back to A", func() {
+		if _, err := browser.EvalJSON(ctx, c.conn, `history.back(), true`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	wantFresh("Back to A", item, head)
+	if got, _ := json.Marshal(head["rows"]); string(got) != `[{"text":"A"}]` {
+		t.Fatalf("after Back, Head = %s", got)
+	}
+	if got, _ := json.Marshal(item["rows"]); string(got) != `[{"n":"1","text":"same row"}]` {
+		t.Fatalf("after Back, Item = %s", got)
+	}
+	// pageshow ran on A's first load and again on the restore: [false, true]
+	// when it came from the cache, and a restore that was a reload has just [false].
+	raw, err := browser.EvalJSON(ctx, c.conn, `JSON.stringify(window.__pageshows)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shows string
+	_ = json.Unmarshal(raw, &shows)
+	if strings.Contains(shows, "true") {
+		t.Logf("page A was restored from the back/forward cache (pageshow.persisted = %s)", shows)
+	} else {
+		t.Logf("page A was NOT restored from the back/forward cache here (pageshow.persisted = %s): the back/forward cache path was not exercised", shows)
+	}
+
+	// Forward: B, with the same rows again for Item.
+	item, head = step("Forward to B", func() {
+		if _, err := browser.EvalJSON(ctx, c.conn, `history.forward(), true`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	wantFresh("Forward to B", item, head)
+
+	wcancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

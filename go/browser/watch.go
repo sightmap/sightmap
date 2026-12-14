@@ -2,99 +2,33 @@ package browser
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"time"
 )
 
-// WatchState is what the in-page change observer reports: its counter, and
-// whether this call installed it (a document the observer had not seen).
+// WatchState is what the in-page change observer reports: its counter and its
+// identity.
 type WatchState struct {
 	// N counts the changes the observer has seen in this document.
 	N int64 `json:"n"`
-	// Fresh is true when the observer was missing and has just been installed:
-	// the document is new (first read, a navigation, a reload), so nothing
-	// read from it before is known to still hold.
-	Fresh bool `json:"fresh"`
+	// ID names the observer, chosen at random when it was installed. A
+	// different ID than the last read means a different document, including one
+	// the page restored from the back/forward cache (which keeps its observer,
+	// so "was it just installed" cannot tell it from the page shown before).
+	ID string `json:"id"`
 }
 
-// watchScript installs window.__smWatch once per document and returns its
-// counter. The counter goes up on:
+// watchScript is watch.js: it installs window.__smWatch once per document and
+// returns its counter and identity. See the file for what the counter counts.
 //
-//   - a DOM mutation (subtree, child lists, attributes, text) in the document
-//     or any open shadow root, including roots attached later (attachShadow
-//     makes no mutation record, so it is hooked, as WaitSettled does);
-//   - an event that changes state without a mutation record: an input's .value
-//     moves on `input` and `change`, focus on `focus` and `blur`, and `click`,
-//     `keydown`, `keyup`, `transitionend`, `animationend`, `popstate` and
-//     `hashchange` mark the moments a page tends to change;
-//
-// and ignores the data-sightmap-* attributes a component extraction stamps on
-// the page itself, which would otherwise count every read as a change. Events
-// are heard in the capture phase on the window and on each shadow root (a
-// `change` event does not cross a shadow boundary).
-//
-// w.wait(since, heartbeat, quiet, maxChurn) resolves once the counter differs
-// from since, then waits for quiet ms without another change (but never past
-// maxChurn ms of continuous churn) so one render is one read; or after
-// heartbeat ms with no change at all, a safety net for what no mutation or
-// event shows (a computed style, say).
-const watchScript = `(() => {
-  if (window.__smWatch) return { n: window.__smWatch.n, fresh: false };
-  const w = window.__smWatch = { n: 0, onbump: null };
-  const bump = () => { w.n++; if (w.onbump) w.onbump(); };
-  const opts = { subtree: true, childList: true, attributes: true, characterData: true };
-  const events = ['input', 'change', 'focus', 'blur', 'click', 'keydown', 'keyup', 'transitionend', 'animationend'];
-  const seen = new WeakSet();
-  const watch = (root) => {
-    if (seen.has(root)) return;
-    seen.add(root);
-    obs.observe(root, opts);
-    if (root !== document) for (const e of events) root.addEventListener(e, bump, true);
-    shadowsIn(root);
-  };
-  const shadowsIn = (node) => {
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
-    for (let n = walker.currentNode; n; n = walker.nextNode()) if (n.shadowRoot) watch(n.shadowRoot);
-  };
-  const obs = new MutationObserver((records) => {
-    let changed = false;
-    for (const r of records) {
-      if (r.type === 'attributes' && r.attributeName && r.attributeName.startsWith('data-sightmap-')) continue;
-      changed = true;
-      for (const n of r.addedNodes) if (n.nodeType === 1) shadowsIn(n);
-    }
-    if (changed) bump();
-  });
-  const attach = Element.prototype.attachShadow;
-  Element.prototype.attachShadow = function (...a) {
-    const root = attach.apply(this, a);
-    if (root.mode === 'open') { watch(root); bump(); }
-    return root;
-  };
-  watch(document);
-  for (const e of events) window.addEventListener(e, bump, true);
-  window.addEventListener('popstate', bump, true);
-  window.addEventListener('hashchange', bump, true);
-  w.wait = (since, heartbeat, quiet, maxChurn) => new Promise((resolve) => {
-    let timer, first = null;
-    const finish = (changed) => { clearTimeout(timer); w.onbump = null; resolve({ n: w.n, changed }); };
-    const settle = () => {
-      const now = performance.now();
-      if (first === null) first = now;
-      clearTimeout(timer);
-      timer = setTimeout(() => finish(true), Math.max(0, Math.min(quiet, first + maxChurn - now)));
-    };
-    w.onbump = settle;
-    if (w.n !== since) settle();
-    else timer = setTimeout(() => finish(false), heartbeat);
-  });
-  return { n: 0, fresh: true };
-})()`
+//go:embed watch.js
+var watchScript string
 
 // WatchInstall installs the change observer when the document does not have
-// it, and reports its counter. Call it before a read and again after: equal
-// counters (and no Fresh) mean nothing moved in between.
+// it, and reports its counter and identity. Call it before a read and again
+// after: equal counters and equal IDs mean nothing moved in between.
 func WatchInstall(ctx context.Context, conn *CDPConn) (WatchState, error) {
 	raw, err := EvalJSON(ctx, conn, watchScript)
 	if err != nil {

@@ -348,7 +348,7 @@ sightmap browser watch IssueRow 'Toast' --props identifier,group,text,value --fo
   nothing. `--props` is shared by all queries (`--props-for QUERY=a,b` adds to it for one query); `text`, `value` (typed into a control),
   `visible` and `focused` work as in `get`.
 - A sample marked `"fresh":true` (with `"prev":ms`, the last good read before it) follows a discontinuity:
-  the first read, the first after a gap, or a replaced document (a reload), even with equal rows. Never
+  the first read, the first after a gap, or a replaced document (a reload, Back or Forward), even with equal rows. Never
   derive an appear, vanish or change across it. Ordinary samples carry neither field.
 - A state shorter than one read (tens of milliseconds) can be missed; every longer one is sampled.
 

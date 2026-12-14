@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -269,5 +271,100 @@ func TestWatcherReplacedDocumentIsFreshEvenWithEqualRows(t *testing.T) {
 	}
 	if !strings.HasPrefix(got[0], `{"at":25,`) || !strings.HasPrefix(got[1], `{"at":25,`) {
 		t.Fatalf("one batch, one at: %q", got)
+	}
+}
+
+// A page restored from the back/forward cache keeps its observer, so the read
+// is not "installed fresh"; its observer id is the only thing that differs.
+// That is a replaced document: printed again, fresh, with prev, even when the
+// rows equal the last printed ones.
+func TestWatcherDifferentObserverIDIsAReplacedDocument(t *testing.T) {
+	w := newWatcher([]string{"A"})
+	r := rows(map[string]string{"x": "1"})
+	w.Document("page-a")
+	w.Sample(10, map[string]watchRows{"A": r})
+	w.Document("page-a") // the same document: ordinary
+	if got := w.Sample(20, map[string]watchRows{"A": r}); len(got) != 0 {
+		t.Fatalf("same id printed %q", got)
+	}
+	w.Document("page-b") // navigated forward
+	w.Sample(30, map[string]watchRows{"A": rows(map[string]string{"x": "2"})})
+
+	w.Document("page-a") // Back: A is restored from bfcache, observer and all
+	got := w.Sample(40, map[string]watchRows{"A": rows(map[string]string{"x": "2"})})
+	if want := []string{`{"at":40,"query":"A","rows":[{"x":"2"}],"fresh":true,"prev":30}`}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("equal rows after back: got %q want %q", got, want)
+	}
+	w.Document("page-b")
+	got = w.Sample(50, map[string]watchRows{"A": r})
+	if want := []string{`{"at":50,"query":"A","rows":[{"x":"1"}],"fresh":true,"prev":40}`}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("different rows after forward: got %q want %q", got, want)
+	}
+}
+
+// The first document has nothing before it to differ from: no prev, and the
+// batch is fresh only because it is the first.
+func TestWatcherFirstDocumentIDIsNotAReplacement(t *testing.T) {
+	w := newWatcher([]string{"A"})
+	w.Document("page-a")
+	got := w.Sample(10, map[string]watchRows{"A": rows(map[string]string{"x": "1"})})
+	if want := []string{`{"at":10,"query":"A","rows":[{"x":"1"}],"fresh":true}`}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+// scripted is a readAttempt that plays back (replaced, moved) results.
+func scripted(steps ...[2]bool) (readAttempt, *int) {
+	calls := 0
+	return func(ctx context.Context) (*watchRead, bool, bool, error) {
+		s := steps[calls]
+		calls++
+		return &watchRead{id: fmt.Sprint("doc", calls), counter: int64(calls)}, s[0], s[1], nil
+	}, &calls
+}
+
+func TestRetryReadStopsWhenNothingMoved(t *testing.T) {
+	once, calls := scripted([2]bool{false, false})
+	rd, err := retryRead(context.Background(), once)
+	if err != nil || *calls != 1 || rd.replaced {
+		t.Fatalf("rd=%+v calls=%d err=%v", rd, *calls, err)
+	}
+}
+
+// A replacement seen on an early attempt is remembered by the attempt that
+// finally succeeds: the batch is for a new document.
+func TestRetryReadRemembersAnEarlierReplacement(t *testing.T) {
+	once, calls := scripted([2]bool{true, true}, [2]bool{false, false})
+	rd, err := retryRead(context.Background(), once)
+	if err != nil || *calls != 2 || !rd.replaced || rd.id != "doc2" {
+		t.Fatalf("rd=%+v calls=%d err=%v", rd, *calls, err)
+	}
+}
+
+// A counter that moved on every attempt is accepted at the budget's end: the
+// document is the one that was read.
+func TestRetryReadAcceptsAMovingCounterAtTheBudget(t *testing.T) {
+	var steps [][2]bool
+	for i := 0; i < watchAttempts; i++ {
+		steps = append(steps, [2]bool{false, true})
+	}
+	once, calls := scripted(steps...)
+	rd, err := retryRead(context.Background(), once)
+	if err != nil || *calls != watchAttempts || rd.replaced || rd.counter != watchAttempts {
+		t.Fatalf("rd=%+v calls=%d err=%v", rd, *calls, err)
+	}
+}
+
+// If the last attempt still saw the document replaced, its rows are the
+// outgoing document's: an error (a gap, then a retry), not a fresh baseline.
+func TestRetryReadRefusesALastAttemptOnAReplacedDocument(t *testing.T) {
+	var steps [][2]bool
+	for i := 0; i < watchAttempts; i++ {
+		steps = append(steps, [2]bool{i == watchAttempts-1, true})
+	}
+	once, calls := scripted(steps...)
+	rd, err := retryRead(context.Background(), once)
+	if err == nil || rd != nil || *calls != watchAttempts {
+		t.Fatalf("rd=%+v calls=%d err=%v: want an error after %d attempts", rd, *calls, err, watchAttempts)
 	}
 }
