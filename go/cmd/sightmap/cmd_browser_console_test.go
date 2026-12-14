@@ -41,8 +41,8 @@ func TestConsoleCondition(t *testing.T) {
 		ok    bool
 		desc  string
 	}{
-		{"any error", nil, "", true, "a console error since navigate"},
-		{"none (fails)", nil, "0", false, "no console error since navigate"},
+		{"any error", nil, "", true, "a console error message since navigate"},
+		{"none (fails)", nil, "0", false, "no console error messages since navigate"},
 		{"exactly two", nil, "2", true, ""},
 		{"text matches one", []string{"Failed"}, "1", true, ""},
 		{"text matches none", []string{"nope"}, "", false, ""},
@@ -68,7 +68,7 @@ func TestConsoleCondition(t *testing.T) {
 	}
 	// With no match, say what else the window holds.
 	cond, _ = consoleCondition("error", []string{"nope"}, "", "")
-	if obs := cond.observed(st); !strings.Contains(obs, "0 matching (2 other error in the window:") {
+	if obs := cond.observed(st); !strings.Contains(obs, "0 matching (2 other messages in the window:") {
 		t.Errorf("observed = %q", obs)
 	}
 	st.ConsoleDropped = 4
@@ -138,7 +138,7 @@ func TestExpectConsoleRealPage(t *testing.T) {
 	if err == nil {
 		t.Fatal("--count 0 held with errors in the window")
 	}
-	for _, want := range []string{"want no console error since navigate", "2 matching", "Failed to save 42", "render exploded"} {
+	for _, want := range []string{"want no console error messages since navigate", "2 matching", "Failed to save 42", "render exploded"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("failure %q lacks %q", err, want)
 		}
@@ -158,5 +158,124 @@ func TestExpectConsoleRealPage(t *testing.T) {
 	_, _, err = s.run(runRun, f)
 	if err == nil || !strings.Contains(err.Error(), "step 6") {
 		t.Errorf("run = %v; want the last step to fail on the error its own window holds", err)
+	}
+}
+
+// The condition reads as a sentence: the noun first, then what it contains, with
+// the same shape for every level.
+func TestConsoleConditionWording(t *testing.T) {
+	cases := []struct {
+		level string
+		texts []string
+		count string
+		want  string
+	}{
+		{"error", nil, "", "a console error message since navigate"},
+		{"error", nil, "0", "no console error messages since navigate"},
+		{"any", nil, "3", "3 console messages since navigate"},
+		{"any", nil, ">=2", ">=2 console messages since navigate"},
+		{"any", []string{"saved"}, "3", "3 console messages containing \"saved\" since navigate"},
+		{"warn", []string{"deprecated"}, "", "a console warn message containing \"deprecated\" since navigate"},
+		{"any", nil, "", "a console message since navigate"},
+		{"any", []string{"a", "b"}, "0", "no console messages containing \"a\" and \"b\" since navigate"},
+		{"log", []string{"x"}, "<=1", "<=1 console log messages containing \"x\" since navigate"},
+	}
+	for _, c := range cases {
+		cond, err := consoleCondition(c.level, c.texts, c.count, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cond.desc != c.want {
+			t.Errorf("%s %v count %q: desc = %q, want %q", c.level, c.texts, c.count, cond.desc, c.want)
+		}
+	}
+	// The "other messages" note is the same for every level.
+	st := &pageState{Console: []sightmap.Message{{Level: "log", Text: "hello"}, {Level: "log", Text: "world"}}}
+	for _, level := range []string{"any", "log", "warn"} {
+		cond, _ := consoleCondition(level, []string{"zzz"}, "", "")
+		if obs := cond.observed(st); !strings.Contains(obs, "(2 other messages in the window:") {
+			t.Errorf("%s: observed = %q", level, obs)
+		}
+	}
+}
+
+// A window the console ring dropped messages from cannot prove that something did
+// not happen: none, an exact count and at-most fail as inconclusive, while a
+// count the retained messages already prove still passes.
+func TestConsoleConditionTruncatedWindow(t *testing.T) {
+	boom := sightmap.Message{Level: "error", Text: "boom"}
+	cases := []struct {
+		name  string
+		msgs  []sightmap.Message
+		lost  int
+		count string
+		ok    bool
+		saw   string
+	}{
+		{"none, nothing lost", nil, 0, "0", true, ""},
+		{"none, but the window lost messages", nil, 2, "0", false, "inconclusive: the buffer dropped 2 messages from the window"},
+		{"exactly one, some lost", []sightmap.Message{boom}, 1, "1", false, "inconclusive"},
+		{"at most one, some lost", []sightmap.Message{boom}, 1, "<=1", false, "inconclusive"},
+		{"at most one, nothing lost", []sightmap.Message{boom}, 0, "<=1", true, ""},
+		{"at least one, found, some lost", []sightmap.Message{boom}, 3, ">=1", true, ""},
+		{"default, found, some lost", []sightmap.Message{boom}, 3, "", true, ""},
+		{"at least one, none found, some lost", nil, 3, ">=1", false, ""},
+		{"one found, none wanted, some lost", []sightmap.Message{boom}, 3, "0", false, ""},
+	}
+	for _, c := range cases {
+		cond, err := consoleCondition("error", nil, c.count, "run")
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := &pageState{Console: c.msgs, ConsoleLost: c.lost, ConsoleDropped: c.lost}
+		if got := cond.ok(st); got != c.ok {
+			t.Errorf("%s: ok = %v, want %v (saw %s)", c.name, got, c.ok, cond.observed(st))
+		}
+		if c.saw != "" && !strings.Contains(cond.observed(st), c.saw) {
+			t.Errorf("%s: observed %q lacks %q", c.name, cond.observed(st), c.saw)
+		}
+		if c.ok && strings.Contains(cond.observed(st), "inconclusive") {
+			t.Errorf("%s: a passing condition says inconclusive", c.name)
+		}
+	}
+}
+
+// End to end: an error logged early, then enough later messages to push it out of
+// the daemon's console ring. "No errors" must not pass over that window, while a
+// check the retained messages prove still does.
+func TestExpectConsoleTruncatedHistoryRealPage(t *testing.T) {
+	const page = `<!doctype html><title>t</title><body>
+<button data-component="Flood" onclick="for (let i = 0; i < 1200; i++) console.log('chatter ' + i)">flood</button>
+<script>console.error('early failure')</script></body>`
+	s := newE2ESession(t, staticSite(page), corpusOf("Flood"))
+	s.withDaemon()
+	s.navigate("/")
+	if _, _, err := s.run(runExpect, "--console", "error", "--console-text", "early failure", "--count", "1", "--timeout-ms", "3000"); err != nil {
+		t.Fatalf("the early error is not seen before the flood: %v", err)
+	}
+	if _, _, err := s.run(runClick, "Flood"); err != nil {
+		t.Fatal(err)
+	}
+	// Wait for the last message to land.
+	// (>=1: an exact count over this window is itself inconclusive, which is the
+	// rule under test.)
+	if _, _, err := s.run(runExpect, "--console", "log", "--console-text", "chatter 1199", "--count", ">=1", "--timeout-ms", "5000"); err != nil {
+		t.Fatalf("the flood did not arrive: %v", err)
+	}
+	// The early error has left the ring: a zero-count check cannot pass.
+	_, _, err := s.run(runExpect, "--console", "error", "--count", "0", "--timeout-ms", "400")
+	if err == nil {
+		t.Fatal("--count 0 passed over a window whose error was evicted")
+	}
+	if !strings.Contains(err.Error(), "inconclusive: the buffer dropped") {
+		t.Errorf("failure does not say it is inconclusive: %v", err)
+	}
+	// A check the retained messages prove still passes (at least one log).
+	if _, _, err := s.run(runExpect, "--console", "log", "--count", ">=1", "--timeout-ms", "1000"); err != nil {
+		t.Errorf(">=1 failed over a truncated window: %v", err)
+	}
+	// Warnings were never in the ring's drops, so a check about them is conclusive.
+	if _, _, err := s.run(runExpect, "--console", "warn", "--count", "0", "--timeout-ms", "1000"); err != nil {
+		t.Errorf("a zero-warning check was made inconclusive by dropped logs and an error: %v", err)
 	}
 }

@@ -1452,7 +1452,8 @@ func TestConsoleErrorsAndWindows(t *testing.T) {
 	c := NewCollector("localhost:0")
 	c.addConsole(sightmap.Message{Level: "log", Text: "boot", Tab: "T1", Ts: 100})
 	c.addConsole(sightmap.Message{Level: "error", Text: "old error", Tab: "T1", Ts: 150})
-	c.addNetwork(networkRecord{Request: sightmap.Request{Tab: "T1", Method: "GET", URL: "http://x/2", ResourceType: "Document", Ts: 200}, frameID: "T1"})
+	c.addNetwork(networkRecord{Request: sightmap.Request{Tab: "T1", Method: "GET", URL: "http://x/2", ResourceType: "Document", Ts: 200}, frameID: "T1", loaderID: "L2"})
+	c.noteNavigation("T1", "L2") // the navigation commits
 	c.addConsole(sightmap.Message{Level: "warn", Text: "w", Tab: "T1", Ts: 250})
 	c.addConsole(sightmap.Message{Level: "error", Text: "e", Tab: "T1", Ts: 300})
 	c.addConsole(sightmap.Message{Level: "exception", Text: "boom", Tab: "T1", Ts: 350})
@@ -1475,5 +1476,53 @@ func TestConsoleErrorsAndWindows(t *testing.T) {
 	}
 	if got, _ := c.Console(ConsoleFilter{Level: "error", Tab: "T1"}); len(got) != 2 {
 		t.Errorf("exact level error must not include exceptions: %+v", got)
+	}
+}
+
+// A console window that lost messages to the ring says so, per tab and per level:
+// "no errors" over a window whose errors were evicted is not an answer.
+func TestConsoleEvictionsInWindow(t *testing.T) {
+	c := NewCollector("localhost:0")
+	c.maxEntries = 4
+	c.addNetwork(networkRecord{Request: sightmap.Request{Tab: "T1", Method: "GET", URL: "http://x/", ResourceType: "Document", Ts: 90}, frameID: "T1", loaderID: "L1"})
+	c.noteNavigation("T1", "L1")
+	c.addConsole(sightmap.Message{Level: "error", Text: "early error", Tab: "T1", Ts: 100})
+	c.addConsole(sightmap.Message{Level: "log", Text: "chatter", Tab: "T1", Ts: 110})
+	c.addConsole(sightmap.Message{Level: "log", Text: "other tab", Tab: "T2", Ts: 115})
+	for i := 0; i < 5; i++ {
+		c.addConsole(sightmap.Message{Level: "log", Text: "chatter", Tab: "T1", Ts: int64(120 + i)})
+	}
+	// Four slots, eight messages: the first four are gone, among them the error.
+	errs, drops := c.ConsoleRead(ConsoleFilter{Errors: true, Tab: "T1", SinceNavigation: true})
+	if len(errs) != 0 {
+		t.Fatalf("the early error is still buffered: %+v", errs)
+	}
+	if drops.Total != 4 {
+		t.Errorf("Total = %d, want 4", drops.Total)
+	}
+	if drops.InWindow != 1 {
+		t.Errorf("errors window lost %d, want 1 (the early error; the logs could not match an error check)", drops.InWindow)
+	}
+	// Any level over the page load: the first four messages were dropped, three of
+	// them T1's (the error and two logs: "chatter" and the first of the five); the
+	// fourth was the other tab's.
+	if _, d := c.ConsoleRead(ConsoleFilter{Tab: "T1", SinceNavigation: true}); d.InWindow != 3 {
+		t.Errorf("all-levels window lost %d, want 3 of T1's", d.InWindow)
+	}
+	if _, d := c.ConsoleRead(ConsoleFilter{Tab: "T2"}); d.InWindow != 1 {
+		t.Errorf("the other tab lost %d, want 1", d.InWindow)
+	}
+	// An exact level.
+	if _, d := c.ConsoleRead(ConsoleFilter{Level: "warn", Tab: "T1"}); d.InWindow != 0 {
+		t.Errorf("warn window lost %d, want 0: only an error and logs were dropped", d.InWindow)
+	}
+	// A window that begins after the drops lost nothing.
+	if _, d := c.ConsoleRead(ConsoleFilter{Errors: true, Tab: "T1", SinceTs: 111}); d.InWindow != 0 {
+		t.Errorf("a window after the drops lost %d, want 0", d.InWindow)
+	}
+	// Closing the tab forgets what it lost.
+	c.forgetTab("T1")
+	if _, d := c.ConsoleRead(ConsoleFilter{Errors: true, Tab: "T1"}); d.InWindow != 0 {
+		t.Errorf("after forgetTab: %d", d.InWindow)
 	}
 }

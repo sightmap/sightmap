@@ -95,6 +95,9 @@ type Collector struct {
 	// evictions records what the rings have dropped, per tab, so a query can tell
 	// that its window lost entries (see evictionLog).
 	evictions evictionLog
+	// consoleEvictions is the same for the console ring: what it dropped, per tab,
+	// with the level, so a window over it can tell it lost messages.
+	consoleEvictions evictionLog
 	// navTs is the same boundary as a time (unix ms), for the console, whose
 	// entries have no request index. It moves with navIndex, on a commit.
 	navTs          map[string]int64
@@ -434,6 +437,7 @@ func (c *Collector) forgetTabLocked(tab string) {
 	delete(c.navTs, tab)
 	delete(c.navCandidates, tab)
 	c.evictions.forget(tab)
+	c.consoleEvictions.forget(tab)
 }
 
 func (c *Collector) attachTab(tabID string) {
@@ -594,6 +598,9 @@ func (c *Collector) addConsole(e sightmap.Message) {
 	c.nextConsole++
 	c.console = append(c.console, e)
 	if over := len(c.console) - c.maxEntries; over > 0 {
+		for _, m := range c.console[:over] {
+			c.consoleEvictions.add(m.Tab, evicted{index: m.Index, ts: m.Ts, level: m.Level})
+		}
 		c.console = c.console[over:]
 		c.consoleDropped += over
 	}
@@ -856,9 +863,25 @@ type ConsoleFilter struct {
 	SinceTs         int64
 }
 
+// ConsoleDrops counts what the console ring has dropped from its front.
+type ConsoleDrops struct {
+	Total int
+	// InWindow is how many of them fell inside the query's own window: the tab it
+	// names, since the page load or time it names, at a level the query could have
+	// matched. A count over that window is a floor, not the count.
+	InWindow int
+}
+
 // Console returns the buffered console entries matching f (oldest→newest) plus
 // the number of entries dropped from the front of the ring.
 func (c *Collector) Console(f ConsoleFilter) ([]sightmap.Message, int) {
+	out, drops := c.ConsoleRead(f)
+	return out, drops.Total
+}
+
+// ConsoleRead is Console with the drops that fell inside the query's window
+// counted apart from the ring's total.
+func (c *Collector) ConsoleRead(f ConsoleFilter) ([]sightmap.Message, ConsoleDrops) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := make([]sightmap.Message, 0, len(c.console))
@@ -878,7 +901,10 @@ func (c *Collector) Console(f ConsoleFilter) ([]sightmap.Message, int) {
 		out = append(out, e)
 	}
 	out = tailLimit(out, f.Limit)
-	return out, c.consoleDropped
+	return out, ConsoleDrops{
+		Total:    c.consoleDropped,
+		InWindow: c.consoleEvictions.consoleInWindow(f.Tab, c.navTs, f.SinceNavigation, f.SinceTs, f.Level, f.Errors),
+	}
 }
 
 // NetworkFilter narrows a Network query.

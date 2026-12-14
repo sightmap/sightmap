@@ -338,6 +338,8 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
   errors in this script"; `--console warn --console-text deprecated --count 1` waits for a message.
   Levels `error warn log info debug any`; `error` includes uncaught exceptions. `--since run` (the
   script's start) also works for `--request`.
+  If the buffer dropped entries from the window (about 1000 are kept), `--count 0`, `<=N` and an
+  exact count fail as inconclusive instead of passing, for `--request` and `--console` alike.
 - **Clipboard**: after a Copy button, `expect --clipboard 'WEB-1'`; `get clipboard` prints `{"text": ...}` like
   `get page` (`--as NAME` in a `run` script keeps the text). It reads the machine's clipboard, not
   only what the page copied.

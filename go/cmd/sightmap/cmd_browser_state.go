@@ -82,6 +82,9 @@ type pageState struct {
 	// asked about, oldest first, and ConsoleDropped the entries the buffer lost.
 	Console        []sightmap.Message
 	ConsoleDropped int
+	// ConsoleLost is how many of the dropped messages were inside the window, at a
+	// level the query could have matched: a count over it is a floor.
+	ConsoleLost int
 }
 
 // readState extracts the live tree once, applies the corpus and returns every
@@ -829,7 +832,10 @@ func runExpect(args []string) error {
 			st.Storage, err = readStorage(ctx, conn, *sessionFlag, storageKeys(storageNames...))
 		}
 		if err == nil && consoleWin != nil {
-			st.Console, st.ConsoleDropped, err = consoleWin.fetch()
+			var cr consoleRead
+			if cr, err = consoleWin.fetch(); err == nil {
+				st.Console, st.ConsoleDropped, st.ConsoleLost = cr.Messages, cr.Dropped, cr.DroppedInWindow
+			}
 		}
 		return st, err
 	}

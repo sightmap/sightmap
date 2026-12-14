@@ -72,6 +72,10 @@ type networkEntry struct {
 type consoleResult struct {
 	Entries []consoleEntry `json:"entries"`
 	Dropped int            `json:"dropped"`
+	// DroppedInWindow counts the dropped messages that fell inside the query's own
+	// window, at a level it could have matched: a count over that window is a floor
+	// when it is not 0.
+	DroppedInWindow int `json:"droppedInWindow"`
 }
 
 type networkResult struct {

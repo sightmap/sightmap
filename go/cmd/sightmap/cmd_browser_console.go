@@ -42,25 +42,40 @@ func consoleQuery(window url.Values, level string) (url.Values, error) {
 	return q, nil
 }
 
-func (w consoleWindow) fetch() ([]sightmap.Message, int, error) {
+// consoleRead is one read of the console window: its messages, oldest first, and
+// what the ring had dropped.
+type consoleRead struct {
+	Messages []sightmap.Message
+	// Dropped counts every message the ring had dropped, whatever window it
+	// belonged to; DroppedInWindow only those inside this one, at a level the query
+	// could have matched. When that is not 0 the window lost messages, and a count
+	// over what is left is a floor.
+	Dropped         int
+	DroppedInWindow int
+}
+
+func (w consoleWindow) fetch() (consoleRead, error) {
 	body, err := devtoolsGet(w.sightmapDir, "/devtools/console", w.query)
 	if err != nil {
-		return nil, 0, err
+		return consoleRead{}, err
 	}
 	var res consoleResult
 	if err := json.Unmarshal(body, &res); err != nil {
-		return nil, 0, fmt.Errorf("parse console response: %w", err)
+		return consoleRead{}, fmt.Errorf("parse console response: %w", err)
 	}
 	out := make([]sightmap.Message, len(res.Entries))
 	for i, e := range res.Entries {
 		out[i] = e.Message
 	}
-	return out, res.Dropped, nil
+	return consoleRead{Messages: out, Dropped: res.Dropped, DroppedInWindow: res.DroppedInWindow}, nil
 }
 
 // consoleCondition builds the condition for `--console LEVEL [--console-text S]
 // [--count N]`: the number of messages in the window at that level, containing
-// every given text, satisfies the count (at least one, by default).
+// every given text, satisfies the count (at least one, by default). A count over
+// a window the ring buffer dropped messages from is a floor: what only fails on
+// more matches (none, an exact count, at most N) is inconclusive and does not
+// pass, the same rule as for requests.
 func consoleCondition(level string, texts []string, count, since string) (condition, error) {
 	op, n, err := countOrDefault(count)
 	if err != nil {
@@ -69,21 +84,29 @@ func consoleCondition(level string, texts []string, count, since string) (condit
 	if since == "" {
 		since = "navigate"
 	}
-	what := "console " + level
+	// The noun first, then what it contains: "console error messages containing
+	// "x"", "console messages" for any level.
+	noun := "console " + level + " messages"
 	if level == "any" {
-		what = "console message"
+		noun = "console messages"
 	}
-	for _, t := range texts {
-		what += fmt.Sprintf(" containing %q", t)
+	suffix := ""
+	for i, t := range texts {
+		if i == 0 {
+			suffix += " containing "
+		} else {
+			suffix += " and "
+		}
+		suffix += fmt.Sprintf("%q", t)
 	}
 	var want string
 	switch {
 	case op == ">=" && n == 1:
-		want = "a " + what
+		want = "a " + strings.TrimSuffix(noun, "s") + suffix
 	case op == "=" && n == 0:
-		want = "no " + what
+		want = "no " + noun + suffix
 	default:
-		want = fmt.Sprintf("%s%d %s messages", strings.TrimPrefix(op, "="), n, strings.TrimPrefix(what, "console "))
+		want = fmt.Sprintf("%s%d %s%s", strings.TrimPrefix(op, "="), n, noun, suffix)
 	}
 	want += " since " + since
 
@@ -102,14 +125,19 @@ func consoleCondition(level string, texts []string, count, since string) (condit
 	}
 	return condition{
 		desc: want,
-		ok:   func(st *pageState) bool { return countHolds(op, n, len(matching(st))) },
+		ok: func(st *pageState) bool {
+			return countHoldsOverWindow(op, n, len(matching(st)), st.ConsoleLost)
+		},
 		observed: func(st *pageState) string {
 			ms := matching(st)
 			s := fmt.Sprintf("%d matching", len(ms))
 			if len(ms) > 0 {
 				s += ": " + listConsole(ms)
 			} else if len(st.Console) > 0 {
-				s += fmt.Sprintf(" (%d other %s in the window: %s)", len(st.Console), level, listConsole(st.Console))
+				s += fmt.Sprintf(" (%d other messages in the window: %s)", len(st.Console), listConsole(st.Console))
+			}
+			if inconclusive(op, n, len(ms), st.ConsoleLost) {
+				s += fmt.Sprintf(", inconclusive: the buffer dropped %d messages from the window, so more may have matched", st.ConsoleLost)
 			}
 			if st.ConsoleDropped > 0 {
 				s += fmt.Sprintf(" [%d earlier entries had already left the buffer]", st.ConsoleDropped)

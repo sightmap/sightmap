@@ -96,7 +96,7 @@ func registerDevtoolsHandlers(mux *http.ServeMux, ptr *atomic.Pointer[browser.Co
 			return
 		}
 		q := r.URL.Query()
-		entries, dropped := c.Console(browser.ConsoleFilter{
+		entries, drops := c.ConsoleRead(browser.ConsoleFilter{
 			Level:           q.Get("level"),
 			Tab:             q.Get("tab"),
 			Limit:           atoiDefault(q.Get("limit"), 0),
@@ -104,7 +104,7 @@ func registerDevtoolsHandlers(mux *http.ServeMux, ptr *atomic.Pointer[browser.Co
 			SinceNavigation: q.Get("since") == "navigate",
 			SinceTs:         int64(atoiDefault(q.Get("since_ts"), 0)),
 		})
-		writeJSON(w, map[string]any{"entries": annotateConsole(corpusNow(), entries), "dropped": dropped})
+		writeJSON(w, map[string]any{"entries": annotateConsole(corpusNow(), entries), "dropped": drops.Total, "droppedInWindow": drops.InWindow})
 	})
 
 	mux.HandleFunc("/devtools/network", func(w http.ResponseWriter, r *http.Request) {
