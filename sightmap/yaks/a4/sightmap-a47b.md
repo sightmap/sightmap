@@ -57,3 +57,21 @@ PR https://github.com/sightmap/sightmap/pull/622 is open and waiting on Joel's r
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker watch-fb-1 addresses Clint's and Indent's review feedback on PR #622 as a follow-up commit pushed to its branch. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., plus the new CI-run tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:15:39Z
+
+*watch-fb-1*
+
+Pushed `a60c03e0` to `browser-watch` (PR #622 follow-up): bfcache fix by observer id, last-retry replaced read is an error, set of waiter callbacks, `slices.Contains`, privacy value test, page script moved to `go/browser/watch.js` with a Jest test.
+
+Decision: the observer id is `Math.random().toString(36)` plus a timestamp, not a counter. A counter in the page would restart at the same value in every new document; a random id differs between documents.
+
+Decision: `watcher.Document(id)` holds the "id differs from the last successful read" rule, and `readOnce` reports `replaced` when the id differs between its two installs. `WatchState.Fresh` is gone: "installed just now" is implied by a new id, and a bfcache restore is the case it could not see.
+
+Decision: the last-retry replaced case is an error only when that last attempt saw a replacement. A counter that kept moving on the last attempt is still accepted, as before, because its document is the one that was read. `retryRead` takes the attempt as a function so both cases are unit-tested without a browser.
+
+Decision: the Jest test for `watch.js` is kept. The script is one IIFE; `(0, eval)(source)` returns its completion value, so it loads without changes.
+
+Decision: the real-Chrome bfcache test asserts a fresh batch with `prev` either way and logs `pageshow.persisted`, so a Chrome that does not use bfcache does not fail the test but also says it did not exercise the path. In this Chrome, bfcache engaged (`[false,true]`). Checked by disabling the id check: the test fails.
+
+Decision: docs, the skill and the changeset now name Back/Forward (bfcache) as a replaced document; `go/skills` regenerated.
