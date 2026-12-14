@@ -60,3 +60,11 @@ PR #605 opened (browser-verbs/value), in GitHub stack #613 on origin/main 6be514
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker stack-fb-1 addresses Clint's and Indent's review feedback on PR #605 as a follow-up commit on its branch, restacked with gh stack. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., skills drift check, plus the new CI-run unit tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T22:59:46Z
+
+*stack-fb-1*
+
+Started #605 follow-up. Stack adopted with `gh stack checkout 612`. Note: `yaks whoami --set` cannot write git config in this sandbox, so every yaks call here uses `YAKS_ACTOR=stack-fb-1`.
+
+Decision: to know whether the matched definition declares `value`, add `ComponentMatch.Declared` (declared property names, set in `resolveComponentProperties`). Rejected: re-deriving it from `Properties` + `Withheld` (cannot see a declared property that is simply absent), and looking the definition up by name through `Matcher.Components` (names are only unique per parent).
