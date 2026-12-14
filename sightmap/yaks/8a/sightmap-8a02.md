@@ -36,3 +36,15 @@ PR https://github.com/sightmap/sightmap/pull/618 is open and waiting on Joel's r
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker stop-fb-1 addresses Clint's and Indent's review feedback on PR #618 as a follow-up commit pushed to its branch. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., plus the new CI-run tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:01:06Z
+
+*stop-fb-1*
+
+Pushed b504c810 to PR 618: argv is now read with its boundaries (`/proc/<pid>/cmdline` on Linux, `kern.procargs2` on macOS), so paths with spaces no longer collide. `ps` remains only on other Unixes. PR body updated.
+
+Decision: `argsUseProfile` (the space-joined matcher) is kept, used only by the `ps` fallback in `sysproc_other.go`; its doc says it can't tell a path's end from the next argument.
+Decision: the matcher also accepts the two-argument form `--user-data-dir <path>`, as the brief said, and ignores a trailing slash on either side, as before.
+Decision: `argvBoundariesKept` const per platform lets the real-process space tests run on Linux and macOS and skip on `ps` platforms, rather than asserting something the `ps` path can't do.
+Decision: appended a sentence to the existing changeset instead of adding a new one.
+Decision: kernel threads or unreadable processes yield an empty or missing argv and are skipped; `parseProcArgs2` returns nil for a truncated buffer.
