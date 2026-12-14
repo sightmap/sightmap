@@ -384,6 +384,26 @@ func TestCollector_ReattachDoesNotRecordReplayedConsoleTwice(t *testing.T) {
 	}
 }
 
+// TestCollector_OutOfOrderConsoleRecordedWithoutReattach pins that dropping
+// replays is confined to the window after an attach: on a healthy connection an
+// entry timestamped before the newest one recorded (an exception, or a message
+// from a worker or iframe, can arrive out of order) is still recorded.
+func TestCollector_OutOfOrderConsoleRecordedWithoutReattach(t *testing.T) {
+	b := newTabBrowser(t, &cdpRecorder{})
+	c := NewCollector(b.addr)
+	t.Cleanup(c.Stop)
+
+	c.syncTabs()
+	waitForTabs(t, c, 1, "collector never attached the fake tab")
+	b.log(t, 2000, "newer")
+	b.log(t, 1990, "older")
+	b.log(t, 2000, "newer")
+	waitFor(t, func() bool { return len(consoleTexts(c)) == 3 }, "all three live messages, the older one included")
+	if got, want := consoleTexts(c), []string{"newer", "older", "newer"}; !slices.Equal(got, want) {
+		t.Errorf("console = %q, want %q", got, want)
+	}
+}
+
 // cdpRecorder captures the injection-related CDP commands a fake browser saw.
 type cdpRecorder struct {
 	mu    sync.Mutex

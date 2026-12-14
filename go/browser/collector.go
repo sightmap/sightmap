@@ -143,19 +143,28 @@ type tabColl struct {
 //
 // The mark is the newest timestamp recorded for the tab (Message.Ts, in
 // milliseconds) and seen counts the entries recorded at exactly that timestamp,
-// by level and text. On attach, skip is armed with a copy of seen. A replayed
-// entry is then dropped when it is older than the mark, or at the mark with
-// budget left in skip; anything newer is recorded, which is how messages from
-// the outage still arrive. Counting rather than a bare "not newer" keeps two
-// distinct messages logged in the same millisecond from losing the second to a
-// drop between them, and a repeat of the same text in that millisecond from
-// being collapsed. What it cannot tell apart is a replay missing from Chrome
-// (it keeps a bounded number of messages) from entries that were never
-// recorded; those at the mark are skipped by count, not recovered.
+// by level and text. Nothing is ever dropped except inside the replay window,
+// which attachTab opens by copying seen into skip. In the window, an entry older
+// than the mark is a replay and is dropped, and so is one at the mark while skip
+// has budget left for its level and text. The first entry newer than the mark
+// closes the window: the replay is in timestamp order, so that entry, and every
+// later one, is live or logged during the outage, and is recorded. Outside the
+// window everything is recorded, including an entry timestamped a little before
+// the mark (an exception, or a message from a worker or iframe, can arrive out of
+// order).
+//
+// Counting at the mark, rather than a bare "not newer" test, keeps two distinct
+// messages logged in the same millisecond from losing the second to a drop
+// between them, and a repeat of the same text in that millisecond from being
+// collapsed. What it cannot tell apart is a message logged in the mark's
+// millisecond during the outage with the level and text of one already recorded
+// from that replay entry, nor a replay Chrome no longer holds (it keeps a bounded
+// number of messages) from entries never recorded.
 type consoleMark struct {
-	ts   int64
-	seen map[string]int
-	skip map[string]int
+	ts        int64
+	seen      map[string]int
+	replaying bool           // the replay window is open
+	skip      map[string]int // while replaying: replays still expected at ts
 }
 
 // NewCollector creates a collector for the Chrome session at addr (host:port).
@@ -444,28 +453,32 @@ func (c *Collector) drain(ctx context.Context, tabID string, conn *CDPConn, cons
 	}
 }
 
-// armConsoleReplay prepares the tab's mark for the replay its Runtime.enable is
-// about to trigger: everything recorded at the mark may arrive once more.
+// armConsoleReplay opens the replay window of a tab that has a mark, ahead of
+// the Runtime.enable that triggers the replay: everything recorded at the mark
+// may arrive once more.
 func (c *Collector) armConsoleReplay(tabID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if m := c.consoleMarks[tabID]; m != nil {
+		m.replaying = true
 		m.skip = maps.Clone(m.seen)
 	}
 }
 
 // isReplay reports whether e, an entry of the tab e.Tab, was already recorded
-// and is being delivered again; otherwise it moves the tab's mark past e.
+// and is being delivered again; otherwise it moves the tab's mark to include e.
 // c.mu must be held.
 func (c *Collector) isReplay(e sightmap.Message) bool {
 	key := e.Level + "\x00" + e.Text
 	m := c.consoleMarks[e.Tab]
 	switch {
 	case m == nil || e.Ts > m.ts:
+		// Newer than anything recorded: live, or from the outage. The replay is
+		// over.
 		c.consoleMarks[e.Tab] = &consoleMark{ts: e.Ts, seen: map[string]int{key: 1}}
 	case e.Ts < m.ts:
-		return true
-	case m.skip[key] > 0:
+		return m.replaying
+	case m.replaying && m.skip[key] > 0:
 		m.skip[key]--
 		return true
 	default:
