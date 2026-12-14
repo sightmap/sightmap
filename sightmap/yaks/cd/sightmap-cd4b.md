@@ -95,3 +95,25 @@ Merged sightmsp #564, #565, #566.
 *signals-design*
 
 State 2026-12-14: open PRs waiting on Joel's review: the browser-verbs stack #605-#612 (value, computed style, clipboard, drag hold, expect request, back/forward, storage, expect console; Clint approved all, his and the Indent bot's suggestions triaged in the 'Review feedback on the browser verbs stack' thread, five calls waiting on Joel), #614 settle across navigation (8d9a), #616 collector reattach (b33b), #618 browser stop exact profile (8a02), #620 intercept corpus-named requests (efda), #622 browser watch (a47b). local/integration (local-only branch) merges all of them on the stack top; ~/.local/bin/sightmap-int is its build and is what sightkick's checks and natural experiments currently need. Rebuild it after any PR changes.
+
+#### 2026-12-14T22:48:39Z
+
+*herd-cd4b-review*
+
+Review-feedback batch (herd-cd4b-review): Clint approved PRs 605–612 (stack), 614, 616, 618, 620, 622, with feedback. Triage and fan-out:
+
+- stack worker `stack-fb-1`: 605 (sightmap-b688), 606 (sightmap-5d4b), 607 (sightmap-73d1), 608 (sightmap-8dc2), 609 (sightmap-e2a9), 610 (sightmap-b0c4), 611 (sightmap-5a7e), 612 (sightmap-07ee), bottom-up, one follow-up commit per branch, `gh stack rebase`/`submit`
+- `settle-fb-1`: 614 (sightmap-8d9a)
+- `collector-fb-1`: 616 (sightmap-b33b)
+- `stop-fb-1`: 618 (sightmap-8a02)
+- `intercept-fb-1`: 620 (sightmap-efda)
+- `watch-fb-1`: 622 (sightmap-a47b)
+
+Model: mid tier (Sonnet 5.5) for every worker. Workers push follow-up commits to their PR branches; nobody merges. Yaks are sheared by the herd after merge.
+
+Decisions taken by the herd (flagged to Joel):
+
+- 605: a declared corpus `value` owns the name even when it resolves to nothing (no AX fall-through), per schema.md "SDKs MUST prefer a declared value".
+- 609: `--count N` keeps "passes once N match"; docs say so and show the `--for` follow-up (Clint's wording).
+- 612/609: a zero/upper-bound count over a window the ring buffer has evicted from fails as inconclusive, for console and requests alike.
+- 620: new-tab auto-attach (Target.setAutoAttach) is not done here; document that a rule covers tabs open when added plus later tabs from the next poll; follow-up yak. `/inject` Origin gap: follow-up yak.
