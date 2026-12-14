@@ -77,3 +77,9 @@ Decision: kept the changeset a patch and added one sentence about the replay not
 Herd check: collector-fb-1 pushed c8edece9. Real Chrome confirmed the duplicate (`on-b` twice) before the fix; the worker ran the Chrome collector tests under an Unrestricted switch and they pass. Re-ran `go test -race ./browser -run Collector`: ok.
 
 Review note: `isReplay` drops any entry with `Ts` older than the tab's mark at all times, not only during the replay after an attach. An out-of-order arrival (e.g. a worker's message timestamped earlier than one already recorded) would be dropped in normal operation. Minor; flag to Joel rather than rework.
+
+#### 2026-12-14T23:10:19Z
+
+*collector-fb-1*
+
+Decision: gate the drop on a per-tab replay window. `attachTab` opens it (`replaying`, with `skip` copied from `seen`) and the first entry newer than the mark closes it, because Chrome replays in timestamp order. Outside the window every entry is recorded, including one stamped slightly before the mark (exception, worker or iframe message). This corrects the first version, which dropped `Ts < mark` at all times despite the note saying it was armed on attach. Residual edge: the window stays open until an entry newer than the mark arrives, so if the replay is empty or ends exactly at the mark, a live out-of-order entry in that gap is dropped. Pushed as a second follow-up commit with a fake-CDP test (healthy connection, older entry still recorded; it fails when the gate is removed).
