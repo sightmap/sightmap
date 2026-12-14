@@ -353,7 +353,7 @@ sightmap browser run j8.steps --quiet     # "all 10 steps passed in 7.2s", or:
 ```
 
 - Steps: `navigate click fill hover keypress keys scroll drag wait-for get expect eval
-  screenshot dialog`. A `navigate` path (`/inbox`) resolves against the current page's
+  screenshot dialog intercept`. A `navigate` path (`/inbox`) resolves against the current page's
   origin. `--sightmap-dir`, `--addr` and `--tab` given to `run` apply to every step.
 - Quotes, a trailing `\` to continue a line, `# comments` and `$VARS` work as in `sh`;
   `-` reads the steps from stdin.

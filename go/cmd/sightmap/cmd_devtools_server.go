@@ -169,6 +169,13 @@ func registerDevtoolsHandlers(mux *http.ServeMux, ptr *atomic.Pointer[browser.Co
 	// the network log classifies with, so a rule fires on the traffic the log
 	// shows under that name.
 	mux.HandleFunc("/intercept", func(w http.ResponseWriter, r *http.Request) {
+		// A rule makes the driven app fail or lie, so a page in the browser must not
+		// be able to add or clear one: a text/plain POST skips the CORS preflight,
+		// but the browser still stamps it with the page's Origin (see fromWebPage).
+		if r.Method != http.MethodGet && fromWebPage(r) {
+			http.Error(w, "intercept rules are for local tools, not web pages", http.StatusForbidden)
+			return
+		}
 		c, ok := load(w)
 		if !ok {
 			return
