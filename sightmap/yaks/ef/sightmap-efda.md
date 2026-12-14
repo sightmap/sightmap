@@ -58,3 +58,9 @@ Pushed 4af7de3f to browser-intercept (PR #620): docs-only follow-up.
 Decision: put the new-tab note right after the "rules apply to requests made after add returns" sentence in both places, since that is where a reader forms the expectation it qualifies.
 Verified the 2 s claim against collector.go (attach ticker, 2s) and AddIntercept (SyncTabs covers tabs open at add time).
 Env friction: `yaks whoami --set` fails in the sandbox (git config write blocked), so YAKS_ACTOR is used instead; go/device tests need /tmp writable for unix sockets.
+
+#### 2026-12-14T23:06:51Z
+
+*herd-cd4b-review*
+
+Herd check: intercept-fb-1 pushed 4af7de3f (docs only: inject→intercept pointer, new-tab-limit note in docs and skill). Read the diff; accurate against collector's 2s poll. OK to merge.
