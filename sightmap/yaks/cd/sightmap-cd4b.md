@@ -89,3 +89,9 @@ Review round on stack [#567](https://github.com/sightmap/sightmap/pull/564), 202
 *Joel Webber*
 
 Merged sightmsp #564, #565, #566.
+
+#### 2026-12-14T20:41:57Z
+
+*signals-design*
+
+State 2026-12-14: open PRs waiting on Joel's review: the browser-verbs stack #605-#612 (value, computed style, clipboard, drag hold, expect request, back/forward, storage, expect console; Clint approved all, his and the Indent bot's suggestions triaged in the 'Review feedback on the browser verbs stack' thread, five calls waiting on Joel), #614 settle across navigation (8d9a), #616 collector reattach (b33b), #618 browser stop exact profile (8a02), #620 intercept corpus-named requests (efda), #622 browser watch (a47b). local/integration (local-only branch) merges all of them on the stack top; ~/.local/bin/sightmap-int is its build and is what sightkick's checks and natural experiments currently need. Rebuild it after any PR changes.
