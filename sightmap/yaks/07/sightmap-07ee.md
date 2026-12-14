@@ -55,3 +55,9 @@ PR #612 opened (browser-verbs/expect-console), in GitHub stack #613 on origin/ma
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker stack-fb-1 addresses Clint's and Indent's review feedback on PR #612 as a follow-up commit on its branch, restacked with gh stack. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., skills drift check, plus the new CI-run unit tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:49:55Z
+
+*stack-fb-1*
+
+placeholder-do-not-use
