@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 )
 
 // ComputedStyles reads each named CSS property's computed value for the
 // elements stamped with the given data-sightmap-ids (from the extraction just
 // before): id -> property -> value. Properties are CSS (kebab-case) names. The
-// top document's ids are read in one round trip; an id in a child frame is read
-// in that frame. An id whose element is gone is left out.
+// top document's ids are read in one round trip, and a child frame's ids in one
+// more for that frame (an id's prefix says which frame minted it). An id whose
+// element is gone is left out.
 func ComputedStyles(ctx context.Context, conn *CDPConn, ids, props []string) (map[string]map[string]string, error) {
 	out := map[string]map[string]string{}
 	if len(ids) == 0 || len(props) == 0 {
@@ -22,12 +25,18 @@ func ComputedStyles(ctx context.Context, conn *CDPConn, ids, props []string) (ma
 		return actionsJS + fmt.Sprintf("\n__smComputedStyles(%s, %s)", idsJSON, propsJSON)
 	}
 	var top []string
+	byFrame := map[int][]string{} // child frame number -> its ids
 	for _, id := range ids {
-		if idFramePrefix(id) == 0 {
+		if n := idFramePrefix(id); n != 0 {
+			byFrame[n] = append(byFrame[n], id)
+		} else {
 			top = append(top, id)
-			continue
 		}
-		raw, _, err := evalForID(ctx, conn, id, call([]string{id}))
+	}
+	for _, n := range slices.Sorted(maps.Keys(byFrame)) {
+		group := byFrame[n]
+		// The group's first id finds the frame; the rest are in it too.
+		raw, _, err := evalForID(ctx, conn, group[0], call(group))
 		if err != nil {
 			continue // the frame went away since the extraction
 		}

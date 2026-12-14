@@ -317,6 +317,8 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
 - **Computed style**: `get Q --props style:color,style:font-weight`, `expect Q --prop style:opacity=0.5`.
   Colours compare as colours (`red`, `#f00` and `rgb(255 0 0)` are equal), `bold` is `700`, a px
   length is a number (`style:font-size>=14`). `style:--accent` reads a custom property.
+  List conditions (`--seq` and friends) compare `style:` fields as the raw text the page
+  reports; only `--prop` compares by meaning.
 - `--prop NAME=` (nothing after `=`) says no match has `NAME`, and `NAME!=` that every match
   has it: a count badge that must not be shown is `--prop count=`.
 - `--prop` takes `=`, `^=`, `*=` (as in queries) and `!=`. `--url` compares the path only (no

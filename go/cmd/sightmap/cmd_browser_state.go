@@ -279,7 +279,7 @@ func runGet(args []string) error {
 	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir")
-	propsFlag := fs.String("props", "", "Comma-separated properties to print (default: all, with text cut to 80 characters; 'text', 'visible', 'focused', 'value' and the box work too)")
+	propsFlag := fs.String("props", "", "Comma-separated properties to print (default: all, with text cut to 80 characters; 'text', 'visible', 'focused', 'value', 'style:CSS-PROPERTY' and the box work too)")
 	countFlag := fs.Bool("count", false, "Print only how many components match")
 	limitFlag := fs.Int("limit", 25, "Print at most N matches (0 = all); the rest are counted")
 	asFlag := fs.String("as", "", "In a `run` script: keep the value as $NAME for later steps (needs --count, or one match and one --props field)")
@@ -410,9 +410,10 @@ func singleValue(st *pageState, count bool, fields []string) (string, error) {
 }
 
 // field reads one named value off a component: a corpus property, or one of the
-// built-ins text, visible, focused, value, style:CSS-PROPERTY (computed style) and the box (x or left, y or top, width,
-// height, right, bottom: viewport CSS pixels). The corpus wins: an app whose rows carry their
-// own `focused` (a data-focused hook) keeps its meaning.
+// built-ins text, visible, focused, value, style:CSS-PROPERTY (computed style)
+// and the box (x or left, y or top, width, height, right, bottom: viewport CSS
+// pixels). The corpus wins: an app whose rows carry their own `focused` (a
+// data-focused hook) keeps its meaning.
 func field(n componentState, name string) (string, bool) {
 	if v, ok := n.Props[name]; ok {
 		return v, true
@@ -509,7 +510,7 @@ func runExpect(args []string) error {
 	forMs := fs.Int("for", 0, "The conditions hold at once and keep holding for this many ms (a state that must not change yet)")
 	notBeforeMs := fs.Int("not-before", 0, "The conditions must not hold until this many ms have passed, then hold by --timeout-ms (a delay)")
 	var propConds, textConds, noTextConds, queryConds multiFlag
-	fs.Var(&propConds, "prop", "NAME=VALUE (also NAME^=prefix, NAME*=substring, NAME!=value; NAME= absent, NAME!= present; numbers: NAME>=N, NAME<N, NAME=N~T): every match's property or box (left, top, width, height, right, bottom) (repeatable)")
+	fs.Var(&propConds, "prop", "NAME=VALUE (also NAME^=prefix, NAME*=substring, NAME!=value; NAME= absent, NAME!= present; numbers: NAME>=N, NAME<N, NAME=N~T): every match's property, box (left, top, width, height, right, bottom) or computed style (style:CSS-PROPERTY; = and != compare colours, numbers and font weights by meaning) (repeatable)")
 	fs.Var(&textConds, "text", "Substring of the component's text (repeatable)")
 	fs.Var(&noTextConds, "no-text", "A substring no match's text contains (repeatable)")
 	fs.Var(&queryConds, "query", "NAME=VALUE: the page URL's query parameter equals VALUE; NAME= means absent, NAME!=VALUE differs (repeatable)")

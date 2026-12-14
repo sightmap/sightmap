@@ -41,7 +41,9 @@ func styleProp(name string) (string, bool) {
 
 // styleNamesIn collects the CSS properties named by `style:` fields among
 // specs, which are `--props` fields or `--prop NAME<op>VALUE` conditions: the
-// name runs to the first operator character, which no CSS property name has.
+// name runs to the first operator character, which no CSS property name has. A
+// list condition's NAME may give alternatives (`text|style:color`), so each is
+// read.
 func styleNamesIn(specs []string) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -49,9 +51,11 @@ func styleNamesIn(specs []string) []string {
 		if i := strings.IndexAny(s, "=!^*<>"); i >= 0 {
 			s = s[:i]
 		}
-		if p, ok := styleProp(strings.TrimSpace(s)); ok && !seen[p] {
-			seen[p] = true
-			out = append(out, p)
+		for _, alt := range strings.Split(s, "|") {
+			if p, ok := styleProp(strings.TrimSpace(alt)); ok && !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
 		}
 	}
 	return out
@@ -64,7 +68,26 @@ func styleValuesEqual(prop, a, b string) bool {
 	return normalizeStyle(prop, a) == normalizeStyle(prop, b)
 }
 
-// normalizeStyle is the canonical form of a computed-style value.
+// keywordRE is one CSS keyword (italic, line-through, sans-serif).
+var keywordRE = regexp.MustCompile(`^-?[A-Za-z][A-Za-z-]*$`)
+
+// allKeywords reports whether every word of v is a bare CSS keyword, as in
+// `underline solid`: such a value has no case-sensitive part.
+func allKeywords(v string) bool {
+	words := strings.Fields(v)
+	for _, w := range words {
+		if !keywordRE.MatchString(w) {
+			return false
+		}
+	}
+	return len(words) > 0
+}
+
+// normalizeStyle is the canonical form of a computed-style value. Only syntax
+// CSS reads case-insensitively is folded to lower case: colours (names, hex,
+// functions), the units of a number, and a standard property's keywords.
+// Any other text keeps its case: a custom property's tokens (`Ready`) and the
+// path in a url(...) are case-sensitive, so `Ready` is not `ready`.
 func normalizeStyle(prop, v string) string {
 	v = strings.TrimSpace(v)
 	if c, ok := parseColor(v); ok {
@@ -85,7 +108,10 @@ func normalizeStyle(prop, v string) string {
 		}
 		return formatNumber(n) + unit
 	}
-	return strings.Join(strings.Fields(lv), " ")
+	if !strings.HasPrefix(prop, "--") && allKeywords(v) {
+		return strings.Join(strings.Fields(lv), " ")
+	}
+	return strings.Join(strings.Fields(v), " ")
 }
 
 var numberRE = regexp.MustCompile(`^([+-]?(?:\d+\.?\d*|\.\d+))(px|em|rem|%|s|ms|deg)?$`)
@@ -112,9 +138,9 @@ func styleNumber(s string) (float64, bool) {
 }
 
 // parseColor reads a colour written as rgb()/rgba(), hsl()/hsla(), #hex or a
-// CSS colour name, and returns it as rgb(r, g, b) or rgba(r, g, b, a). It does
-// not read colours outside sRGB (oklch, color(display-p3 ...)): those compare as
-// text.
+// CSS colour name, and returns it as rgb(r, g, b) or rgba(r, g, b, a), with a
+// at the 8-bit precision a browser keeps. It does not read colours outside sRGB
+// (oklch, color(display-p3 ...)): those compare as text.
 func parseColor(s string) (string, bool) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	var r, g, b, a float64 = 0, 0, 0, 1
@@ -164,11 +190,14 @@ func parseColor(s string) (string, bool) {
 		r, g, b = float64(hex>>16&0xff), float64(hex>>8&0xff), float64(hex&0xff)
 	}
 	clamp := func(x float64) int { return int(math.Round(math.Max(0, math.Min(255, x)))) }
-	a = math.Round(math.Max(0, math.Min(1, a))*100) / 100
-	if a == 1 {
+	// Alpha is held to the 8 bits a browser stores, so the 0.996 Chrome writes
+	// for #ff0000fe equals that hex (and 0.5 equals #ff000080), while #ff0000fe
+	// is not the opaque red: two alphas are the same only within half of 1/255.
+	qa := clamp(a * 255)
+	if qa == 255 {
 		return fmt.Sprintf("rgb(%d, %d, %d)", clamp(r), clamp(g), clamp(b)), true
 	}
-	return fmt.Sprintf("rgba(%d, %d, %d, %s)", clamp(r), clamp(g), clamp(b), formatNumber(a)), true
+	return fmt.Sprintf("rgba(%d, %d, %d, %s)", clamp(r), clamp(g), clamp(b), formatNumber(float64(qa)/255)), true
 }
 
 // colorArgs reads the arguments of rgb(...) or hsl(...), in the comma or the

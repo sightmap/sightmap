@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,17 +13,17 @@ func TestParseColor(t *testing.T) {
 		"rebeccapurple":             "rgb(102, 51, 153)",
 		"#f00":                      "rgb(255, 0, 0)",
 		"#FF0000":                   "rgb(255, 0, 0)",
-		"#ff000080":                 "rgba(255, 0, 0, 0.5)",
-		"#f008":                     "rgba(255, 0, 0, 0.53)",
+		"#ff000080":                 "rgba(255, 0, 0, 0.502)",
+		"#f008":                     "rgba(255, 0, 0, 0.533)",
 		"rgb(255, 0, 0)":            "rgb(255, 0, 0)",
 		"rgb(255 0 0)":              "rgb(255, 0, 0)",
 		"rgb(100% 0% 0%)":           "rgb(255, 0, 0)",
 		"rgba(255, 0, 0, 1)":        "rgb(255, 0, 0)",
-		"rgba(255, 0, 0, 0.5)":      "rgba(255, 0, 0, 0.5)",
-		"rgb(255 0 0 / 50%)":        "rgba(255, 0, 0, 0.5)",
+		"rgba(255, 0, 0, 0.5)":      "rgba(255, 0, 0, 0.502)",
+		"rgb(255 0 0 / 50%)":        "rgba(255, 0, 0, 0.502)",
 		"hsl(0, 100%, 50%)":         "rgb(255, 0, 0)",
 		"hsl(120deg 100% 25%)":      "rgb(0, 128, 0)",
-		"hsla(240, 100%, 50%, 0.5)": "rgba(0, 0, 255, 0.5)",
+		"hsla(240, 100%, 50%, 0.5)": "rgba(0, 0, 255, 0.502)",
 		"transparent":               "rgba(0, 0, 0, 0)",
 		"rgba(0, 0, 0, 0)":          "rgba(0, 0, 0, 0)",
 		"  #888  ":                  "rgb(136, 136, 136)",
@@ -66,6 +67,30 @@ func TestStyleValuesEqual(t *testing.T) {
 		{"font-size", "16px", "1rem", false}, // computed values are px; rem is not converted
 		{"text-decoration-line", "line-through", "line-through", true},
 		{"font-family", `"Inter",  sans-serif`, `"Inter", sans-serif`, true},
+		// Alpha: a browser stores 8 bits, so its serialization of an 8-bit alpha
+		// matches the hex, but a nearly opaque colour is not the opaque one.
+		{"color", "rgba(255, 0, 0, 0.996)", "#ff0000fe", true},
+		{"color", "rgba(255, 0, 0, 0.996)", "red", false},
+		{"color", "#ff0000fe", "red", false},
+		{"color", "#ff0000fe", "rgb(255, 0, 0)", false},
+		{"color", "rgba(255, 0, 0, 0.5)", "#ff000080", true},
+		{"color", "rgba(255, 0, 0, 0.5)", "rgba(255, 0, 0, 0.51)", false},
+		{"color", "rgba(255, 0, 0, 0.003)", "transparent", false},
+		{"background-color", "rgba(0, 0, 0, 0.001)", "transparent", true}, // under half of 1/255
+		// Case: folded only for syntax CSS reads case-insensitively.
+		{"--status", "Ready", "ready", false},
+		{"--status", "Ready", "Ready", true},
+		{"--status", " Ready  now ", "Ready now", true},
+		{"--accent", "Red", "red", true}, // a named colour is case-insensitive wherever it appears
+		{"--status", "Ready", "READY", false},
+		{"background-image", `url("/Img/A.png")`, `url("/img/a.png")`, false},
+		{"background-image", `url("/Img/A.png")`, `url("/Img/A.png")`, true},
+		{"font-style", "Italic", "italic", true},
+		{"text-decoration-line", "Underline Solid", "underline solid", true},
+		{"font-family", `"Inter", sans-serif`, `"inter", sans-serif`, false},
+		{"color", "RED", "Rgb(255 0 0)", true},
+		{"color", "#FF0000", "red", true},
+		{"font-weight", "BOLD", "700", true},
 	}
 	for _, c := range cases {
 		if got := styleValuesEqual(c.prop, c.a, c.b); got != c.eq {
@@ -86,9 +111,9 @@ func TestStyleProp(t *testing.T) {
 			t.Errorf("styleProp(%q) accepted", in)
 		}
 	}
-	got := styleNamesIn([]string{"style:color=red", "style:fontWeight>=600", "text=a", "style:color!=blue", "style:opacity"})
-	if len(got) != 3 || got[0] != "color" || got[1] != "font-weight" || got[2] != "opacity" {
-		t.Errorf("styleNamesIn = %v", got)
+	got := styleNamesIn([]string{"style:color=red", "style:fontWeight>=600", "text=a", "style:color!=blue", "style:opacity", "text|style:font-style=a,b"})
+	if want := []string{"color", "font-weight", "opacity", "font-style"}; !slices.Equal(got, want) {
+		t.Errorf("styleNamesIn = %v, want %v", got, want)
 	}
 }
 
