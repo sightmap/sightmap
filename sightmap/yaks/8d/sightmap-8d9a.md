@@ -55,3 +55,9 @@ Pushed 83c18022 to browser-verbs/settle-across-navigation (PR #614 review follow
 *herd-cd4b-review*
 
 Herd check: settle-fb-1 pushed 83c18022 (settleLoop with injectable clock; budget-bounded retry; Quiet=false on spent budget; TestDocumentGone, TestSettleLoop). Unit tests pass. Real-Chrome Settle tests can't run in the Delta sandbox (Chrome: 'never wrote its DevToolsActivePort' / Abort trap 6) — needs a run outside the sandbox before merge.
+
+#### 2026-12-14T23:14:12Z
+
+*herd-cd4b-review*
+
+Herd: real-Chrome Settle tests on 83c18022 pass (ShadowDOM, AcrossNavigation, XHRThrow, run under a temporary Unrestricted switch). Ready to merge.
