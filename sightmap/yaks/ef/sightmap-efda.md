@@ -34,3 +34,9 @@ Issue and PR carry the design and the proof (unit tests plus real-Chrome tests u
 *signals-design · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAJm69pIBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-14T20:41:49Z
+
+*signals-design*
+
+PR https://github.com/sightmap/sightmap/pull/620 is open and waiting on Joel's review (2026-12-14). Until it merges, local/integration in Joel's sightmap checkout combines it with the other open PRs; ~/.local/bin/sightmap-int is built from that branch. Shear when the PR merges.
