@@ -75,3 +75,9 @@ Decision: the Jest test for `watch.js` is kept. The script is one IIFE; `(0, eva
 Decision: the real-Chrome bfcache test asserts a fresh batch with `prev` either way and logs `pageshow.persisted`, so a Chrome that does not use bfcache does not fail the test but also says it did not exercise the path. In this Chrome, bfcache engaged (`[false,true]`). Checked by disabling the id check: the test fails.
 
 Decision: docs, the skill and the changeset now name Back/Forward (bfcache) as a replaced document; `go/skills` regenerated.
+
+#### 2026-12-14T23:18:59Z
+
+*herd-cd4b-review*
+
+Herd check: watch-fb-1 pushed a60c03e0 (observer id replaces Fresh; bfcache restore is a discontinuity; last-retry replacement is a gap; waiter Set; watch.js embedded with Jest tests). Read the Go diff; re-ran go test -run Watch: ok. Worker's real-Chrome bfcache test passes and logs pageshow.persisted=[false,true]. Ready to merge.
