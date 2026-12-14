@@ -63,3 +63,9 @@ Decision: dedupe the replay per tab with a mark of (newest recorded `Ts`, count 
 *collector-fb-1*
 
 Decision: the mark is kept across a detach of a still-listed tab (that is the reattach case) and deleted when the target is no longer listed, so it doesn't leak for closed tabs. It lives on the Collector under `c.mu`, next to the console ring, rather than on `tabColl` (which dies with the detach).
+
+#### 2026-12-14T23:06:36Z
+
+*collector-fb-1*
+
+Decision: kept the changeset a patch and added one sentence about the replay not being recorded twice.
