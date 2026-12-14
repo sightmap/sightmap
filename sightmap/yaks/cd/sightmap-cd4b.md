@@ -117,3 +117,18 @@ Decisions taken by the herd (flagged to Joel):
 - 609: `--count N` keeps "passes once N match"; docs say so and show the `--for` follow-up (Clint's wording).
 - 612/609: a zero/upper-bound count over a window the ring buffer has evicted from fails as inconclusive, for console and requests alike.
 - 620: new-tab auto-attach (Target.setAutoAttach) is not done here; document that a rule covers tabs open when added plus later tabs from the next poll; follow-up yak. `/inject` Origin gap: follow-up yak.
+
+#### 2026-12-14T22:56:10Z
+
+*herd-cd4b-review*
+
+Batch spawned (all `claude-sonnet-5-5`, base: each PR's current head on origin):
+
+- stack-fb-1 — PRs 605–612 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALatJ5IBxBCA0aLJyrhJPreUvVwLftHG)
+- settle-fb-1 — PR 614 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALatlZIBxBCA0aLJyrhJPreUvVwLftHG)
+- collector-fb-1 — PR 616 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALauApIBxBCA0aLJyrhJPreUvVwLftHG)
+- stop-fb-1 — PR 618 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALaucJIBxBCA0aLJyrhJPreUvVwLftHG)
+- intercept-fb-1 — PR 620 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALau35IBxBCA0aLJyrhJPreUvVwLftHG)
+- watch-fb-1 — PR 622 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALav4ZIBxBCA0aLJyrhJPreUvVwLftHG)
+
+Follow-ups filed: sightmap-81ac (intercept new-tab auto-attach), sightmap-3529 (/inject Origin check).
