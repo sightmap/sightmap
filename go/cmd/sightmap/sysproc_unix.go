@@ -3,7 +3,6 @@
 package main
 
 import (
-	"os"
 	"os/exec"
 	"syscall"
 	"time"
@@ -32,21 +31,6 @@ func terminateGroup(pgid int) error {
 // killGroup sends SIGKILL to an entire process group.
 func killGroup(pgid int) error {
 	return syscall.Kill(-pgid, syscall.SIGKILL)
-}
-
-// profilePIDs lists the processes started with --user-data-dir equal to
-// profilePath, read from every process's argv (ps) and compared exactly, not as
-// a substring: another session's profile that merely starts with the same
-// characters is not this one. Best-effort: a ps failure means none.
-func profilePIDs(profilePath string) []int {
-	if profilePath == "" {
-		return nil
-	}
-	out, err := exec.Command("ps", "-axww", "-o", "pid=,args=").Output()
-	if err != nil {
-		return nil
-	}
-	return pidsUsingProfile(parsePS(string(out)), profilePath, os.Getpid())
 }
 
 // reapByProfile force-terminates the processes whose --user-data-dir is exactly
