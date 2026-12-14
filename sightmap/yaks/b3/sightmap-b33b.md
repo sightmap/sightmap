@@ -57,3 +57,9 @@ Pushed `c8edece9` to `fix/collector-closed-conn`:
 *collector-fb-1*
 
 Decision: dedupe the replay per tab with a mark of (newest recorded `Ts`, count of entries by level+text at exactly that `Ts`), armed on each attach. A replayed entry is dropped if older than the mark, or at the mark with count left. Anything newer is recorded, so outage messages still arrive. Edge case: identical messages in the same millisecond. Counting keeps a legitimate repeat in that millisecond (two `console.log("x")` in one tick) from collapsing, as a bare "not newer" would. The residual gap is that a message logged in the mark's millisecond during the outage, with the same level and text as one already recorded at that millisecond, is mistaken for the replay and dropped. Another gap is that Chrome's replay is bounded, so entries it no longer stores can't be recovered. `Ts` is `int64(timestamp)` in ms, as already parsed.
+
+#### 2026-12-14T23:06:35Z
+
+*collector-fb-1*
+
+Decision: the mark is kept across a detach of a still-listed tab (that is the reattach case) and deleted when the target is no longer listed, so it doesn't leak for closed tabs. It lives on the Collector under `c.mu`, next to the console ring, rather than on `tabColl` (which dies with the detach).
