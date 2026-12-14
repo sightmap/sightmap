@@ -44,3 +44,15 @@ PR #611 opened (browser-verbs/storage), in GitHub stack #613 on origin/main 6be5
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker stack-fb-1 addresses Clint's and Indent's review feedback on PR #611 as a follow-up commit on its branch, restacked with gh stack. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., skills drift check, plus the new CI-run unit tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:52:16Z
+
+*stack-fb-1*
+
+Milestone: #611 follow-up committed as e6774ea6 on `browser-verbs/storage` (not yet pushed).
+
+Done: docs intro and Steps list gain `storage`; `slices.Sort`; the page-side read collects into `Object.create(null)` (real-Chrome test with a `__proto__` key fails against a plain object, verified); `draft.` is the exact key only.
+
+Decision: the empty-segment rule is general, not just a trailing dot: any split that leaves an empty path segment (`draft.`, `a..b`) or an empty key (`.a`) is skipped in `storageRefs`, so a name is only read as the exact key or as a path with no empty parts. `a..b` still tries key `a.` with path `b` (a real key can end in a dot). Rejected: special-casing only a trailing dot, which would leave `a..b` falling back to key `a` with path `.b`.
+
+Decision: no new `sort` import work needed beyond the swap; `storageKeys` order is unchanged, and `Keys` from the page is still sorted for stable failure messages.
