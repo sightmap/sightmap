@@ -34,3 +34,18 @@ PR https://github.com/sightmap/sightmap/pull/614 is open and waiting on Joel's r
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker settle-fb-1 addresses Clint's and Indent's review feedback on PR #614 as a follow-up commit pushed to its branch. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., plus the new CI-run tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:03:17Z
+
+*settle-fb-1*
+
+Pushed 83c18022 to browser-verbs/settle-across-navigation (PR #614 review follow-up).
+
+- Decision: moved the retry loop out of `WaitSettled` into `settleLoop(ctx, budget, settleEnv{now, sleep, once})` so the budget behaviour is unit-testable with a fake clock and no Chrome. `WaitSettled` keeps its signature.
+- Decision: the retry pause is `min(50ms, remaining)` and the deadline is rechecked after the pause as well as before it. When the budget is spent the result is `{Quiet:false, Elapsed: total}` with a nil error, so `settleAfter` prints "still changing after Nms".
+- Decision: the first watch always runs, even with a zero budget, as before. Only retries are gated.
+- Decision: did not change `waitSettledOnce`'s own `max+5s` CDP timeout. The retry gate bounds the loop, and one watch is already capped by the budget it is given.
+- Decision: did not append a `## Review follow-up` section to the PR body (optional).
+- Checks: gofmt clean, go vet clean, go test ./... passes, skills regenerate with no drift, new unit tests pass.
+- Skipped: `SIGHTMAP_CHROME_E2E=1 go test ./browser -run Settle`. Chrome aborts at launch inside the Delta sandbox ("Chrome never wrote its DevToolsActivePort"; a direct launch gives Abort trap: 6), so all three Chrome settle tests time out at 60s. That is not caused by this change.
+- Friction: `yaks whoami --set` fails in the sandbox (cannot write the clone's git config), so I used the YAKS_ACTOR env var. The sandbox also blocks Chrome and unix sockets, so the first `go test ./...` showed `./device` probe failures that passed on the rerun.
