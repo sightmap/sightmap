@@ -441,6 +441,11 @@ session, or the `--times N` count runs out. They apply to requests made *after*
 `add` returns, so add the rule, then trigger the action. All three verbs are
 `browser run` steps, and `add` prints just the rule id on stdout.
 
+A rule applies at once to every tab open when it is added. A tab opened
+afterwards is covered from the collector's next tab poll, about 2 s later, so its
+very first requests can slip through. To cover a fresh tab's startup requests,
+open the tab first, then add the rule, then navigate or reload it.
+
 An intercepted request still appears in `network list`, with the status the page
 saw (`[AddTodo] POST … → 500 Internal Server Error (Fetch, intercepted)`), so
 read the outcome there or with `expect`. `--status` with no body answers

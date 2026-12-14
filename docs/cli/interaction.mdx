@@ -407,6 +407,10 @@ Makes a request fail, run slow, or answer with a stub, with no hook in the app. 
 
 Rules belong to the session. They survive navigation and new tabs, and last until the session ends, `intercept clear` removes them, or a `--times` count is spent. Rules apply to requests made after `add` returns. A request no rule names is never held up.
 
+<Note>
+A rule applies at once to every tab open when you add it. A tab opened afterwards is covered from the session's next tab poll, about 2 seconds later, so its very first requests can slip through. To cover a fresh tab's startup requests, open the tab first, then add the rule, then navigate or reload the tab.
+</Note>
+
 | Subcommand | Description |
 |------------|-------------|
 | `intercept add REQUEST [flags]` | Add a rule for a corpus request name; prints the rule's id on stdout |
