@@ -12,11 +12,11 @@ package browser
 // fulfills or fails it. With no rules left, Fetch is switched off and the
 // requests never pause at all.
 //
-// Two locks, never nested. rulesMu guards the rule table and is held only for
-// table reads and writes. fetchMu serialises enabling and disabling Fetch and IS
+// Two locks, never nested. interceptTable.mu guards the rule table and is held
+// only for table reads and writes. fetchMu serialises enabling and disabling Fetch and IS
 // held across CDP calls. The paused-request handler runs on the connection's read
 // loop, which is also what delivers a CDP command's response, so it may take
-// rulesMu but must never wait for fetchMu or make a CDP call itself.
+// the table lock but must never wait for fetchMu or make a CDP call itself.
 
 import (
 	"context"
@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -78,6 +79,9 @@ type InterceptRule struct {
 	// requests it is still holding. A rule that is merely spent leaves it open:
 	// its last request keeps its delay.
 	done chan struct{}
+	// inflight counts requests the rule took that have not been released yet.
+	// Guarded by interceptTable.mu.
+	inflight int
 }
 
 // NewInterceptRule validates spec and resolves what it names against corpus (nil
@@ -148,6 +152,8 @@ func (r *InterceptRule) normalize(hasBody bool) error {
 		return fmt.Errorf("nothing to do: pass --status, --body, --delay or --abort")
 	case !hasBody && r.ContentType != "":
 		return fmt.Errorf("--content-type describes a body: pass --body or --body-file with it")
+	case strings.ContainsAny(r.ContentType, "\r\n\x00"):
+		return fmt.Errorf("--content-type must be a single header line, got %q", r.ContentType)
 	}
 	if hasBody && r.Status == 0 {
 		r.Status = http.StatusOK
@@ -155,7 +161,7 @@ func (r *InterceptRule) normalize(hasBody bool) error {
 	if r.Status != 0 && !hasBody && bodyAllowed(r.Status) {
 		// An empty body would break a page that parses every answer as JSON; an
 		// error object gives it something to read.
-		msg, _ := json.Marshal(map[string]string{"error": http.StatusText(r.Status)})
+		msg, _ := json.Marshal(map[string]string{"error": statusPhrase(r.Status)})
 		r.Body = string(msg)
 	}
 	if r.Body != "" && r.ContentType == "" {
@@ -207,6 +213,10 @@ func (r *InterceptRule) matches(url, method string) bool {
 type interceptTable struct {
 	mu    sync.Mutex
 	rules []*InterceptRule
+	// spent are rules whose count ran out while requests they took are still
+	// waiting out a delay. They never match again, but clearing still reaches
+	// them, so a clear cuts those delays short.
+	spent []*InterceptRule
 	seq   int
 }
 
@@ -230,12 +240,14 @@ func (t *interceptTable) take(url, method string) (InterceptRule, bool) {
 			continue
 		}
 		r.Hits++
+		r.inflight++
 		got := *r
 		if r.Times > 0 {
 			r.Left--
 			got.Left = r.Left
 			if r.Left == 0 {
 				t.rules = slices.Delete(t.rules, i, i+1)
+				t.spent = append(t.spent, r)
 			}
 		}
 		return got, true
@@ -243,23 +255,49 @@ func (t *interceptTable) take(url, method string) (InterceptRule, bool) {
 	return InterceptRule{}, false
 }
 
+// settle records that a request the rule took has been released, and forgets a
+// spent rule once none of its requests are left.
+func (t *interceptTable) settle(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, r := range t.rules {
+		if r.ID == id {
+			r.inflight--
+			return
+		}
+	}
+	for i, r := range t.spent {
+		if r.ID == id {
+			if r.inflight--; r.inflight <= 0 {
+				t.spent = slices.Delete(t.spent, i, i+1)
+			}
+			return
+		}
+	}
+}
+
 // remove drops the rule with this ID, or every rule for "", and reports how many
-// went. Clearing a rule releases the requests it is delaying.
+// went. Clearing a rule releases the requests it is delaying, including those of
+// a rule whose count already ran out.
 func (t *interceptTable) remove(id string) int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	keep := t.rules[:0]
 	n := 0
-	for _, r := range t.rules {
-		if id == "" || r.ID == id {
-			close(r.done)
-			n++
-			continue
+	drop := func(rules []*InterceptRule) []*InterceptRule {
+		keep := rules[:0]
+		for _, r := range rules {
+			if id == "" || r.ID == id {
+				close(r.done)
+				n++
+				continue
+			}
+			keep = append(keep, r)
 		}
-		keep = append(keep, r)
+		clear(rules[len(keep):])
+		return keep
 	}
-	clear(t.rules[len(keep):])
-	t.rules = keep
+	t.rules = drop(t.rules)
+	t.spent = drop(t.spent)
 	return n
 }
 
@@ -447,6 +485,7 @@ func isPreflight(ev pausedRequest) bool {
 // answer carries out a matched rule on one paused request.
 func (c *Collector) answer(ctx context.Context, conn *CDPConn, ev pausedRequest, rule InterceptRule) {
 	defer c.unhold(ctx)
+	defer c.icpt.table.settle(rule.ID)
 	if rule.DelayMs > 0 {
 		t := time.NewTimer(time.Duration(rule.DelayMs) * time.Millisecond)
 		select {
@@ -461,29 +500,47 @@ func (c *Collector) answer(ctx context.Context, conn *CDPConn, ev pausedRequest,
 			return
 		}
 	}
+	var err error
 	switch {
 	case rule.Abort:
-		c.release(ctx, conn, "Fetch.failRequest", map[string]any{"requestId": ev.RequestID, "errorReason": "Failed"})
+		err = c.release(ctx, conn, "Fetch.failRequest", map[string]any{"requestId": ev.RequestID, "errorReason": "Failed"})
 	case rule.Status != 0:
 		code, headers, body := rule.fulfillment(ev.Request.Headers)
-		c.release(ctx, conn, "Fetch.fulfillRequest", map[string]any{
+		err = c.release(ctx, conn, "Fetch.fulfillRequest", map[string]any{
 			"requestId":       ev.RequestID,
 			"responseCode":    code,
-			"responsePhrase":  http.StatusText(code),
+			"responsePhrase":  statusPhrase(code),
 			"responseHeaders": headers,
 			"body":            base64.StdEncoding.EncodeToString(body),
 		})
 	default:
-		c.release(ctx, conn, "Fetch.continueRequest", map[string]any{"requestId": ev.RequestID})
+		err = c.release(ctx, conn, "Fetch.continueRequest", map[string]any{"requestId": ev.RequestID})
+	}
+	if err != nil && (rule.Abort || rule.Status != 0) {
+		// The browser refused the answer. A request left paused hangs for as long
+		// as the rule exists, so let the real one through instead.
+		fmt.Fprintf(os.Stderr, "[intercept] rule %s: %v; letting the request through\n", rule.ID, err)
+		_ = c.release(ctx, conn, "Fetch.continueRequest", map[string]any{"requestId": ev.RequestID})
 	}
 }
 
-// release sends the CDP command that frees a paused request. An error is not
-// recoverable here (the request is gone, or the connection is), so it is dropped.
-func (c *Collector) release(ctx context.Context, conn *CDPConn, method string, params map[string]any) {
+// statusPhrase is the reason phrase for a stubbed response. Chromium rejects an
+// empty one, and http.StatusText has none for codes such as 499.
+func statusPhrase(code int) string {
+	if p := http.StatusText(code); p != "" {
+		return p
+	}
+	return "Intercepted"
+}
+
+// release sends the CDP command that frees a paused request and returns its
+// error. A caller with a fallback uses it; otherwise it is not recoverable (the
+// request is gone, or the connection is).
+func (c *Collector) release(ctx context.Context, conn *CDPConn, method string, params map[string]any) error {
 	callCtx, cancel := context.WithTimeout(ctx, interceptCDPTimeout)
 	defer cancel()
-	_, _ = conn.call(callCtx, method, params)
+	_, err := conn.call(callCtx, method, params)
+	return err
 }
 
 type headerEntry struct {

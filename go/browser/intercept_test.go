@@ -267,10 +267,11 @@ type fetchBrowser struct {
 	t    *testing.T
 	addr string
 
-	mu    sync.Mutex
-	calls []fetchCall
-	ws    *websocket.Conn
-	wsMu  sync.Mutex
+	mu     sync.Mutex
+	calls  []fetchCall
+	reject map[string]string // method -> CDP error message to answer with
+	ws     *websocket.Conn
+	wsMu   sync.Mutex
 }
 
 type fetchCall struct {
@@ -313,8 +314,13 @@ func newFetchBrowser(t *testing.T) *fetchBrowser {
 				}
 				fb.mu.Lock()
 				fb.calls = append(fb.calls, fetchCall{req.Method, req.Params})
+				msg, rejected := fb.reject[req.Method]
 				fb.mu.Unlock()
-				reply, _ := json.Marshal(map[string]any{"id": req.ID, "result": map[string]any{}})
+				resp := map[string]any{"id": req.ID, "result": map[string]any{}}
+				if rejected {
+					resp = map[string]any{"id": req.ID, "error": map[string]any{"code": -32602, "message": msg}}
+				}
+				reply, _ := json.Marshal(resp)
 				fb.wsMu.Lock()
 				ws.WriteMessage(websocket.TextMessage, reply)
 				fb.wsMu.Unlock()
@@ -524,5 +530,107 @@ func TestInterceptMarksTheNetworkRecord(t *testing.T) {
 	}
 	if got[1].Intercepted {
 		t.Error("an untouched request must not be marked")
+	}
+}
+
+func (fb *fetchBrowser) rejectMethod(method, msg string) {
+	fb.mu.Lock()
+	defer fb.mu.Unlock()
+	if fb.reject == nil {
+		fb.reject = map[string]string{}
+	}
+	fb.reject[method] = msg
+}
+
+// A status with no standard reason phrase (499) must still send a nonempty one,
+// which Chromium requires.
+func TestInterceptStubWithUnnamedStatusSendsAPhrase(t *testing.T) {
+	c, fb := startInterceptCollector(t)
+	rule, err := NewInterceptRule(todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 499})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rule.Body == "" || strings.Contains(rule.Body, `""`) {
+		t.Errorf("default body for 499 = %q, want a nonempty error message", rule.Body)
+	}
+	if _, err := c.AddIntercept(context.Background(), rule); err != nil {
+		t.Fatal(err)
+	}
+	fb.pause("odd", "POST", "http://app.test/api/todos")
+	waitFor(t, func() bool { return len(fb.callsTo("Fetch.fulfillRequest")) == 1 }, "the stub answered")
+	if p, _ := fb.callsTo("Fetch.fulfillRequest")[0].Params["responsePhrase"].(string); p == "" {
+		t.Error("responsePhrase is empty: Chromium rejects that and the request stays paused")
+	}
+}
+
+// If the browser refuses the stub anyway, the request goes through instead of
+// staying paused for as long as the rule exists.
+func TestInterceptRefusedAnswerLetsTheRequestThrough(t *testing.T) {
+	c, fb := startInterceptCollector(t)
+	fb.rejectMethod("Fetch.fulfillRequest", "Invalid parameters")
+	rule, _ := NewInterceptRule(todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 500})
+	if _, err := c.AddIntercept(context.Background(), rule); err != nil {
+		t.Fatal(err)
+	}
+	fb.pause("refused", "POST", "http://app.test/api/todos")
+	waitFor(t, func() bool { return len(fb.callsTo("Fetch.continueRequest")) == 1 }, "the refused stub fell back to continueRequest")
+	waitFor(t, func() bool { return c.icpt.held.Load() == 0 }, "the request is no longer held")
+}
+
+func TestInterceptRuleRejectsHeaderInjectionInContentType(t *testing.T) {
+	_, err := NewInterceptRule(nil, InterceptSpec{URL: "/x", Body: strp("x"), ContentType: "text/plain\r\nX-Evil: 1"})
+	if err == nil {
+		t.Fatal("a content type with a line break was accepted")
+	}
+}
+
+// A rule with --times that runs out while its last request is still waiting out
+// a delay is no longer in the table, but clearing must still cancel that wait.
+func TestInterceptClearCancelsTheDelayOfASpentRule(t *testing.T) {
+	c, fb := startInterceptCollector(t)
+	ctx := context.Background()
+	rule, _ := NewInterceptRule(todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 500, DelayMs: 60_000, Times: 1})
+	if _, err := c.AddIntercept(ctx, rule); err != nil {
+		t.Fatal(err)
+	}
+	fb.pause("last", "POST", "http://app.test/api/todos")
+	waitFor(t, func() bool { return c.icpt.held.Load() == 1 }, "the request is held")
+	if len(c.Intercepts()) != 0 {
+		t.Fatal("a spent rule must not be listed or match again")
+	}
+	if n, err := c.ClearIntercepts(ctx, rule.ID); err != nil || n != 1 {
+		t.Fatalf("ClearIntercepts(%s) = %d, %v; want the spent rule found", rule.ID, n, err)
+	}
+	waitFor(t, func() bool { return len(fb.callsTo("Fetch.continueRequest")) == 1 }, "the clear released the delayed request")
+	if n := len(fb.callsTo("Fetch.fulfillRequest")); n != 0 {
+		t.Errorf("the stub was applied after the user cleared the rule (%d fulfills)", n)
+	}
+	// And a spent rule never matches again.
+	fb.pause("after", "POST", "http://app.test/api/todos")
+	waitFor(t, func() bool { return len(fb.callsTo("Fetch.continueRequest")) == 2 }, "a later request passes")
+}
+
+func TestInterceptClearAllReachesSpentRules(t *testing.T) {
+	var tab interceptTable
+	r, _ := NewInterceptRule(nil, InterceptSpec{URL: "/x", Status: 500, DelayMs: 1000, Times: 1})
+	tab.add(r)
+	if _, ok := tab.take("http://a.test/x", "GET"); !ok {
+		t.Fatal("first match")
+	}
+	if n := tab.remove(""); n != 1 {
+		t.Fatalf("remove all = %d, want the spent rule", n)
+	}
+	select {
+	case <-r.done:
+	default:
+		t.Error("clear-all did not signal the spent rule's request")
+	}
+	// A spent rule with nothing in flight is forgotten once its request settles.
+	r2, _ := NewInterceptRule(nil, InterceptSpec{URL: "/y", Status: 500, Times: 1})
+	tab.add(r2)
+	tab.take("http://a.test/y", "GET")
+	tab.settle(r2.ID)
+	if n := tab.remove(""); n != 0 {
+		t.Errorf("a settled spent rule was still held (%d)", n)
 	}
 }
