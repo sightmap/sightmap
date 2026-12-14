@@ -51,3 +51,9 @@ Pushed `c8edece9` to `fix/collector-closed-conn`:
 - Chrome test asserts `on-b` and `after-reattach` are recorded exactly once;
 - `detachTabs(listed)` has no callback now;
 - the collector tests use `waitFor`.
+
+#### 2026-12-14T23:06:34Z
+
+*collector-fb-1*
+
+Decision: dedupe the replay per tab with a mark of (newest recorded `Ts`, count of entries by level+text at exactly that `Ts`), armed on each attach. A replayed entry is dropped if older than the mark, or at the mark with count left. Anything newer is recorded, so outage messages still arrive. Edge case: identical messages in the same millisecond. Counting keeps a legitimate repeat in that millisecond (two `console.log("x")` in one tick) from collapsing, as a bare "not newer" would. The residual gap is that a message logged in the mark's millisecond during the outage, with the same level and text as one already recorded at that millisecond, is mistaken for the replay and dropped. Another gap is that Chrome's replay is bounded, so entries it no longer stores can't be recovered. `Ts` is `int64(timestamp)` in ms, as already parsed.
