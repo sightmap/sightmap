@@ -327,6 +327,31 @@ sightmap browser expect Toast --no-text Error              # no match's text con
 - `browser eval` prints a one-line `hint:` on stderr when its script reads component
   state, waits, or synthesizes clicks and keys: the verb that does it instead.
 
+## Recording state over time: `browser watch`
+
+`browser watch QUERY... [--props a,b] [--props-for QUERY=c,d] [--for 60s]` stays attached and prints a JSON line each
+time the queries' matches change: `{"at":ms,"start":true}`, then `{"at":ms,"query":"Q","rows":[{…}]}`
+for every query and afterwards only the ones that changed, `{"at":ms,"gap":true,"reason":"…"}`
+once per outage when the page cannot be read (every query is printed again after one),
+and `{"at":ms,"end":true}` on SIGINT/SIGTERM or `--for`. `gap` and `end` carry `"last":ms`, the
+midpoint of the last successful read: end a coverage interval there, not at the failure or the stop. Use it to **record a session's
+component state** for later review, with the page saying when it changed, so it sees
+states a poll period would skip and costs one extraction per change, not a process per read.
+
+```bash
+sightmap browser watch IssueRow 'Toast' --props identifier,group,text,value --for 2m > state.jsonl &
+```
+
+- It is not for waiting or checking: that is `expect` (it exits when the condition holds or
+  fails). It is not a single read: that is `get`.
+- `rows` is each query's matches in document order; `[]` means the query was read and matched
+  nothing. `--props` is shared by all queries (`--props-for QUERY=a,b` adds to it for one query); `text`, `value` (typed into a control),
+  `visible` and `focused` work as in `get`.
+- A sample marked `"fresh":true` (with `"prev":ms`, the last good read before it) follows a discontinuity:
+  the first read, the first after a gap, or a replaced document (a reload), even with equal rows. Never
+  derive an appear, vanish or change across it. Ordinary samples carry neither field.
+- A state shorter than one read (tens of milliseconds) can be missed; every longer one is sampled.
+
 ## Journeys as scripts: `browser run`
 
 A journey you will check more than once (after each change, before each commit) goes in a
