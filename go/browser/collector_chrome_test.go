@@ -20,6 +20,17 @@ func consoleTexts(c *Collector) []string {
 	return out
 }
 
+// count is how many of texts equal text.
+func count(texts []string, text string) int {
+	n := 0
+	for _, t := range texts {
+		if t == text {
+			n++
+		}
+	}
+	return n
+}
+
 // TestCollector_RecordsThroughNavigationAndReattach_Chrome checks against a real
 // Chrome that the collector keeps recording a tab's console and network
 //
@@ -97,10 +108,19 @@ func TestCollector_RecordsThroughNavigationAndReattach_Chrome(t *testing.T) {
 	// The collector's connection ends; the tab is still open.
 	first.Close()
 	until("tab was not reattached on a new connection", func() bool { _, conn := attached(); return conn != nil && conn != first })
+	// Same document, so Chrome still holds its console messages and Runtime.enable
+	// on the new connection replays them. Entries recorded before the drop must
+	// not be recorded again. The replay and this message share one event channel,
+	// so once the message is recorded the replay has been processed.
+	logAndExpect("after-reattach", "after the connection was closed")
+	for _, text := range []string{"on-b", "after-reattach"} {
+		if n := count(consoleTexts(c), text); n != 1 {
+			t.Errorf("console %q recorded %d times after the reattach, want once (all: %q)", text, n, consoleTexts(c))
+		}
+	}
 	if err := NavigateAndWait(ctx, driver, siteA); err != nil {
 		t.Fatal(err)
 	}
-	logAndExpect("after-reattach", "after the connection was closed")
 	until("network of the page loaded after reattach not recorded", func() bool {
 		reqs, _ := c.Network(NetworkFilter{ResourceType: "document", URLSubstr: "127.0.0.1:" + port})
 		return len(reqs) >= 2 // siteA before the close and again after

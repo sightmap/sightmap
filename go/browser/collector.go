@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -70,8 +71,11 @@ type Collector struct {
 	// ordered by Index. static holds requests of a static resource type that have
 	// not failed (see inStaticRing); network holds everything else. A record moves
 	// between them when its response or failure settles which it belongs to.
-	network        []networkRecord
-	static         []networkRecord
+	network []networkRecord
+	static  []networkRecord
+	// consoleMarks is, per tab, the newest console entry recorded and what
+	// attachTab must not record again when Chrome replays it; see consoleMark.
+	consoleMarks   map[string]*consoleMark
 	nextConsole    int
 	nextNetwork    int
 	consoleDropped int
@@ -131,17 +135,41 @@ type tabColl struct {
 	cancel context.CancelFunc
 }
 
+// consoleMark is what the collector remembers of one tab's console so that the
+// replay Chrome sends on every Runtime.enable does not record an entry twice.
+// A tab's connection can end and be replaced while the page lives on; the new
+// session's Runtime.enable then replays every message the renderer still stores,
+// those logged before the drop and those logged during the outage alike.
+//
+// The mark is the newest timestamp recorded for the tab (Message.Ts, in
+// milliseconds) and seen counts the entries recorded at exactly that timestamp,
+// by level and text. On attach, skip is armed with a copy of seen. A replayed
+// entry is then dropped when it is older than the mark, or at the mark with
+// budget left in skip; anything newer is recorded, which is how messages from
+// the outage still arrive. Counting rather than a bare "not newer" keeps two
+// distinct messages logged in the same millisecond from losing the second to a
+// drop between them, and a repeat of the same text in that millisecond from
+// being collapsed. What it cannot tell apart is a replay missing from Chrome
+// (it keeps a bounded number of messages) from entries that were never
+// recorded; those at the mark are skipped by count, not recovered.
+type consoleMark struct {
+	ts   int64
+	seen map[string]int
+	skip map[string]int
+}
+
 // NewCollector creates a collector for the Chrome session at addr (host:port).
 // Call Start to begin capturing and Stop to tear down.
 func NewCollector(addr string) *Collector {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Collector{
-		addr:       addr,
-		maxEntries: DefaultMaxEntries,
-		maxStatic:  DefaultMaxStatic,
-		tabs:       make(map[string]*tabColl),
-		ctx:        ctx,
-		cancel:     cancel,
+		addr:         addr,
+		maxEntries:   DefaultMaxEntries,
+		maxStatic:    DefaultMaxStatic,
+		tabs:         make(map[string]*tabColl),
+		consoleMarks: make(map[string]*consoleMark),
+		ctx:          ctx,
+		cancel:       cancel,
 	}
 }
 
@@ -262,15 +290,7 @@ func (c *Collector) syncTabs() {
 	// connection is open. A tab that closed, or whose connection ended under us
 	// (machine sleep, Chrome closing the socket, a renderer swap), is detached;
 	// the attach pass below then picks a still-listed one up again.
-	c.detachTabs(func(id string, tc *tabColl) (reason string, detach bool) {
-		switch {
-		case !listed[id]:
-			return "", true
-		case tc.conn.isClosed():
-			return "connection closed", true
-		}
-		return "", false
-	})
+	c.detachTabs(listed)
 	for _, t := range tabs {
 		c.tabsMu.Lock()
 		_, attached := c.tabs[t.TargetID]
@@ -281,22 +301,24 @@ func (c *Collector) syncTabs() {
 	}
 }
 
-// detachTabs drops every attached tab for which drop reports true: it stops the
-// tab's drain, closes its connection, and forgets the persistent scripts
-// applied through it, so a later attach of the same target applies them again
-// (applyScriptsToTab skips a tab that still has a cdpID). A non-empty reason is
-// logged: a tab that simply closed is routine, one whose connection ended is
-// the collector going deaf, and must not happen silently.
-func (c *Collector) detachTabs(drop func(id string, tc *tabColl) (reason string, detach bool)) {
+// detachTabs drops every attached tab that is no longer listed or whose
+// connection has closed: it stops the tab's drain, closes its connection, and
+// forgets the persistent scripts applied through it, so a later attach of the
+// same target applies them again (applyScriptsToTab skips a tab that still has a
+// cdpID). A tab whose connection ended is the collector going deaf, and must not
+// happen silently, so it is logged; one that simply closed is routine. The
+// console mark of a closed tab goes with it, but a still-listed one keeps it for
+// the reattach that follows (see consoleMark).
+func (c *Collector) detachTabs(listed map[string]bool) {
 	var gone []string
 	c.tabsMu.Lock()
 	for id, tc := range c.tabs {
-		reason, detach := drop(id, tc)
-		if !detach {
+		switch {
+		case !listed[id]:
+		case tc.conn.isClosed():
+			fmt.Fprintf(os.Stderr, "[collector] tab %s detached: connection closed; will reattach\n", id)
+		default:
 			continue
-		}
-		if reason != "" {
-			fmt.Fprintf(os.Stderr, "[collector] tab %s detached: %s; will reattach\n", id, reason)
 		}
 		tc.cancel()
 		tc.conn.Close()
@@ -307,6 +329,13 @@ func (c *Collector) detachTabs(drop func(id string, tc *tabColl) (reason string,
 	if len(gone) == 0 {
 		return
 	}
+	c.mu.Lock()
+	for _, id := range gone {
+		if !listed[id] {
+			delete(c.consoleMarks, id)
+		}
+	}
+	c.mu.Unlock()
 	// Not nested in tabsMu: scriptsMu is held across CDP calls elsewhere, and
 	// its order relative to tabsMu is scriptsMu then tabsMu.
 	c.scriptsMu.Lock()
@@ -325,6 +354,7 @@ func (c *Collector) attachTab(tabID string) {
 	}
 	ctx, cancel := context.WithCancel(c.ctx)
 
+	c.armConsoleReplay(tabID)
 	consoleCh := conn.Subscribe("Runtime.consoleAPICalled")
 	excCh := conn.Subscribe("Runtime.exceptionThrown")
 	reqCh := conn.Subscribe("Network.requestWillBeSent")
@@ -414,9 +444,42 @@ func (c *Collector) drain(ctx context.Context, tabID string, conn *CDPConn, cons
 	}
 }
 
+// armConsoleReplay prepares the tab's mark for the replay its Runtime.enable is
+// about to trigger: everything recorded at the mark may arrive once more.
+func (c *Collector) armConsoleReplay(tabID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if m := c.consoleMarks[tabID]; m != nil {
+		m.skip = maps.Clone(m.seen)
+	}
+}
+
+// isReplay reports whether e, an entry of the tab e.Tab, was already recorded
+// and is being delivered again; otherwise it moves the tab's mark past e.
+// c.mu must be held.
+func (c *Collector) isReplay(e sightmap.Message) bool {
+	key := e.Level + "\x00" + e.Text
+	m := c.consoleMarks[e.Tab]
+	switch {
+	case m == nil || e.Ts > m.ts:
+		c.consoleMarks[e.Tab] = &consoleMark{ts: e.Ts, seen: map[string]int{key: 1}}
+	case e.Ts < m.ts:
+		return true
+	case m.skip[key] > 0:
+		m.skip[key]--
+		return true
+	default:
+		m.seen[key]++
+	}
+	return false
+}
+
 func (c *Collector) addConsole(e sightmap.Message) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if e.Tab != "" && c.isReplay(e) {
+		return
+	}
 	e.Index = c.nextConsole
 	c.nextConsole++
 	c.console = append(c.console, e)

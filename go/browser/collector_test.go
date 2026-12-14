@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -284,23 +285,10 @@ func consoleLog(text string) map[string]any {
 	}
 }
 
-// waitForConsole blocks until the collector has recorded a console entry with
-// text, and fails with why if none arrives.
-func waitForConsole(t *testing.T, c *Collector, text, why string) {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		entries, _ := c.Console(ConsoleFilter{})
-		for _, e := range entries {
-			if e.Text == text {
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%s: console %q never recorded", why, text)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+// consoleHas reports whether the collector has recorded a console entry with
+// text.
+func consoleHas(c *Collector, text string) bool {
+	return slices.Contains(consoleTexts(c), text)
 }
 
 // TestCollector_ReattachesAfterConnectionCloses pins that a tab whose CDP
@@ -324,23 +312,15 @@ func TestCollector_ReattachesAfterConnectionCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.emit(t, "Runtime.consoleAPICalled", consoleLog("before"))
-	waitForConsole(t, c, "before", "a healthy connection")
+	waitFor(t, func() bool { return consoleHas(c, "before") }, "console \"before\" on a healthy connection")
 
 	// The websocket ends; the target is still listed.
 	b.dropSocket(t)
-	deadline := time.Now().Add(3 * time.Second)
-	for {
+	waitFor(t, func() bool {
 		c.tabsMu.Lock()
-		closed := c.tabs["tab-1"].conn.isClosed()
-		c.tabsMu.Unlock()
-		if closed {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the collector's connection never noticed the websocket ended")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		defer c.tabsMu.Unlock()
+		return c.tabs["tab-1"].conn.isClosed()
+	}, "the collector's connection to notice the websocket ended")
 
 	c.syncTabs()
 	waitForTabs(t, c, 1, "tab was not reattached after its connection closed")
@@ -348,7 +328,7 @@ func TestCollector_ReattachesAfterConnectionCloses(t *testing.T) {
 		t.Fatalf("websockets opened = %d, want 2 (one per attach)", got)
 	}
 	b.emit(t, "Runtime.consoleAPICalled", consoleLog("after"))
-	waitForConsole(t, c, "after", "recording did not resume on the new connection")
+	waitFor(t, func() bool { return consoleHas(c, "after") }, "console \"after\": recording did not resume on the new connection")
 
 	// The script was registered on the new connection, and the registry counts
 	// the tab once.
@@ -363,6 +343,44 @@ func TestCollector_ReattachesAfterConnectionCloses(t *testing.T) {
 	c.syncTabs()
 	if got := b.socketCount(); got != 2 {
 		t.Errorf("websockets opened = %d after a sync with nothing wrong, want 2", got)
+	}
+}
+
+// TestCollector_ReattachDoesNotRecordReplayedConsoleTwice pins that the console
+// replay a new session's Runtime.enable triggers adds nothing for entries the
+// collector already holds, while messages logged during the outage, which only
+// the replay delivers, are recorded once.
+func TestCollector_ReattachDoesNotRecordReplayedConsoleTwice(t *testing.T) {
+	b := newTabBrowser(t, &cdpRecorder{})
+	c := NewCollector(b.addr)
+	t.Cleanup(c.Stop)
+
+	c.syncTabs()
+	waitForTabs(t, c, 1, "collector never attached the fake tab")
+	b.log(t, 1000, "once")
+	// Two messages in one millisecond, and a repeat of the second.
+	b.log(t, 2000, "twin-a")
+	b.log(t, 2000, "twin-b")
+	b.log(t, 2000, "twin-b")
+	waitFor(t, func() bool { return len(consoleTexts(c)) == 4 }, "the four live messages")
+
+	b.dropSocket(t)
+	waitFor(t, func() bool {
+		c.tabsMu.Lock()
+		defer c.tabsMu.Unlock()
+		return c.tabs["tab-1"].conn.isClosed()
+	}, "the collector's connection to notice the websocket ended")
+	b.logWhileDown(3000, "during-outage")
+
+	c.syncTabs()
+	waitForTabs(t, c, 1, "tab was not reattached after its connection closed")
+	b.log(t, 4000, "after")
+	waitFor(t, func() bool { return consoleHas(c, "after") }, "console \"after\" on the new connection")
+
+	// The replay precedes "after" on the new connection, so it has been handled.
+	want := []string{"once", "twin-a", "twin-b", "twin-b", "during-outage", "after"}
+	if got := consoleTexts(c); !slices.Equal(got, want) {
+		t.Errorf("console = %q, want %q", got, want)
 	}
 }
 
@@ -428,6 +446,30 @@ type tabBrowser struct {
 	mu       sync.Mutex
 	sockets  []*tabSocket // every websocket opened, oldest first
 	scriptID int
+	// stored is the console history the page keeps: Runtime.enable replays it,
+	// as Chrome replays the renderer's stored messages to a new session.
+	stored []map[string]any
+}
+
+// log records a console message in the page's stored history and, when a
+// collector connection is up, delivers it live.
+func (b *tabBrowser) log(t *testing.T, ts int64, text string) {
+	t.Helper()
+	ev := consoleLog(text)
+	ev["timestamp"] = ts
+	b.mu.Lock()
+	b.stored = append(b.stored, ev)
+	b.mu.Unlock()
+	b.emit(t, "Runtime.consoleAPICalled", ev)
+}
+
+// logWhileDown stores a message the page logged while no connection was up.
+func (b *tabBrowser) logWhileDown(ts int64, text string) {
+	ev := consoleLog(text)
+	ev["timestamp"] = ts
+	b.mu.Lock()
+	b.stored = append(b.stored, ev)
+	b.mu.Unlock()
 }
 
 type tabSocket struct {
@@ -504,6 +546,17 @@ func newTabBrowser(t *testing.T, rec *cdpRecorder) *tabBrowser {
 				reply, _ := json.Marshal(map[string]any{"id": req.ID, "result": result})
 				if sock.write(reply) != nil {
 					return
+				}
+				if req.Method == "Runtime.enable" {
+					b.mu.Lock()
+					stored := slices.Clone(b.stored)
+					b.mu.Unlock()
+					for _, ev := range stored {
+						msg, _ := json.Marshal(map[string]any{"method": "Runtime.consoleAPICalled", "params": ev})
+						if sock.write(msg) != nil {
+							return
+						}
+					}
 				}
 			}
 		}()
