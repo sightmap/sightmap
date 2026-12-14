@@ -1,7 +1,7 @@
 ---
 id: sightmap-efda
 title: 'browser: intercept corpus-named requests (fail, delay, stub)'
-status: hairy
+status: shaving
 type: feature
 priority: 3
 created: '2026-12-13T17:34:10Z'
@@ -28,3 +28,9 @@ sightmap browser intercept clear [ID]
 - All three verbs are also `browser run` steps. `add` prints only the rule id on stdout.
 
 Issue and PR carry the design and the proof (unit tests plus real-Chrome tests under SIGHTMAP_CHROME_E2E=1).
+
+#### 2026-12-14T20:41:49Z
+
+*signals-design · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAJm69pIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
