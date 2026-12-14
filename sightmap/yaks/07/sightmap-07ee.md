@@ -61,3 +61,9 @@ Claim (herd-cd4b-review): worker stack-fb-1 addresses Clint's and Indent's revie
 *stack-fb-1*
 
 placeholder-do-not-use
+
+#### 2026-12-14T23:50:10Z
+
+*stack-fb-1*
+
+Correction: the note above reading "placeholder-do-not-use" was written by mistake while checking the yaks CLI. It carries no information; ignore it. The real #612 notes follow when that PR is worked.
