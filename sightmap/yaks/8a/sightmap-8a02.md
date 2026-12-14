@@ -1,7 +1,7 @@
 ---
 id: sightmap-8a02
 title: browser stop kills other sessions whose profile path has this one as a prefix
-status: hairy
+status: shaving
 type: bug
 priority: 3
 created: '2026-12-12T18:58:55Z'
@@ -18,3 +18,9 @@ runStop's fallback, reapByProfile and profileProcessAlive (go/cmd/sightmap/syspr
 *signals-design*
 
 Fixed in PR 618 (issue 617), not merged. reapByProfile/profileProcessAlive now list processes with ps and signal only those whose --user-data-dir equals the profile path exactly (go/cmd/sightmap/profile_match.go), instead of pkill/pgrep -f substring regex. Two real-process tests (todo vs todo-next, a.b vs aXb) fail on the old code and pass now; gofmt clean, go test ./... green, windows build ok. No other pkill/pgrep in go/.
+
+#### 2026-12-14T20:41:52Z
+
+*signals-design · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAJm69pIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
