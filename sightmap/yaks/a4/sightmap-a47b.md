@@ -18,3 +18,9 @@ Also: `get --props value` reads what is typed into a form control (on branches t
 - Not pushed to GitHub. It is in `local/integration` (merge commit 3ec7fc9f); the rebuilt binary is ~/.local/bin/sightmap-int.
 - Merging into local/integration conflicted in cmd_browser_state.go (other branches changed readState: value/HasValue, styles), cmd_browser.go (usage) and interaction.mdx; resolved by building on their extractMatchedPage/valueControl and keeping their `value` field.
 - Known limit: a state shorter than one read (tens of ms on a big page) can be missed.
+
+#### 2026-12-14T02:38:22Z
+
+*signals-design*
+
+Update after the recorder's additions: gap and end lines now carry "last" (midpoint of the last successful read), all samples of one read share one "at", and a repeatable --props-for QUERY=a,b adds properties per query. Current shas: branch browser-watch = 9d6468c6 (single signed-off commit, replaces 1cea1689); local/integration merge = be346666 (replaces 3ec7fc9f); binary ~/.local/bin/sightmap-int rebuilt from it.
