@@ -43,6 +43,11 @@ type componentState struct {
 	// a cleared input reads "" and a component with no control reads nothing.
 	Value    string `json:"-"`
 	HasValue bool   `json:"-"`
+	// DeclaresValue says the matched definition declares a `value` property. The
+	// corpus then owns that name even when it resolved to nothing (absent, or
+	// withheld by privacy), so the built-in never stands in for it
+	// (spec/v1/schema.md: SDKs prefer a declared `value`).
+	DeclaresValue bool `json:"-"`
 	// Box is the viewport bounding box in CSS pixels, nil when the tree carried
 	// none. It feeds the built-in x, y, width, height, right and bottom.
 	Box *sightmap.Bounds `json:"-"`
@@ -97,17 +102,28 @@ func readState(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q
 		cs := componentState{Props: page.props[n.Id], Text: n.Text, Visible: n.IsVisible, Box: n.Bounds}
 		if m := page.matches[n]; m != nil {
 			cs.Component = m.Name
+			cs.DeclaresValue = slices.Contains(m.Declared, "value")
 		}
-		if c := valueControl(n); c != nil {
-			// A masked or blocked control's value is the content SEP-0009 withholds.
-			if pr := page.privacyOf(c); pr != "block" && pr != "mask" {
-				cs.Value, cs.HasValue = c.Value, true
-			}
-		}
+		cs.Value, cs.HasValue = readValue(n, page.privacyOf)
 		cs.Focused = meta.FocusID != "" && containsID(n, meta.FocusID)
 		st.Nodes = append(st.Nodes, cs)
 	}
 	return st, nil
+}
+
+// readValue is the live value n reports, and whether it reports one: the value
+// of its control (see valueControl) unless nothing is there to read. A masked or
+// blocked control's value is the content SEP-0009 withholds, and a password
+// input's value is never read.
+func readValue(n *sightmap.ComponentNode, privacyOf func(*sightmap.ComponentNode) string) (string, bool) {
+	c := valueControl(n)
+	if c == nil || isPassword(c) {
+		return "", false
+	}
+	if pr := privacyOf(c); pr == "block" || pr == "mask" {
+		return "", false
+	}
+	return c.Value, true
 }
 
 // valueControl is the form control whose value n reports: n itself when it is
@@ -135,7 +151,8 @@ func valueControl(n *sightmap.ComponentNode) *sightmap.ComponentNode {
 var valueRoles = map[string]bool{"textbox": true, "searchbox": true, "combobox": true, "spinbutton": true, "slider": true}
 
 // nonValueInputs are the <input> types that have no value to read: their state
-// is `checked`, or they are buttons.
+// is `checked`, or they are buttons. (A password input has a value but never
+// reports it; see isPassword.)
 var nonValueInputs = map[string]bool{"checkbox": true, "radio": true, "button": true, "submit": true, "reset": true, "image": true, "hidden": true, "file": true}
 
 // isValueControl reports whether n is a form control with a live value: an
@@ -156,8 +173,24 @@ func isValueControl(n *sightmap.ComponentNode) bool {
 	case "input":
 		return !nonValueInputs[strings.ToLower(el.Attrs["type"])]
 	}
-	ce, has := el.Attrs["contenteditable"]
-	return has && strings.ToLower(ce) != "false"
+	// Only "", "true" and "plaintext-only" make an editing host; any other
+	// token ("false", or an invalid one like "off") inherits, so the element is
+	// not one and the search goes on into its children.
+	if ce, has := el.Attrs["contenteditable"]; has {
+		switch strings.ToLower(strings.TrimSpace(ce)) {
+		case "", "true", "plaintext-only":
+			return true
+		}
+	}
+	return false
+}
+
+// isPassword reports whether n is a password input. Its value is never read,
+// whatever Chrome puts in the AX value: that must not depend on the browser
+// masking what the user typed.
+func isPassword(n *sightmap.ComponentNode) bool {
+	el := n.Element
+	return el != nil && strings.EqualFold(el.Tag, "input") && strings.EqualFold(strings.TrimSpace(el.Attrs["type"]), "password")
 }
 
 // containsID reports whether id is n or one of its descendants: focus inside a
@@ -277,7 +310,7 @@ func project(n componentState, fields []string) map[string]any {
 		if _, own := n.Props["focused"]; n.Focused && !own {
 			out["focused"] = true
 		}
-		if _, own := n.Props["value"]; n.HasValue && n.Value != "" && !own {
+		if _, own := n.Props["value"]; n.HasValue && n.Value != "" && !own && !n.DeclaresValue {
 			out["value"] = clip(n.Value, 80)
 		}
 		return out
@@ -327,6 +360,9 @@ func field(n componentState, name string) (string, bool) {
 	case "focused":
 		return strconv.FormatBool(n.Focused), true
 	case "value":
+		if n.DeclaresValue {
+			return "", false
+		}
 		return n.Value, n.HasValue
 	}
 	if n.Box != nil {

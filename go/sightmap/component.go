@@ -73,6 +73,11 @@ type ComponentMatch struct {
 	// Watch reports whether Watched is non-empty.
 	Watch      bool
 	Properties []PropertyValue
+	// Declared names every property the matched definition declares, in
+	// declaration order, whether or not it resolved. Properties and Withheld
+	// say what became of each; this says what the corpus claims, so a consumer
+	// can tell a declared name that resolved to nothing from one never declared.
+	Declared []string
 	// Withheld names the declared properties that privacy withheld (SEP-0009),
 	// in declaration order. Like an unresolved one, a withheld property is absent
 	// from Properties. This tells the two apart for corpus tooling; what a

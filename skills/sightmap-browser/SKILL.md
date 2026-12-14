@@ -272,8 +272,10 @@ so nothing goes stale. Prefer queries on dynamic pages.
 
 Both take a component query and answer from the corpus: a component's **properties** are
 the ones its corpus entry extracts, plus built-ins: `text` (rendered text), `visible`,
-`focused` (keyboard focus is in it) and `value` (a form control's live value; a wrapper reads
-its first control; nothing under `privacy: mask|block`). Each match prints as one JSON line.
+`focused` (keyboard focus is in it) and `value` (a form control's live value; a
+select reads its selected option's text; a wrapper
+reads its first control; nothing under `privacy: mask|block`, or for a password input;
+a corpus `value` property, even one that resolves to nothing, takes the name). Each match prints as one JSON line.
 
 ```bash
 sightmap browser get 'IssueRow[identifier=WEB-143]'        # {"component":"IssueRow","group":"status:todo","identifier":"WEB-143","text":"…"}

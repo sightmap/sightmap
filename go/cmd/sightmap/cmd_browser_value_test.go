@@ -13,74 +13,145 @@ func ctrl(tag string, attrs map[string]string, role, value string, kids ...*sigh
 
 func TestValueControl(t *testing.T) {
 	input := ctrl("input", map[string]string{"type": "text"}, "textbox", "")
+	textarea := ctrl("textarea", nil, "", "")
+	editable := ctrl("div", map[string]string{"contenteditable": ""}, "generic", "x")
+	plain := ctrl("div", map[string]string{"contenteditable": "plaintext-only"}, "generic", "")
+	editTrue := ctrl("div", map[string]string{"contenteditable": "TRUE"}, "generic", "")
+	roleBox := ctrl("div", nil, "textbox", "x")
+	password := ctrl("input", map[string]string{"type": "password"}, "textbox", "hunter2")
+
+	// A wrapper reads its first descendant control; a frame's own document is skipped.
+	first := ctrl("input", map[string]string{"type": "text"}, "textbox", "a")
+	second := ctrl("input", map[string]string{"type": "text"}, "textbox", "b")
+	wrap := ctrl("label", nil, "generic", "", ctrl("span", nil, "generic", ""), first, second)
+	frame := ctrl("div", nil, "document", "", second)
+	frame.FrameURL = "http://x/frame"
+	inFrame := ctrl("iframe", nil, "Iframe", "", frame)
+
+	// contenteditable="off" is an invalid token, so it inherits: not an editing
+	// host, and the search goes on to the real input inside it.
+	inner := ctrl("input", map[string]string{"type": "text"}, "textbox", "real")
+	offWrap := ctrl("div", map[string]string{"contenteditable": "off"}, "generic", "", inner)
+	falseWrap := ctrl("div", map[string]string{"contenteditable": "false"}, "generic", "", inner)
+	offAlone := ctrl("div", map[string]string{"contenteditable": "off"}, "generic", "")
+
 	cases := []struct {
 		name string
 		n    *sightmap.ComponentNode
 		want *sightmap.ComponentNode // nil: none
 	}{
 		{"empty text input still has a value", input, input},
-		{"textarea", ctrl("textarea", nil, "", ""), nil}, // want set below
+		{"textarea", textarea, textarea},
 		{"checkbox has none", ctrl("input", map[string]string{"type": "checkbox"}, "checkbox", ""), nil},
 		{"button has none", ctrl("button", nil, "button", ""), nil},
 		{"plain div has none", ctrl("div", nil, "generic", ""), nil},
+		{"contenteditable attribute alone", editable, editable},
+		{"contenteditable=plaintext-only", plain, plain},
+		{"contenteditable=true, any case", editTrue, editTrue},
+		{"textbox role", roleBox, roleBox},
+		{"contenteditable=false is no host", ctrl("div", map[string]string{"contenteditable": "false"}, "generic", ""), nil},
+		{"contenteditable=off is no host", offAlone, nil},
+		{"contenteditable=off wrapper reaches its input", offWrap, inner},
+		{"contenteditable=false wrapper reaches its input", falseWrap, inner},
+		{"wrapper reads its first control", wrap, first},
+		{"a frame boundary is not crossed", inFrame, nil},
 	}
-	cases[1].want = cases[1].n
 	for _, c := range cases {
 		if got := valueControl(c.n); got != c.want {
 			t.Errorf("%s: valueControl = %v, want %v", c.name, got, c.want)
 		}
 	}
-	// contenteditable, by attribute and by role
-	for _, n := range []*sightmap.ComponentNode{
-		ctrl("div", map[string]string{"contenteditable": ""}, "generic", "x"),
-		ctrl("div", map[string]string{"contenteditable": "plaintext-only"}, "generic", ""),
-		ctrl("div", nil, "textbox", "x"),
-	} {
-		if valueControl(n) != n {
-			t.Errorf("%v: not read as a value control", n.Element.Attrs)
+	// A password input is still the control (a wrapper must not fall through to
+	// a later one), but readValue never reads it.
+	if valueControl(password) != password {
+		t.Error("password input is not the control")
+	}
+}
+
+func TestReadValue(t *testing.T) {
+	none := func(*sightmap.ComponentNode) string { return "" }
+	with := func(p string) func(*sightmap.ComponentNode) string {
+		return func(*sightmap.ComponentNode) string { return p }
+	}
+	text := func(v string) *sightmap.ComponentNode {
+		return ctrl("input", map[string]string{"type": "text"}, "textbox", v)
+	}
+	password := ctrl("input", map[string]string{"type": "password"}, "textbox", "hunter2")
+	// Whatever Chrome reports for a password's AX value, it is never read.
+	maskedByChrome := ctrl("input", map[string]string{"type": "PASSWORD"}, "textbox", "\u2022\u2022\u2022")
+	wrapPassword := ctrl("label", nil, "generic", "", password, text("next"))
+
+	cases := []struct {
+		name    string
+		n       *sightmap.ComponentNode
+		privacy func(*sightmap.ComponentNode) string
+		want    string
+		wantOK  bool
+	}{
+		{"text input", text("hi"), none, "hi", true},
+		{"cleared input reads empty", text(""), none, "", true},
+		{"unmask", text("hi"), with("unmask"), "hi", true},
+		{"mask withholds", text("hi"), with("mask"), "", false},
+		{"block withholds", text("hi"), with("block"), "", false},
+		{"password reads nothing", password, none, "", false},
+		{"password reads nothing, any case", maskedByChrome, none, "", false},
+		{"wrapper of a password reads nothing, not the next control", wrapPassword, none, "", false},
+		{"no control", ctrl("div", nil, "generic", ""), none, "", false},
+	}
+	for _, c := range cases {
+		got, ok := readValue(c.n, c.privacy)
+		if got != c.want || ok != c.wantOK {
+			t.Errorf("%s: readValue = %q, %v; want %q, %v", c.name, got, ok, c.want, c.wantOK)
 		}
-	}
-	if valueControl(ctrl("div", map[string]string{"contenteditable": "false"}, "generic", "")) != nil {
-		t.Error("contenteditable=false read as a value control")
-	}
-	// A wrapper reads its first descendant control; a frame's own document is skipped.
-	first := ctrl("input", map[string]string{"type": "text"}, "textbox", "a")
-	second := ctrl("input", map[string]string{"type": "text"}, "textbox", "b")
-	wrap := ctrl("label", nil, "generic", "", ctrl("span", nil, "generic", ""), first, second)
-	if valueControl(wrap) != first {
-		t.Error("wrapper did not read its first control")
-	}
-	frame := ctrl("div", nil, "document", "", second)
-	frame.FrameURL = "http://x/frame"
-	if valueControl(ctrl("iframe", nil, "Iframe", "", frame)) != nil {
-		t.Error("value read through a frame boundary")
 	}
 }
 
 func TestValueField(t *testing.T) {
-	has := componentState{Value: "", HasValue: true}
-	if v, ok := field(has, "value"); !ok || v != "" {
-		t.Errorf("cleared control: field = %q, %v; want \"\", true", v, ok)
+	cleared := componentState{Value: "", HasValue: true}
+	live := componentState{Value: "live", HasValue: true}
+	cases := []struct {
+		name   string
+		n      componentState
+		want   string
+		wantOK bool
+	}{
+		{"cleared control reads empty", cleared, "", true},
+		{"no control reads nothing", componentState{}, "", false},
+		{"the corpus wins over the built-in", componentState{Props: map[string]string{"value": "from-corpus"}, Value: "live", HasValue: true}, "from-corpus", true},
+		{"a declared value that resolved to nothing is not the built-in", componentState{DeclaresValue: true, Value: "live", HasValue: true}, "", false},
+		{"a declared value, withheld or absent, with no control", componentState{DeclaresValue: true}, "", false},
+		{"a declared value that resolved still wins", componentState{DeclaresValue: true, Props: map[string]string{"value": "p"}, Value: "live", HasValue: true}, "p", true},
+		{"a declared other name leaves value to the built-in", live, "live", true},
 	}
-	if _, ok := field(componentState{}, "value"); ok {
-		t.Error("component with no control has a value")
+	for _, c := range cases {
+		if v, ok := field(c.n, "value"); v != c.want || ok != c.wantOK {
+			t.Errorf("%s: field = %q, %v; want %q, %v", c.name, v, ok, c.want, c.wantOK)
+		}
 	}
-	// The corpus wins, as for focused.
-	own := componentState{Props: map[string]string{"value": "from-corpus"}, Value: "live", HasValue: true}
-	if v, _ := field(own, "value"); v != "from-corpus" {
-		t.Errorf("declared value property lost to the built-in: %q", v)
+}
+
+func TestValueProject(t *testing.T) {
+	cases := []struct {
+		name   string
+		n      componentState
+		fields []string
+		want   any // nil: the key is null (with fields) or absent (without)
+	}{
+		{"printed by default when there is one", componentState{Component: "F", Value: "hi", HasValue: true}, nil, "hi"},
+		{"an empty value is not printed by default", componentState{Value: "", HasValue: true}, nil, nil},
+		{"asked for and absent is null", componentState{}, []string{"value"}, nil},
+		{"a declared value, absent or withheld, is not filled in by default", componentState{DeclaresValue: true, Value: "live", HasValue: true}, nil, nil},
+		{"a declared value, absent or withheld, asked for is null", componentState{DeclaresValue: true, Value: "live", HasValue: true}, []string{"value"}, nil},
+		{"a declared value that resolved prints the corpus's", componentState{DeclaresValue: true, Props: map[string]string{"value": "p"}, Value: "live", HasValue: true}, nil, "p"},
 	}
-	// get prints value by default when there is one, and says null when asked for it and absent.
-	if out := project(componentState{Component: "F", Value: "hi", HasValue: true}, nil); out["value"] != "hi" {
-		t.Errorf("project value = %v", out["value"])
+	for _, c := range cases {
+		if got := project(c.n, c.fields)["value"]; got != c.want {
+			t.Errorf("%s: project value = %v, want %v", c.name, got, c.want)
+		}
 	}
-	if _, ok := project(has, nil)["value"]; ok {
-		t.Error("project printed an empty value")
-	}
-	if out := project(componentState{}, []string{"value"}); out["value"] != nil {
-		t.Errorf("project of no-control value = %v, want nil", out["value"])
-	}
-	// expect: value=VALUE compares like any property.
+}
+
+func TestValueExpect(t *testing.T) {
 	st := &pageState{Nodes: []componentState{{Value: "typed", HasValue: true}}}
 	c, err := propCondition("F", "value=typed")
 	if err != nil || !c.ok(st) {
@@ -90,6 +161,13 @@ func TestValueField(t *testing.T) {
 	if c.ok(st) || !strings.Contains(c.observed(st), `"typed"`) {
 		t.Errorf("value=other should fail and say what it saw: %s", c.observed(st))
 	}
+	// A declared value that resolved to nothing must not let the control's value
+	// satisfy the check.
+	declared := &pageState{Nodes: []componentState{{DeclaresValue: true, Value: "typed", HasValue: true}}}
+	c, _ = propCondition("F", "value=typed")
+	if c.ok(declared) {
+		t.Error("value=typed passed against the built-in when the corpus declares value")
+	}
 }
 
 const valueFixture = `<!doctype html><title>t</title><body>
@@ -98,11 +176,13 @@ const valueFixture = `<!doctype html><title>t</title><body>
 <select data-component="RoleField"><option value="a">Alpha</option><option value="b" selected>Beta</option></select>
 <div data-component="NoteField" contenteditable>note text</div>
 <label data-component="WrapField"><input type="text" value="inside"></label>
+<input data-component="Secret" type="password" value="hunter2">
+<label data-component="WrapSecret"><input type="password" value="hunter3"></label>
 <button data-component="Save">Save</button>
 </body>`
 
 func TestValueRealPage(t *testing.T) {
-	s := newE2ESession(t, staticSite(valueFixture), corpusOf("NameField", "BioField", "RoleField", "NoteField", "WrapField", "Save"))
+	s := newE2ESession(t, staticSite(valueFixture), corpusOf("NameField", "BioField", "RoleField", "NoteField", "WrapField", "Secret", "WrapSecret", "Save"))
 	get := func(q string) string {
 		t.Helper()
 		out, _, err := s.run(runGet, q, "--props", "value")
@@ -115,6 +195,8 @@ func TestValueRealPage(t *testing.T) {
 		"NameField": `{"value":"initial"}`, "BioField": `{"value":"hello"}`,
 		"RoleField": `{"value":"Beta"}`, "NoteField": `{"value":"note text"}`,
 		"WrapField": `{"value":"inside"}`, "Save": `{"value":null}`,
+		// Never a typed password, whatever Chrome reports for its AX value.
+		"Secret": `{"value":null}`, "WrapSecret": `{"value":null}`,
 	} {
 		if got := get(q); got != want {
 			t.Errorf("get %s = %s, want %s", q, got, want)

@@ -158,7 +158,10 @@ func capture(f func() error) (stdout, stderr string, err error) {
 	wo.Close()
 	we.Close()
 	os.Stdout, os.Stderr = oldOut, oldErr
-	return <-outCh, <-errCh, err
+	stdout, stderr = <-outCh, <-errCh
+	ro.Close()
+	re.Close()
+	return stdout, stderr, err
 }
 
 // staticSite serves one HTML page at / and 404s the rest.
@@ -183,5 +186,3 @@ func corpusOf(names ...string) string {
 	}
 	return b.String()
 }
-
-func writeFile(path, content string) error { return os.WriteFile(path, []byte(content), 0o644) }
