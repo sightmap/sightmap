@@ -1523,8 +1523,16 @@ func dropEdge(position string) string {
 //
 // It drives the pointer only; it does not start a native HTML5 drag-and-drop.
 func DragWith(ctx context.Context, conn *CDPConn, src *sightmap.ComponentNode, opts DragOptions) error {
+	// A drag of its own would press and release under the held one: the held
+	// button would end with it, and the record would point at a drag that is gone.
+	if held, _ := DragHeld(ctx, conn); held {
+		return errHeldDrag
+	}
 	return dragWith(ctx, conn, src, opts, nil)
 }
+
+// errHeldDrag is what a drag says when another is already held on the tab.
+var errHeldDrag = errors.New("drag: a drag is held; release it first (`drag --release`)")
 
 // DragHold is DragWith that stops short of the release: the button stays down
 // at the drop point, in the browser, until ReleaseDrag, so the page can be read
@@ -1560,7 +1568,7 @@ func DragHeld(ctx context.Context, conn *CDPConn) (bool, error) {
 // ReleaseDrag lets go of a drag held by DragHold, at the point it was held, and
 // returns that point. It is an error when no drag is held.
 func ReleaseDrag(ctx context.Context, conn *CDPConn) (x, y int, err error) {
-	raw, err := EvalJSON(ctx, conn, "(() => { const h = window."+heldDragKey+"; delete window."+heldDragKey+"; return h || null })()")
+	raw, err := EvalJSON(ctx, conn, "window."+heldDragKey+" || null")
 	if err != nil {
 		return 0, 0, err
 	}
@@ -1570,7 +1578,12 @@ func ReleaseDrag(ctx context.Context, conn *CDPConn) (x, y int, err error) {
 	}
 	p := mousePoint{X: h.X, Y: h.Y}
 	if err := p.send(ctx, conn, map[string]interface{}{"type": "mouseReleased", "button": "left", "clickCount": 1, "buttons": 0}); err != nil {
+		// The record stays, so a retry still finds the held drag: the button is
+		// still down.
 		return 0, 0, fmt.Errorf("drag release: %w", err)
+	}
+	if _, err := EvalJSON(ctx, conn, "delete window."+heldDragKey+"; 1"); err != nil {
+		return 0, 0, fmt.Errorf("drag release: released, but could not clear the held-drag record: %w", err)
 	}
 	return h.X, h.Y, nil
 }

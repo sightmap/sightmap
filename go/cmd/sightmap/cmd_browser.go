@@ -125,7 +125,8 @@ Interaction (component queries like 'IssueRow[identifier=WEB-143]', or IDs from 
   scroll   [--component-id ID] [--delta-x N] [--delta-y N]
   drag        SOURCE (--to TARGET [--to-position above|below|center] | --delta-x N --delta-y N) [--steps N] [--from-offset X,Y] [--hold]
                 pointer drag: scrolls SOURCE into view, presses inside it, moves in N steps (default 10), releases
-                --hold stops at the drop point with the button down (expect/get/screenshot see it mid-drag); drag --release drops it
+                --hold stops at the drop point with the button down (expect/get/screenshot see it mid-drag); drag --release drops it (it takes no --steps/--from-offset, --hold no --settle);
+                a plain drag is refused while one is held
   wait-for    --url PATTERN | --selector SEL | --component QUERY | --view NAME | --load  [--timeout-ms N]
   dialog      accept|dismiss [--text INPUT]
   screenshot  [--out FILE] [--stdout] [--full-page | --component NAME | --selector SEL] [--expand-pct N]

@@ -364,10 +364,19 @@ func runDrag(args []string) error {
 		"       browser drag --release\n" +
 		"  --hold leaves the pointer down at the drop point: expect/get/screenshot then see the page mid-drag; --release drops it there"
 	if *release {
-		if fs.NArg() != 0 || *hold || *toFlag != "" || *deltaX != 0 || *deltaY != 0 {
+		// --steps, --from-offset and --to-position shape a drag --release does not
+		// make; they have non-empty defaults, so ask whether they were given.
+		given := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+		if fs.NArg() != 0 || *hold || *toFlag != "" || *deltaX != 0 || *deltaY != 0 || given["steps"] || given["from-offset"] || given["to-position"] {
 			return fmt.Errorf("drag --release takes nothing else: it drops the held drag where it is\n%s", usage)
 		}
 		return runDragRelease(*addrFlag, *tabFlag, *sightmapDirFlag, *settle)
+	}
+	if *hold && *settle {
+		// The button stays down and nothing has been acted on yet to settle after:
+		// the settle belongs to the --release that lets go.
+		return fmt.Errorf("drag --hold takes no --settle: the page has nothing to settle until it is released (use --settle on `drag --release`)\n%s", usage)
 	}
 	if fs.NArg() != 1 {
 		return fmt.Errorf(usage)

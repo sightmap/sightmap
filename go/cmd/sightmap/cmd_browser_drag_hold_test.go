@@ -74,6 +74,10 @@ views:
 	if _, _, err := s.run(runDrag, "Card", "--to", "Col[col=todo]", "--hold"); err == nil || !strings.Contains(err.Error(), "already held") {
 		t.Errorf("a second --hold = %v", err)
 	}
+	// So is a plain drag, which would press and release under the held one.
+	if _, _, err := s.run(runDrag, "Card", "--to", "Col[col=todo]"); err == nil || !strings.Contains(err.Error(), "a drag is held; release it first") {
+		t.Errorf("a plain drag while held = %v", err)
+	}
 	ok(runExpect, "Hint", "--prop", "visible=true", "--for", "300")
 
 	// Release drops it where it was held, and the mid-drag state ends.
