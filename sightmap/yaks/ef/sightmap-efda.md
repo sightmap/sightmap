@@ -46,3 +46,15 @@ PR https://github.com/sightmap/sightmap/pull/620 is open and waiting on Joel's r
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker intercept-fb-1 addresses Clint's and Indent's review feedback on PR #620 as a follow-up commit pushed to its branch. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., plus the new CI-run tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:00:10Z
+
+*intercept-fb-1*
+
+Pushed 4af7de3f to browser-intercept (PR #620): docs-only follow-up.
+- Item 1 (rulesMu): already fixed on the branch by Clint's commits. intercept.go names interceptTable.mu in the header and line 83; no `rulesMu` remains anywhere in the repo. No code change.
+- Item 2: browser.mdx now links `browser intercept` after the inject example.
+- Item 3: new-tab limit added to interaction.mdx (Note under the intercept intro) and skills/sightmap-browser/SKILL.md; go/skills regenerated.
+Decision: put the new-tab note right after the "rules apply to requests made after add returns" sentence in both places, since that is where a reader forms the expectation it qualifies.
+Verified the 2 s claim against collector.go (attach ticker, 2s) and AddIntercept (SyncTabs covers tabs open at add time).
+Env friction: `yaks whoami --set` fails in the sandbox (git config write blocked), so YAKS_ACTOR is used instead; go/device tests need /tmp writable for unix sockets.
