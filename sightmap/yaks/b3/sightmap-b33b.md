@@ -69,3 +69,11 @@ Decision: the mark is kept across a detach of a still-listed tab (that is the re
 *collector-fb-1*
 
 Decision: kept the changeset a patch and added one sentence about the replay not being recorded twice.
+
+#### 2026-12-14T23:08:00Z
+
+*herd-cd4b-review*
+
+Herd check: collector-fb-1 pushed c8edece9. Real Chrome confirmed the duplicate (`on-b` twice) before the fix; the worker ran the Chrome collector tests under an Unrestricted switch and they pass. Re-ran `go test -race ./browser -run Collector`: ok.
+
+Review note: `isReplay` drops any entry with `Ts` older than the tab's mark at all times, not only during the replay after an attach. An out-of-order arrival (e.g. a worker's message timestamped earlier than one already recorded) would be dropped in normal operation. Minor; flag to Joel rather than rework.
