@@ -44,3 +44,15 @@ PR #607 opened (browser-verbs/clipboard), in GitHub stack #613 on origin/main 6b
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker stack-fb-1 addresses Clint's and Indent's review feedback on PR #607 as a follow-up commit on its branch, restacked with gh stack. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., skills drift check, plus the new CI-run unit tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:18:15Z
+
+*stack-fb-1*
+
+Milestone: #607 follow-up committed as ccc9b6f5 on `browser-verbs/clipboard` (not yet pushed).
+
+Done: `Browser.setPermission` for `clipboard-read` and `clipboard-write` (descriptor names confirmed by `TestReadClipboard_Chrome` and `TestClipboardRealPage` against real Chrome), grant plus focus emulation once per command (`PrepareClipboard`, then `ReadClipboardText` per sample), `clipboardCondition` plus `TestClipboardCondition`, docs/skill suggestions, "machine's clipboard" sentence, `get clipboard` as `{"text": ...}`, `writeFile` moved here from 605.
+
+Decision: `get clipboard --as NAME` is supported (a few lines: `setRunVar` and the usual `NAME=value` echo) and covered by a `run` script test. Rejected: rejecting `--as` with an error. The raw text is kept, not the JSON line, so `$NAME` is the clipboard text.
+
+Decision: `PrepareClipboard` is exported next to `ReadClipboard` (which still does prepare-then-read for one-shot callers) rather than caching state inside the connection. Rejected: a per-`CDPConn` "prepared" flag, which would hide that a tab moving to another origin needs the grant again.
