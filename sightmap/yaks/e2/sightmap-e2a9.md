@@ -44,3 +44,19 @@ PR #609 opened (browser-verbs/expect-request), in GitHub stack #613 on origin/ma
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker stack-fb-1 addresses Clint's and Indent's review feedback on PR #609 as a follow-up commit on its branch, restacked with gh stack. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., skills drift check, plus the new CI-run unit tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:45:25Z
+
+*stack-fb-1*
+
+Milestone: #609 follow-up committed as cd85c012 on `browser-verbs/expect-request` (not yet pushed). Real-Chrome `TestExpectRequest*` pass, including new static-image, null-key and download cases.
+
+Done: Clint's wording (changeset, docs examples, `--request` help, both skill copies), `static=1` on request reads with `fetch` returning both rings' drops, `--body-has KEY` for a JSON null (new `sightmap.JSONPathPresent`), page-load boundary moves only on `Page.frameNavigated` for the main frame (collector enables Page and subscribes; Document requests are candidates keyed by loader), `navIndex`/candidates/eviction marks dropped in `forgetTab` when `syncTabs` drops a tab, `sightmap.JSONPath` is now the walker itself (no wrapper; callers in 610/611 use it unchanged), per-tab eviction tracking with the inconclusive rule.
+
+Decision: the boundary is claimed through the loader id (`loaderId` on `requestWillBeSent` and on the frame in `frameNavigated`), not by matching URLs or taking "the last Document request". Rejected: last-Document-request-wins, because an aborted navigation after a committed one would then still move the boundary. A commit with no request of its own (bfcache restore) starts the window at the next request, so the page left behind is outside it.
+
+Decision: eviction tracking is a bounded per-tab log (`evictionLog`, 10000 marks) of index, time and ring for every entry dropped from a ring front, and `Network` counts the marks inside the query's window (`NetworkDrops.InWindow`, sent as `droppedInWindow`). Rejected: comparing only the global `dropped` counter, which would make every long session inconclusive even when the drops were in another tab or before the page load.
+
+Decision: `>=N` stays conclusive over a truncated window because retained entries already prove it; `=N`, `<=N` and `0` become inconclusive only when they would otherwise pass (a failing exact count stays an ordinary failure). The message says how many the buffer dropped from the window.
+
+Decision: `Dropped` shown in the failure list is now the main and static rings together, since the read always includes static.
