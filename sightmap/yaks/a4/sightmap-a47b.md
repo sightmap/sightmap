@@ -1,7 +1,7 @@
 ---
 id: sightmap-a47b
 title: 'browser: no way to stream component state changes (watch)'
-status: hairy
+status: shaving
 type: task
 priority: 3
 created: '2026-12-14T02:34:08Z'
@@ -39,3 +39,9 @@ Update: samples that follow a discontinuity (first read, first read after a gap,
 *signals-design*
 
 Issue and PR opened from branch browser-watch (acdf0272, signed off, on current main); gate green; real-Chrome watch tests green on local/integration.
+
+#### 2026-12-14T20:41:50Z
+
+*signals-design · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAJm69pIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
