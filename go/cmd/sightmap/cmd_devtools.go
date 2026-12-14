@@ -80,6 +80,10 @@ type networkResult struct {
 	// DroppedStatic counts the static ring's drops; the daemon reports it only
 	// to a query that asked for static requests.
 	DroppedStatic int `json:"droppedStatic"`
+	// DroppedInWindow counts the dropped entries that fell inside the query's own
+	// window (its tab, and since the page load or time it named): a count over
+	// that window is a floor when it is not 0.
+	DroppedInWindow int `json:"droppedInWindow"`
 }
 
 // annotateConsole / annotateNetwork project each observed record together with

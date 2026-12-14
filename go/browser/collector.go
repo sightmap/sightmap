@@ -45,6 +45,7 @@ type networkRecord struct {
 
 	requestID string   // CDP requestId, for lazy body fetch
 	frameID   string   // CDP frameId that issued the request; a page tab's main frame has the tab's target id
+	loaderID  string   // CDP loaderId: the document load a navigation request belongs to
 	conn      *CDPConn // the collector connection that observed this request
 	// failed is set by Network.loadingFailed and is sticky: drain reads
 	// responseReceived and loadingFailed from separate channels, so a 200 can be
@@ -81,10 +82,19 @@ type Collector struct {
 	// attachTab must not record again when Chrome replays it; see consoleMark.
 	consoleMarks map[string]*consoleMark
 	// navIndex is, per tab, the Index of the request that began its current
-	// page load (a Document request of the tab's main frame), so a query can ask
-	// for what the page has requested since it loaded without the buffers being
-	// cleared on navigation. A tab with no entry has had no load observed.
-	navIndex       map[string]int
+	// page load, so a query can ask for what the page has requested since it
+	// loaded without the buffers being cleared on navigation. A tab with no entry
+	// has had no load observed. It moves only when a main-frame navigation
+	// commits (noteNavigation): a Document request alone is a candidate, in
+	// navCandidates, because the navigation may be aborted or become a download.
+	navIndex map[string]int
+	// navCandidates holds, per tab, the Index of each main-frame Document request
+	// by the loader that made it (the first hop of a redirect chain), until a
+	// commit claims it or a later commit supersedes it.
+	navCandidates map[string]map[string]int
+	// evictions records what the rings have dropped, per tab, so a query can tell
+	// that its window lost entries (see evictionLog).
+	evictions      evictionLog
 	nextConsole    int
 	nextNetwork    int
 	consoleDropped int
@@ -189,15 +199,16 @@ type consoleMark struct {
 func NewCollector(addr string) *Collector {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Collector{
-		addr:         addr,
-		maxEntries:   DefaultMaxEntries,
-		maxStatic:    DefaultMaxStatic,
-		tabs:         make(map[string]*tabColl),
-		consoleMarks: make(map[string]*consoleMark),
-		navIndex:     make(map[string]int),
-		syncReq:      make(chan chan struct{}),
-		ctx:          ctx,
-		cancel:       cancel,
+		addr:          addr,
+		maxEntries:    DefaultMaxEntries,
+		maxStatic:     DefaultMaxStatic,
+		tabs:          make(map[string]*tabColl),
+		consoleMarks:  make(map[string]*consoleMark),
+		navIndex:      make(map[string]int),
+		navCandidates: make(map[string]map[string]int),
+		syncReq:       make(chan chan struct{}),
+		ctx:           ctx,
+		cancel:        cancel,
 	}
 }
 
@@ -390,6 +401,7 @@ func (c *Collector) detachTabs(listed map[string]bool) {
 	for _, id := range gone {
 		if !listed[id] {
 			delete(c.consoleMarks, id)
+			c.forgetTabLocked(id)
 		}
 	}
 	c.mu.Unlock()
@@ -402,6 +414,21 @@ func (c *Collector) detachTabs(listed map[string]bool) {
 		}
 	}
 	c.scriptsMu.Unlock()
+}
+
+// forgetTab drops what the collector keeps per tab beyond the buffered records
+// themselves, once the tab has closed, so a long session does not accumulate it.
+func (c *Collector) forgetTab(tab string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.forgetTabLocked(tab)
+}
+
+// forgetTabLocked is forgetTab with c.mu already held.
+func (c *Collector) forgetTabLocked(tab string) {
+	delete(c.navIndex, tab)
+	delete(c.navCandidates, tab)
+	c.evictions.forget(tab)
 }
 
 func (c *Collector) attachTab(tabID string) {
@@ -422,6 +449,7 @@ func (c *Collector) attachTab(tabID string) {
 	// is missed is never released, and a subscription's channel drops events when
 	// it is full. Without Fetch enabled it never fires.
 	conn.OnEvent("Fetch.requestPaused", func(raw json.RawMessage) { c.onRequestPaused(ctx, conn, raw) })
+	navCh := conn.Subscribe("Page.frameNavigated")
 
 	// Enable the domains after subscribing so buffered replays aren't missed.
 	if err := conn.EnableDomain(ctx, "Runtime"); err != nil {
@@ -429,6 +457,11 @@ func (c *Collector) attachTab(tabID string) {
 	}
 	if err := conn.EnableDomain(ctx, "Network"); err != nil {
 		fmt.Fprintf(os.Stderr, "[collector] tab %s Network.enable: %v\n", tabID, err)
+	}
+	// Page.frameNavigated says when a navigation commits, which is what starts a
+	// page load for --since navigate (see noteNavigation).
+	if err := conn.EnableDomain(ctx, "Page"); err != nil {
+		fmt.Fprintf(os.Stderr, "[collector] tab %s Page.enable: %v\n", tabID, err)
 	}
 	// Force document.hasFocus()==true regardless of the real OS window focus.
 	// Some widgets gate behavior on page focus (e.g. react-aria date pickers open
@@ -447,7 +480,7 @@ func (c *Collector) attachTab(tabID string) {
 	c.wg.Add(1)
 	c.tabsMu.Unlock()
 
-	go c.drain(ctx, tabID, conn, consoleCh, excCh, reqCh, respCh, finishedCh, failedCh)
+	go c.drain(ctx, tabID, conn, consoleCh, excCh, reqCh, respCh, finishedCh, failedCh, navCh)
 
 	// A newly-attached tab (a fresh tab, or the initial one) must carry every
 	// persistent script so injection survives new tabs, not just navigations
@@ -461,7 +494,7 @@ func (c *Collector) attachTab(tabID string) {
 // drain funnels one tab's CDP events into the shared buffers until ctx is
 // cancelled. It does minimal work per event so the cap-8 subscription channels
 // don't drop during bursts.
-func (c *Collector) drain(ctx context.Context, tabID string, conn *CDPConn, consoleCh, excCh, reqCh, respCh, finishedCh, failedCh <-chan json.RawMessage) {
+func (c *Collector) drain(ctx context.Context, tabID string, conn *CDPConn, consoleCh, excCh, reqCh, respCh, finishedCh, failedCh, navCh <-chan json.RawMessage) {
 	defer c.wg.Done()
 	for {
 		select {
@@ -503,6 +536,10 @@ func (c *Collector) drain(ctx context.Context, tabID string, conn *CDPConn, cons
 		case raw := <-failedCh:
 			if reqID, failed := parseLoadingFailed(raw); failed {
 				c.failRequest(reqID)
+			}
+		case raw := <-navCh:
+			if loaderID, main := parseFrameNavigated(raw); main {
+				c.noteNavigation(tabID, loaderID)
 			}
 		}
 	}
@@ -569,14 +606,74 @@ func (c *Collector) addNetwork(e networkRecord) {
 			e.StatusText = note
 		}
 	}
-	// A tab's main frame has its target id as frame id, so its Document request
-	// starts a page load (a redirect hop starts it again, which is the same load).
-	// The decision is made on the request stream itself, whose events arrive in
-	// order, rather than on a Page event from another channel.
-	if e.Tab != "" && e.frameID == e.Tab && strings.EqualFold(e.ResourceType, "Document") {
-		c.navIndex[e.Tab] = e.Index
+	// A main-frame Document request (the tab's main frame has the tab's target
+	// id as its frame id) may start a page load, but only a commit makes it one:
+	// the navigation can be aborted, or turn into a download, and the page it
+	// leaves is then still the page. It waits as a candidate, keyed by the loader
+	// that made it, for the Page.frameNavigated that commits it (noteNavigation).
+	// A redirect chain keeps the loader, so its first hop is the candidate.
+	if e.Tab != "" && e.frameID == e.Tab && e.loaderID != "" && strings.EqualFold(e.ResourceType, "Document") {
+		m := c.navCandidates[e.Tab]
+		if m == nil {
+			m = map[string]int{}
+			c.navCandidates[e.Tab] = m
+		}
+		if _, seen := m[e.loaderID]; !seen {
+			m[e.loaderID] = e.Index
+			if len(m) > maxNavCandidates {
+				// Aborted navigations never commit; keep the newest ones.
+				oldest, oldestIdx := "", -1
+				for id, idx := range m {
+					if oldestIdx < 0 || idx < oldestIdx {
+						oldest, oldestIdx = id, idx
+					}
+				}
+				delete(m, oldest)
+			}
+		}
 	}
 	c.place(e)
+}
+
+// maxNavCandidates bounds the uncommitted main-frame Document requests kept per
+// tab.
+const maxNavCandidates = 32
+
+// noteNavigation records that the tab's main frame committed a navigation made
+// by loaderID, which starts a new page load. The load began at the Document
+// request that loader made, when that request was seen; a commit with no such
+// request (a back-forward cache restore makes none) begins at the next request,
+// so everything before it belongs to the page that was left. Candidates older
+// than the commit were navigations that never committed and are forgotten.
+func (c *Collector) noteNavigation(tab, loaderID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	start, ok := c.navCandidates[tab][loaderID]
+	if !ok {
+		start = c.nextNetwork
+	}
+	c.navIndex[tab] = start
+	for id, idx := range c.navCandidates[tab] {
+		if idx <= start {
+			delete(c.navCandidates[tab], id)
+		}
+	}
+}
+
+// parseFrameNavigated reads a Page.frameNavigated event: the loader of the
+// committed document and whether the frame is the tab's main frame (a child
+// frame has a parent).
+func parseFrameNavigated(raw json.RawMessage) (loaderID string, main bool) {
+	var ev struct {
+		Frame struct {
+			ParentID string `json:"parentId"`
+			LoaderID string `json:"loaderId"`
+		} `json:"frame"`
+	}
+	if json.Unmarshal(raw, &ev) != nil {
+		return "", false
+	}
+	return ev.Frame.LoaderID, ev.Frame.ParentID == ""
 }
 
 // place puts e in the ring inStaticRing picks for it, keeping that ring ordered
@@ -588,6 +685,7 @@ func (c *Collector) place(e networkRecord) {
 	if inStaticRing(e) {
 		c.static = insertByIndex(c.static, e)
 		if over := len(c.static) - c.maxStatic; over > 0 {
+			c.noteEvicted(c.static[:over], true)
 			c.static = c.static[over:]
 			c.staticDropped += over
 		}
@@ -595,8 +693,17 @@ func (c *Collector) place(e networkRecord) {
 	}
 	c.network = insertByIndex(c.network, e)
 	if over := len(c.network) - c.maxEntries; over > 0 {
+		c.noteEvicted(c.network[:over], false)
 		c.network = c.network[over:]
 		c.networkDropped += over
+	}
+}
+
+// noteEvicted records records, dropped from the front of a ring, in the
+// eviction log. Caller must hold c.mu.
+func (c *Collector) noteEvicted(records []networkRecord, static bool) {
+	for _, r := range records {
+		c.evictions.add(r.Tab, evicted{index: r.Index, ts: r.Ts, static: static})
 	}
 }
 
@@ -769,6 +876,10 @@ type NetworkFilter struct {
 type NetworkDrops struct {
 	Main   int
 	Static int // always 0 unless the query covered the static ring
+	// InWindow is how many entries, of the rings the query covered, were dropped
+	// from inside the query's own window: the tab it names, since the page load or
+	// time it names. A count taken over such a window is a floor, not the count.
+	InWindow int
 }
 
 // Network returns the buffered network entries matching f (oldest→newest) plus
@@ -791,11 +902,22 @@ func (c *Collector) Network(f NetworkFilter) ([]sightmap.Request, NetworkDrops) 
 	}
 	records := c.network
 	drops := NetworkDrops{Main: c.networkDropped}
-	if f.IncludeStatic || isStaticType(f.ResourceType) {
+	withStatic := f.IncludeStatic || isStaticType(f.ResourceType)
+	if withStatic {
 		records = slices.Concat(c.network, c.static)
 		slices.SortFunc(records, func(a, b networkRecord) int { return cmp.Compare(a.Index, b.Index) })
 		drops.Static = c.staticDropped
 	}
+	minIndex := 0
+	if f.SinceNavigation {
+		if f.Tab != "" {
+			minIndex = c.navIndex[f.Tab]
+		} else {
+			// Across tabs each has its own boundary; count from the earliest.
+			minIndex = -1
+		}
+	}
+	drops.InWindow = c.evictions.inWindow(f.Tab, c.navIndex, f.SinceNavigation, minIndex, f.SinceTs, withStatic)
 	out := make([]sightmap.Request, 0, len(records))
 	for _, e := range records {
 		if match(e) {
@@ -1056,9 +1178,7 @@ func (c *Collector) tabConns() map[string]*CDPConn {
 // Page.addScriptToEvaluateOnNewDocument still returns an identifier (so the
 // script looks registered) but is never actually evaluated on new documents —
 // the persist-across-navigation bug. Enabling Page is idempotent, so calling it
-// per registration is safe; the collector connection subscribes to Runtime and
-// Network only, so the Page lifecycle events it turns on are dispatched to no
-// subscribers and dropped.
+// per registration is safe.
 func addScriptOnNewDocument(ctx context.Context, conn *CDPConn, source string) (string, error) {
 	if err := conn.EnableDomain(ctx, "Page"); err != nil {
 		return "", fmt.Errorf("addScriptToEvaluateOnNewDocument: enable Page: %w", err)
@@ -1181,6 +1301,7 @@ func parseRequest(raw json.RawMessage) (networkRecord, bool) {
 	var ev struct {
 		RequestID string `json:"requestId"`
 		FrameID   string `json:"frameId"`
+		LoaderID  string `json:"loaderId"`
 		Type      string `json:"type"`
 		Request   struct {
 			URL      string            `json:"url"`
@@ -1202,6 +1323,7 @@ func parseRequest(raw json.RawMessage) (networkRecord, bool) {
 		},
 		requestID: ev.RequestID,
 		frameID:   ev.FrameID,
+		loaderID:  ev.LoaderID,
 	}
 	// The request body is delivered inline on requestWillBeSent (no round-trip),
 	// so retain it directly. The response body is not — it's fetched on

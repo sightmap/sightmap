@@ -819,7 +819,7 @@ func TestDrainKeepsOwnRequestsOutOfTheBuffer(t *testing.T) {
 	otherCh := make(chan json.RawMessage)
 	ctx, cancel := context.WithCancel(context.Background())
 	c.wg.Add(1)
-	go c.drain(ctx, "T1", nil, otherCh, otherCh, reqCh, respCh, otherCh, otherCh)
+	go c.drain(ctx, "T1", nil, otherCh, otherCh, reqCh, respCh, otherCh, otherCh, otherCh)
 	t.Cleanup(func() { cancel(); c.wg.Wait() })
 
 	req := func(id, url string) json.RawMessage {
@@ -1046,14 +1046,14 @@ func TestStaticBurstDoesNotEvictAppRequests(t *testing.T) {
 	if len(got) != 3+20 {
 		t.Errorf("--static returned %d entries, want 3 Fetch + 20 newest scripts", len(got))
 	}
-	if drops != (NetworkDrops{Main: 0, Static: 180}) {
+	if drops.Main != 0 || drops.Static != 180 {
 		t.Errorf("--static drops = %+v, want {Main:0 Static:180}", drops)
 	}
 	// The main ring still drops on its own overflow.
 	for i := 0; i < 15; i++ {
 		settled(c, fmt.Sprintf("x-%d", i), fmt.Sprintf("/api/x%d", i), "XHR", 200)
 	}
-	if _, drops = c.Network(NetworkFilter{IncludeStatic: true}); drops != (NetworkDrops{Main: 8, Static: 180}) {
+	if _, drops = c.Network(NetworkFilter{IncludeStatic: true}); drops.Main != 8 || drops.Static != 180 {
 		t.Errorf("after main overflow drops = %+v, want {Main:8 Static:180}", drops)
 	}
 }
@@ -1221,7 +1221,7 @@ func TestDrainRoutesLoadingFailed(t *testing.T) {
 	otherCh := make(chan json.RawMessage)
 	ctx, cancel := context.WithCancel(context.Background())
 	c.wg.Add(1)
-	go c.drain(ctx, "T1", nil, otherCh, otherCh, reqCh, otherCh, otherCh, failedCh)
+	go c.drain(ctx, "T1", nil, otherCh, otherCh, reqCh, otherCh, otherCh, failedCh, otherCh)
 	t.Cleanup(func() { cancel(); c.wg.Wait() })
 
 	reqCh <- json.RawMessage(`{"requestId":"a","type":"Script","request":{"url":"/refused.js","method":"GET","headers":{}}}`)
@@ -1267,19 +1267,24 @@ func BenchmarkRecordByReqID(b *testing.B) {
 }
 
 // A page load is the boundary the buffers do not clear at: a tab's main-frame
-// Document request starts it, and SinceNavigation keeps what came after.
+// navigation that commits starts it, and SinceNavigation keeps what came after.
+// A Document request alone does not: it is only a candidate until Chrome says the
+// navigation committed.
 func TestNetworkSinceNavigation(t *testing.T) {
 	c := NewCollector("localhost:0")
-	add := func(tab, frame, method, url, rtype string) {
-		c.addNetwork(networkRecord{Request: sightmap.Request{Tab: tab, Method: method, URL: url, ResourceType: rtype}, frameID: frame})
+	add := func(tab, frame, loader, method, url, rtype string) {
+		c.addNetwork(networkRecord{Request: sightmap.Request{Tab: tab, Method: method, URL: url, ResourceType: rtype}, frameID: frame, loaderID: loader})
 	}
-	add("T1", "T1", "GET", "http://x/", "Document")
-	add("T1", "T1", "POST", "http://x/api/old", "Fetch")
-	add("T2", "T2", "GET", "http://x/other", "Document")
-	add("T1", "T1", "GET", "http://x/page2", "Document") // T1 navigates
-	add("T1", "T1", "PATCH", "http://x/api/issues/1", "Fetch")
-	add("T1", "child", "GET", "http://x/frame", "Document") // a subframe's document is not a page load of T1
-	add("T1", "T1", "PATCH", "http://x/api/issues/2", "Fetch")
+	add("T1", "T1", "L1", "GET", "http://x/", "Document")
+	c.noteNavigation("T1", "L1")
+	add("T1", "T1", "L1", "POST", "http://x/api/old", "Fetch")
+	add("T2", "T2", "M1", "GET", "http://x/other", "Document")
+	c.noteNavigation("T2", "M1")
+	add("T1", "T1", "L2", "GET", "http://x/page2", "Document") // T1 navigates...
+	c.noteNavigation("T1", "L2")                               // ...and it commits
+	add("T1", "T1", "L2", "PATCH", "http://x/api/issues/1", "Fetch")
+	add("T1", "child", "C1", "GET", "http://x/frame", "Document") // a subframe's document is not a page load of T1
+	add("T1", "T1", "L2", "PATCH", "http://x/api/issues/2", "Fetch")
 
 	got, _ := c.Network(NetworkFilter{Tab: "T1", SinceNavigation: true, Method: "patch"})
 	if len(got) != 2 || got[0].URL != "http://x/api/issues/1" || got[1].URL != "http://x/api/issues/2" {
@@ -1294,7 +1299,7 @@ func TestNetworkSinceNavigation(t *testing.T) {
 		t.Errorf("a POST before the navigation still counted: %+v", posts)
 	}
 	// A tab that never loaded a page has no boundary: everything counts.
-	add("T3", "T3", "POST", "http://x/api/a", "Fetch")
+	add("T3", "T3", "", "POST", "http://x/api/a", "Fetch")
 	if got, _ := c.Network(NetworkFilter{Tab: "T3", SinceNavigation: true}); len(got) != 1 {
 		t.Errorf("tab with no observed load: %d requests, want 1", len(got))
 	}
@@ -1305,9 +1310,140 @@ func TestNetworkSinceNavigation(t *testing.T) {
 	}
 }
 
+// The boundary moves only when a main-frame navigation commits, so a navigation
+// that is aborted, or becomes a download, leaves the page's own window alone
+// (Page.frameNavigated, which a bfcache restore fires too, is the commit).
+func TestNavigationBoundaryMovesOnCommitOnly(t *testing.T) {
+	c := NewCollector("localhost:0")
+	reqCh := make(chan json.RawMessage, 8)
+	navCh := make(chan json.RawMessage, 8)
+	otherCh := make(chan json.RawMessage)
+	ctx, cancel := context.WithCancel(context.Background())
+	c.wg.Add(1)
+	go c.drain(ctx, "T1", nil, otherCh, otherCh, reqCh, otherCh, otherCh, otherCh, navCh)
+	t.Cleanup(func() { cancel(); c.wg.Wait() })
+
+	req := func(id, frame, loader, typ, method, url string) json.RawMessage {
+		return json.RawMessage(fmt.Sprintf(`{"requestId":%q,"frameId":%q,"loaderId":%q,"type":%q,"request":{"url":%q,"method":%q,"headers":{}}}`, id, frame, loader, typ, url, method))
+	}
+	committed := func(frame, parent, loader string) json.RawMessage {
+		p := ""
+		if parent != "" {
+			p = `"parentId":"` + parent + `",`
+		}
+		return json.RawMessage(fmt.Sprintf(`{"frame":{"id":%q,%s"loaderId":%q,"url":"http://x/"}}`, frame, p, loader))
+	}
+	seen := func(n int) {
+		t.Helper()
+		waitFor(t, func() bool { got, _ := c.Network(NetworkFilter{IncludeStatic: true}); return len(got) >= n }, fmt.Sprintf("%d requests buffered", n))
+	}
+	since := func() []string {
+		got, _ := c.Network(NetworkFilter{Tab: "T1", SinceNavigation: true, IncludeStatic: true})
+		var urls []string
+		for _, r := range got {
+			urls = append(urls, r.URL)
+		}
+		return urls
+	}
+	wantURLs := func(what string, want ...string) {
+		t.Helper()
+		got := since()
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: window = %v, want %v", what, got, want)
+		}
+	}
+
+	// The page loads and commits.
+	reqCh <- req("1", "T1", "L1", "Document", "GET", "http://x/")
+	seen(1)
+	navCh <- committed("T1", "", "L1")
+	reqCh <- req("2", "T1", "L1", "Fetch", "PATCH", "http://x/api/a")
+	seen(2)
+	waitFor(t, func() bool { return len(since()) == 2 }, "page load committed")
+	wantURLs("after the load", "http://x/", "http://x/api/a")
+
+	// A navigation starts but never commits (aborted, or it is a download): the
+	// Document request must not move the boundary, so the page keeps its window.
+	reqCh <- req("3", "T1", "L2", "Document", "GET", "http://x/report.csv")
+	seen(3)
+	time.Sleep(30 * time.Millisecond)
+	wantURLs("after an uncommitted navigation", "http://x/", "http://x/api/a", "http://x/report.csv")
+
+	// A subframe navigating is not a page load.
+	navCh <- committed("child", "T1", "C1")
+	time.Sleep(30 * time.Millisecond)
+	wantURLs("after a subframe commit", "http://x/", "http://x/api/a", "http://x/report.csv")
+
+	// A real navigation, a redirect chain: both hops share a loader, the first is
+	// where the load began, and the commit starts the window there.
+	reqCh <- req("4", "T1", "L3", "Document", "GET", "http://x/old")
+	reqCh <- req("4", "T1", "L3", "Document", "GET", "http://x/new")
+	seen(5)
+	navCh <- committed("T1", "", "L3")
+	reqCh <- req("5", "T1", "L3", "Fetch", "GET", "http://x/api/b")
+	seen(6)
+	waitFor(t, func() bool { return len(since()) == 3 }, "second page load committed")
+	wantURLs("after the redirected load", "http://x/old", "http://x/new", "http://x/api/b")
+
+	// A commit with no Document request of its own (a back-forward cache restore
+	// makes none) starts the window at the next request: what came before belongs
+	// to the page left behind.
+	navCh <- committed("T1", "", "L9")
+	reqCh <- req("6", "T1", "L9", "Fetch", "GET", "http://x/api/c")
+	seen(7)
+	waitFor(t, func() bool { return len(since()) == 1 }, "bfcache restore committed")
+	wantURLs("after a restore", "http://x/api/c")
+}
+
+// A window that lost entries to the ring buffer says so, per tab: a count over
+// it is a floor.
+func TestNetworkEvictionsInWindow(t *testing.T) {
+	c := NewCollector("localhost:0")
+	c.maxEntries = 3
+	add := func(tab, loader, rtype, url string, ts int64) {
+		c.addNetwork(networkRecord{Request: sightmap.Request{Tab: tab, Method: "GET", URL: url, ResourceType: rtype, Ts: ts}, frameID: tab, loaderID: loader})
+	}
+	add("T1", "L1", "Document", "http://x/", 100)
+	c.noteNavigation("T1", "L1")
+	add("T1", "L1", "Fetch", "http://x/a", 110)
+	add("T1", "L1", "Fetch", "http://x/b", 120)
+	add("T2", "M1", "Fetch", "http://x/other", 130)
+	// Four more: the oldest drop off the front of the ring of three.
+	add("T1", "L1", "Fetch", "http://x/c", 140)
+	add("T1", "L1", "Fetch", "http://x/d", 150)
+
+	_, drops := c.Network(NetworkFilter{Tab: "T1", SinceNavigation: true})
+	if drops.Main != 3 {
+		t.Fatalf("dropped = %d, want 3", drops.Main)
+	}
+	if drops.InWindow != 3 {
+		t.Errorf("T1 since its load lost %d entries, want 3 (its document, a and b)", drops.InWindow)
+	}
+	// The other tab lost nothing of its own.
+	if _, drops := c.Network(NetworkFilter{Tab: "T2", SinceNavigation: true}); drops.InWindow != 0 {
+		t.Errorf("T2 lost %d, want 0", drops.InWindow)
+	}
+	// A window that starts after the drops lost nothing.
+	if _, drops := c.Network(NetworkFilter{Tab: "T1", SinceTs: 135}); drops.InWindow != 0 {
+		t.Errorf("a window after the drops lost %d, want 0", drops.InWindow)
+	}
+	// A window that reaches back to them did.
+	if _, drops := c.Network(NetworkFilter{Tab: "T1", SinceTs: 105}); drops.InWindow != 2 {
+		t.Errorf("since 105 lost %d, want 2 (a and b)", drops.InWindow)
+	}
+	// Closing the tab forgets it.
+	c.forgetTab("T1")
+	if _, drops := c.Network(NetworkFilter{Tab: "T1", SinceTs: 0}); drops.InWindow != 0 {
+		t.Errorf("after forgetTab: %d", drops.InWindow)
+	}
+	if _, ok := c.navIndex["T1"]; ok {
+		t.Error("navIndex kept a closed tab")
+	}
+}
+
 func TestParseRequestKeepsFrame(t *testing.T) {
-	rec, ok := parseRequest([]byte(`{"requestId":"1","frameId":"F1","type":"Fetch","request":{"url":"http://x/api","method":"PATCH"}}`))
-	if !ok || rec.frameID != "F1" || rec.Method != "PATCH" {
+	rec, ok := parseRequest([]byte(`{"requestId":"1","frameId":"F1","loaderId":"L1","type":"Fetch","request":{"url":"http://x/api","method":"PATCH"}}`))
+	if !ok || rec.frameID != "F1" || rec.loaderID != "L1" || rec.Method != "PATCH" {
 		t.Errorf("parseRequest = %+v, %v", rec, ok)
 	}
 }

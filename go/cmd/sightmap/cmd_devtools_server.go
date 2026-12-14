@@ -116,7 +116,7 @@ func registerDevtoolsHandlers(mux *http.ServeMux, ptr *atomic.Pointer[browser.Co
 			return
 		}
 		entries, drops := c.Network(f)
-		writeJSON(w, map[string]any{"entries": annotateNetwork(corpusNow(), entries), "dropped": drops.Main, "droppedStatic": drops.Static})
+		writeJSON(w, map[string]any{"entries": annotateNetwork(corpusNow(), entries), "dropped": drops.Main, "droppedStatic": drops.Static, "droppedInWindow": drops.InWindow})
 	})
 
 	// Persistent script injection. POST registers a script (raw body) and returns

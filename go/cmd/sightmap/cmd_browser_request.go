@@ -62,17 +62,32 @@ type requestWindow struct {
 	needBodies  bool
 }
 
-// fetch returns the window's requests, oldest first, and how many earlier
-// entries the daemon's buffer had already dropped. A preflight is not the app's
-// request and is left out.
-func (w requestWindow) fetch() ([]sightmap.Request, int, error) {
+// windowRead is one read of the window: its requests, oldest first, and how many
+// entries the daemon's rings had dropped.
+type windowRead struct {
+	Requests []sightmap.Request
+	// Dropped counts every entry the rings read had dropped from their fronts,
+	// whatever window they belonged to: it says the buffer has overflowed.
+	Dropped int
+	// DroppedInWindow counts the dropped entries that were inside this window. When
+	// it is not 0 the window lost requests, and a count over what is left is a
+	// floor.
+	DroppedInWindow int
+}
+
+// fetch returns the window's requests, oldest first, and what the daemon's
+// buffers had dropped. A preflight is not the app's request and is left out. The
+// read includes successful static requests (static=1), so an assertion about
+// what the page sent sees a script or an image it loaded, and the static ring's
+// drops are counted with the main ring's.
+func (w requestWindow) fetch() (windowRead, error) {
 	body, err := devtoolsGet(w.sightmapDir, "/devtools/network", w.query)
 	if err != nil {
-		return nil, 0, err
+		return windowRead{}, err
 	}
 	var res networkResult
 	if err := json.Unmarshal(body, &res); err != nil {
-		return nil, 0, fmt.Errorf("parse network response: %w", err)
+		return windowRead{}, fmt.Errorf("parse network response: %w", err)
 	}
 	out := make([]sightmap.Request, 0, len(res.Entries))
 	for _, e := range res.Entries {
@@ -88,7 +103,7 @@ func (w requestWindow) fetch() ([]sightmap.Request, int, error) {
 		}
 		out = append(out, r)
 	}
-	return out, res.Dropped, nil
+	return windowRead{Requests: out, Dropped: res.Dropped + res.DroppedStatic, DroppedInWindow: res.DroppedInWindow}, nil
 }
 
 // parseRequestSpec splits 'PATCH /api/issues/*' into a method and a URL
@@ -185,6 +200,13 @@ func bodyHolds(b *sightmap.Body, checks []bodyCheck) bool {
 			if has && len(vs) > 0 {
 				got, ok = vs[0], true
 			}
+		} else if !c.hasWant {
+			// Presence: a key whose value is JSON null is present, though JSONPath,
+			// which reads a value, finds nothing there.
+			if !sightmap.JSONPathPresent(b.Content, c.path) {
+				return false
+			}
+			continue
 		} else {
 			got, ok = sightmap.JSONPath(b.Content, c.path)
 		}
@@ -258,13 +280,16 @@ func requestCondition(spec string, bodyHas []string, count, since string) (condi
 		desc: wantDesc,
 		ok: func(st *pageState) bool {
 			_, matching := split(st)
-			return countHolds(op, n, len(matching))
+			return countHoldsOverWindow(op, n, len(matching), st.RequestsLost)
 		},
 		observed: func(st *pageState) string {
 			byRoute, matching := split(st)
 			s := fmt.Sprintf("%d matching", len(matching))
 			if len(checks) > 0 {
 				s += fmt.Sprintf(" (%d by method and URL, %d with that body)", len(byRoute), len(matching))
+			}
+			if inconclusive(op, n, len(matching), st.RequestsLost) {
+				s += fmt.Sprintf(", inconclusive: the buffer dropped %d requests from the window, so more may have matched", st.RequestsLost)
 			}
 			s += "; " + listRequests(st.Requests, st.RequestsDropped)
 			return s
@@ -273,7 +298,8 @@ func requestCondition(spec string, bodyHas []string, count, since string) (condi
 }
 
 // listRequests names the requests in a window, newest last, for a failed
-// expectation to show what the page did send.
+// expectation to show what the page did send. dropped is how many entries the
+// buffers had dropped, in or out of the window.
 func listRequests(rs []sightmap.Request, dropped int) string {
 	var s string
 	if len(rs) == 0 {
@@ -313,6 +339,23 @@ func parseCountSpec(spec string) (op string, n int, err error) {
 	}
 	n, err = strconv.Atoi(strings.TrimSpace(num))
 	return op, n, err
+}
+
+// countHoldsOverWindow is countHolds over a window that may have lost entries to
+// the ring buffer. What it kept is a floor on the true count, so a condition
+// that is met by the entries left (>=N reached) still holds, and one that only
+// fails on more matches (an exact count, <=N, none at all) does not: it is
+// inconclusive. See inconclusive.
+func countHoldsOverWindow(op string, want, got, lost int) bool {
+	return countHolds(op, want, got) && !inconclusive(op, want, got, lost)
+}
+
+// inconclusive reports whether a count condition that the retained entries
+// satisfy cannot be trusted, because the window lost entries: it holds for the
+// count seen, but would not for a larger one. >=N never is, since the entries
+// left already prove it.
+func inconclusive(op string, want, got, lost int) bool {
+	return lost > 0 && op != ">=" && countHolds(op, want, got)
 }
 
 func countHolds(op string, want, got int) bool {

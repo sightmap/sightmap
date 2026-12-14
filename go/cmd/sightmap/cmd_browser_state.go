@@ -69,9 +69,12 @@ type pageState struct {
 	HasClipboard bool
 	// Requests are the page's network requests in the window an `expect
 	// --request` asked about, oldest first, and RequestsDropped the entries the
-	// collector's buffer had already lost. Only that expect reads them.
+	// collector's buffers had already lost (RequestsLost: of those, the ones that
+	// were inside the window, which makes a count over it a floor). Only that
+	// expect reads them.
 	Requests        []sightmap.Request
 	RequestsDropped int
+	RequestsLost    int
 }
 
 // readState extracts the live tree once, applies the corpus and returns every
@@ -543,7 +546,7 @@ func runExpect(args []string) error {
 	countFlag := fs.String("count", "", "How many components match: N, >=N or <=N (with --request: how many requests)")
 	clipboardFlag := fs.String("clipboard", "", "The clipboard's text equals this (the page's origin is granted clipboard access); use = '' for an empty clipboard")
 	clipboardSet := false
-	requestFlag := fs.String("request", "", "METHOD /path/*: the page sent a matching request (a * in the path matches any run); with --count N, exactly N (--count 0: none)")
+	requestFlag := fs.String("request", "", "METHOD /path/*: the page sent a matching request (a * in the path matches any run); with --count N, N matching requests (add --for MS to see it keep holding; --count 0 --for MS: none)")
 	var bodyHasConds multiFlag
 	fs.Var(&bodyHasConds, "body-has", "With --request: the request body (JSON, or a form) has KEY=VALUE (KEY.PATH for nested; KEY alone for present) (repeatable)")
 	sinceFlag := fs.String("since", "", sinceHelp)
@@ -660,6 +663,9 @@ func runExpect(args []string) error {
 		if err != nil {
 			return fmt.Errorf("expect: %w", err)
 		}
+		// The daemon leaves successful scripts, images and fonts out of a read unless
+		// asked: an assertion about what the page sent has to see them too.
+		query.Set("static", "1")
 		reqWin = &requestWindow{sightmapDir: *sightmapDirFlag, query: query, needBodies: len(bodyHasConds) > 0}
 		c, err := requestCondition(*requestFlag, bodyHasConds, *countFlag, since)
 		if err != nil {
@@ -744,7 +750,10 @@ func runExpect(args []string) error {
 			st.HasClipboard = err == nil
 		}
 		if err == nil && reqWin != nil {
-			st.Requests, st.RequestsDropped, err = reqWin.fetch()
+			var rd windowRead
+			if rd, err = reqWin.fetch(); err == nil {
+				st.Requests, st.RequestsDropped, st.RequestsLost = rd.Requests, rd.Dropped, rd.DroppedInWindow
+			}
 		}
 		return st, err
 	}

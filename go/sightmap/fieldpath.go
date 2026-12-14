@@ -13,7 +13,7 @@ import (
 //
 // This is purely mechanical — it does not validate segment content (an empty
 // segment from "a..b" splits into ["a", "", "b"] rather than erroring) or
-// resolve anything against a JSON document; walkJSONPath does that, and a
+// resolve anything against a JSON document; JSONPath does that, and a
 // caller that needs its own validation (e.g. rejecting an empty segment) does
 // so over the returned slice. An empty field splits to nil (no segments), the
 // same "no path" case a header-source Field or a pattern-only body extraction
@@ -55,11 +55,3 @@ func SplitFieldPath(field string) ([]string, error) {
 	segs = append(segs, cur.String())
 	return segs, nil
 }
-
-// JSONPath parses content as JSON and reads the dot-separated path in it (see
-// SplitFieldPath for the escaping rules), returning the addressed value as a
-// string: a scalar plainly, an object or array re-encoded as JSON. It returns
-// false when content is not JSON, a segment does not resolve, or the leaf is
-// null. It is the lookup a request property's body field uses, offered to
-// callers that read a JSON document the same way.
-func JSONPath(content, path string) (string, bool) { return walkJSONPath(content, path) }

@@ -167,3 +167,92 @@ expect --request 'PATCH /api/issues/*' --count 0 --since step
 		t.Errorf("--since step outside run: %v", err)
 	}
 }
+
+// A page that loads an image, posts a body with a null in it, and links to a
+// download (a navigation that never commits).
+const requestWindowFixture = `<!doctype html><title>t</title><body>
+<img id="logo" src="/logo.png">
+<button data-component="Assign" id="assign">Assign</button>
+<a data-component="Report" id="report" href="/report.csv">report</a>
+<script>
+document.getElementById('assign').addEventListener('click', () => fetch('/api/issues/WEB-1', {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({assignee: null, status: 'open'})}));
+</script></body>`
+
+func TestExpectRequestStaticNullAndDownload(t *testing.T) {
+	site := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/api/"):
+			io.Copy(io.Discard, r.Body)
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{}`)
+		case r.URL.Path == "/logo.png":
+			w.Header().Set("Content-Type", "image/png")
+			// A 1x1 PNG.
+			w.Write([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xfc\xcf\xc0\xf0\x1f\x00\x05\x00\x01\xff\x89\x99=\x1d\x00\x00\x00\x00IEND\xaeB`\x82"))
+		case r.URL.Path == "/report.csv":
+			w.Header().Set("Content-Type", "text/csv")
+			w.Header().Set("Content-Disposition", `attachment; filename="report.csv"`)
+			fmt.Fprint(w, "a,b\n1,2\n")
+		case r.URL.Path == "/__probe":
+			w.WriteHeader(204)
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, requestWindowFixture)
+		}
+	})
+	s := newE2ESession(t, site, corpusOf("Assign", "Report"))
+	s.withDaemon()
+	s.navigate("/")
+	expect := func(timeoutMs string, args ...string) error {
+		t.Helper()
+		_, _, err := s.run(runExpect, append(args, "--timeout-ms", timeoutMs)...)
+		return err
+	}
+
+	// A successful image is a request the page sent: the read includes static ones.
+	if err := expect("3000", "--request", "GET /logo.png", "--count", "1"); err != nil {
+		t.Errorf("the image the page loaded was not seen: %v", err)
+	}
+	if err := expect("300", "--request", "GET /logo.png", "--count", "0"); err == nil {
+		t.Error("--count 0 passed for an image the page loaded")
+	}
+
+	// A key whose value is JSON null is present.
+	if _, _, err := s.run(runClick, "Assign"); err != nil {
+		t.Fatal(err)
+	}
+	if err := expect("3000", "--request", "PATCH /api/issues/*", "--body-has", "assignee", "--count", "1"); err != nil {
+		t.Errorf("--body-has assignee (null) not present: %v", err)
+	}
+	if err := expect("3000", "--request", "PATCH /api/issues/*", "--body-has", "status=open", "--body-has", "assignee", "--count", "1"); err != nil {
+		t.Errorf("null key beside a value: %v", err)
+	}
+	if err := expect("300", "--request", "PATCH /api/issues/*", "--body-has", "nope"); err == nil {
+		t.Error("a missing key was present")
+	}
+
+	// A navigation that never commits (a download) leaves the page's window alone.
+	if _, _, err := s.run(runClick, "Report"); err != nil {
+		t.Fatal(err)
+	}
+	// The navigation request was sent (the collector has it), and never committed.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		out, _, _ := s.run(runNetworkListForTab, "--path", "/report.csv", "--tab", s.tab)
+		if strings.Contains(out, "GET http://") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the download's Document request was never seen: %q", out)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err := expect("500", "--request", "PATCH /api/issues/*", "--count", "1"); err != nil {
+		t.Errorf("a download moved the page-load window and lost the page's own write: %v", err)
+	}
+	// A real navigation does start a new window.
+	s.navigate("/")
+	if err := expect("500", "--request", "PATCH /api/issues/*", "--count", "0"); err != nil {
+		t.Errorf("a committed navigation kept the previous page's write in the window: %v", err)
+	}
+}

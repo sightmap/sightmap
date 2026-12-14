@@ -1,11 +1,15 @@
 package main
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sightmap/sightmap/go/browser"
 	"github.com/sightmap/sightmap/go/sightmap"
 )
 
@@ -81,7 +85,13 @@ func TestBodyHolds(t *testing.T) {
 		{"json differs", js, chk("status=todo"), false},
 		{"json present", js, chk("issue.title"), true},
 		{"json absent", js, chk("nope"), false},
-		{"json null is absent", js, chk("gone"), false},
+		// A key whose value is JSON null is present (a body {"assignee":null} does
+		// send assignee), though it has no value to compare.
+		{"json null is present", js, chk("gone"), true},
+		{"json null does not equal text", js, chk("gone=null"), false},
+		{"json null does not equal empty", js, chk("gone="), false},
+		{"json path through null is absent", js, chk("gone.x"), false},
+		{"json missing key beside a null", js, chk("nope"), false},
 		{"all must hold", js, chk("status=done", "n=4"), false},
 		{"form", form, chk("status=done", "title=A b"), true},
 		{"form differs", form, chk("status=todo"), false},
@@ -200,5 +210,86 @@ func TestActionStepsAreRunSteps(t *testing.T) {
 		if actionSteps[name] {
 			t.Errorf("%q reads the page; it must not start a --since step window", name)
 		}
+	}
+}
+
+// A count condition over a window that lost entries to the ring buffer is
+// conclusive only when the entries left prove it: more matches may have been
+// dropped, so "none", an exact count and "at most" cannot pass, and fail as
+// inconclusive; "at least" already found them.
+func TestRequestConditionTruncatedWindow(t *testing.T) {
+	patch := sightmap.Request{Method: "PATCH", URL: "http://h/api/issues/1"}
+	cases := []struct {
+		name     string
+		requests []sightmap.Request
+		lost     int
+		count    string
+		ok       bool
+		saw      string // a substring of what the failure says, "" when it passes
+	}{
+		{"none, nothing lost", nil, 0, "0", true, ""},
+		{"none, but the window lost entries", nil, 3, "0", false, "the buffer dropped 3 requests from the window"},
+		{"none, one found, some lost", []sightmap.Request{patch}, 3, "0", false, ""},
+		{"exactly one, nothing lost", []sightmap.Request{patch}, 0, "1", true, ""},
+		{"exactly one, some lost", []sightmap.Request{patch}, 2, "1", false, "inconclusive"},
+		{"at most one, some lost", []sightmap.Request{patch}, 2, "<=1", false, "inconclusive"},
+		{"at most one, nothing lost", []sightmap.Request{patch}, 0, "<=1", true, ""},
+		{"at least one, found, some lost", []sightmap.Request{patch}, 2, ">=1", true, ""},
+		{"at least one, none found, some lost", nil, 2, ">=1", false, ""},
+		{"default (at least one), found, some lost", []sightmap.Request{patch}, 5, "", true, ""},
+		{"exactly two, only one left, some lost", []sightmap.Request{patch}, 2, "2", false, ""},
+	}
+	for _, c := range cases {
+		cond, err := requestCondition("PATCH /api/issues/*", nil, c.count, "")
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		st := &pageState{Requests: c.requests, RequestsLost: c.lost, RequestsDropped: c.lost}
+		if got := cond.ok(st); got != c.ok {
+			t.Errorf("%s: ok = %v, want %v (saw %s)", c.name, got, c.ok, cond.observed(st))
+		}
+		if c.saw != "" && !strings.Contains(cond.observed(st), c.saw) {
+			t.Errorf("%s: observed %q lacks %q", c.name, cond.observed(st), c.saw)
+		}
+		if c.ok && strings.Contains(cond.observed(st), "inconclusive") {
+			t.Errorf("%s: a passing condition says inconclusive: %s", c.name, cond.observed(st))
+		}
+	}
+}
+
+// fetch reads successful static requests (the caller sets static=1) and reports
+// both rings' drops, with how many of them fell inside the window.
+func TestRequestWindowFetch(t *testing.T) {
+	var gotQuery url.Values
+	mux := http.NewServeMux()
+	mux.HandleFunc("/devtools/network", func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.Query()
+		fmt.Fprint(w, `{"entries":[{"index":4,"method":"GET","url":"http://h/logo.png","resourceType":"Image"},{"index":5,"method":"OPTIONS","url":"http://h/api","resourceType":"Preflight"}],"dropped":2,"droppedStatic":7,"droppedInWindow":3}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	dir := t.TempDir()
+	port := 0
+	fmt.Sscanf(srv.URL[strings.LastIndex(srv.URL, ":")+1:], "%d", &port)
+	if err := browser.WriteSessionInfo(dir, browser.SessionInfo{Port: 9222, ServerPort: port}); err != nil {
+		t.Fatal(err)
+	}
+	q, _ := sinceQuery("navigate")
+	q.Set("static", "1")
+	rd, err := requestWindow{sightmapDir: dir, query: q}.fetch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotQuery.Get("static") != "1" || gotQuery.Get("since") != "navigate" {
+		t.Errorf("daemon query = %v, want static=1 and since=navigate", gotQuery)
+	}
+	if len(rd.Requests) != 1 || rd.Requests[0].URL != "http://h/logo.png" {
+		t.Errorf("requests = %+v, want the image and no preflight", rd.Requests)
+	}
+	if rd.Dropped != 9 {
+		t.Errorf("Dropped = %d, want both rings' drops (2 + 7)", rd.Dropped)
+	}
+	if rd.DroppedInWindow != 3 {
+		t.Errorf("DroppedInWindow = %d, want 3", rd.DroppedInWindow)
 	}
 }
