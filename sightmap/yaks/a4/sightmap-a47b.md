@@ -1,0 +1,20 @@
+---
+id: sightmap-a47b
+title: 'browser: no way to stream component state changes (watch)'
+status: hairy
+type: task
+priority: 3
+created: '2026-12-14T02:34:08Z'
+parent: sightmap-cd4b
+---
+
+`sightmap browser get` reads one query per process (~70 ms+ each), so a recorder of a session's component state can only poll, and misses any state shorter than its poll period. There was no way to stream state changes.
+
+Built `sightmap browser watch QUERY... [--props a,b,c] [--for DURATION] [--heartbeat DURATION] [--sightmap-dir DIR] [--addr ..] [--tab ..]`: a change-driven sampler printing JSON lines (start; a sample per query on the first read, then only for queries whose rows changed; one gap per outage, after which every query is printed again; end on SIGINT/SIGTERM/--for). A persistent in-page observer (MutationObserver over the document and open shadow roots, plus capture-phase input/change/focus/blur/click/keydown/keyup/transitionend/animationend and popstate/hashchange listeners) bumps a counter; each read takes the counter, extracts once, answers all queries from that extraction, rechecks the counter and re-reads (up to 5 times) if the page moved. Core logic is a CDP-free `watcher` type with unit tests; an opt-in e2e (`SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap -run TestBrowserWatchChrome`) covers a button adding a row ([] -> [row]), a typed input value, and a reload.
+
+Also: `get --props value` reads what is typed into a form control (on branches that already have `value`, this reuses theirs).
+
+- Branch: `browser-watch` (off origin/main), commit 1cea1689 "browser: watch streams component-query changes as JSON lines". Signed off; changeset .changeset/browser-watch.md; skill and docs/cli/interaction.mdx updated.
+- Not pushed to GitHub. It is in `local/integration` (merge commit 3ec7fc9f); the rebuilt binary is ~/.local/bin/sightmap-int.
+- Merging into local/integration conflicted in cmd_browser_state.go (other branches changed readState: value/HasValue, styles), cmd_browser.go (usage) and interaction.mdx; resolved by building on their extractMatchedPage/valueControl and keeping their `value` field.
+- Known limit: a state shorter than one read (tens of ms on a big page) can be missed.
