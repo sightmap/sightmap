@@ -48,3 +48,9 @@ Decision: the matcher also accepts the two-argument form `--user-data-dir <path>
 Decision: `argvBoundariesKept` const per platform lets the real-process space tests run on Linux and macOS and skip on `ps` platforms, rather than asserting something the `ps` path can't do.
 Decision: appended a sentence to the existing changeset instead of adding a new one.
 Decision: kernel threads or unreadable processes yield an empty or missing argv and are skipped; `parseProcArgs2` returns nil for a truncated buffer.
+
+#### 2026-12-14T23:06:53Z
+
+*herd-cd4b-review*
+
+Herd check: stop-fb-1 pushed b504c810 (argv read via /proc cmdline on Linux, kern.procargs2 on macOS; ps fallback elsewhere). Re-ran go test ./cmd/sightmap -run 'Profile|ProcArgs|Cmdline|Reap' on macOS: ok; GOOS=linux go vet: ok. Linux /proc path runs first in CI.
