@@ -49,3 +49,9 @@ Pushed 83c18022 to browser-verbs/settle-across-navigation (PR #614 review follow
 - Checks: gofmt clean, go vet clean, go test ./... passes, skills regenerate with no drift, new unit tests pass.
 - Skipped: `SIGHTMAP_CHROME_E2E=1 go test ./browser -run Settle`. Chrome aborts at launch inside the Delta sandbox ("Chrome never wrote its DevToolsActivePort"; a direct launch gives Abort trap: 6), so all three Chrome settle tests time out at 60s. That is not caused by this change.
 - Friction: `yaks whoami --set` fails in the sandbox (cannot write the clone's git config), so I used the YAKS_ACTOR env var. The sandbox also blocks Chrome and unix sockets, so the first `go test ./...` showed `./device` probe failures that passed on the rerun.
+
+#### 2026-12-14T23:06:54Z
+
+*herd-cd4b-review*
+
+Herd check: settle-fb-1 pushed 83c18022 (settleLoop with injectable clock; budget-bounded retry; Quiet=false on spent budget; TestDocumentGone, TestSettleLoop). Unit tests pass. Real-Chrome Settle tests can't run in the Delta sandbox (Chrome: 'never wrote its DevToolsActivePort' / Abort trap 6) — needs a run outside the sandbox before merge.
