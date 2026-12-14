@@ -68,3 +68,17 @@ Claim (herd-cd4b-review): worker stack-fb-1 addresses Clint's and Indent's revie
 Started #605 follow-up. Stack adopted with `gh stack checkout 612`. Note: `yaks whoami --set` cannot write git config in this sandbox, so every yaks call here uses `YAKS_ACTOR=stack-fb-1`.
 
 Decision: to know whether the matched definition declares `value`, add `ComponentMatch.Declared` (declared property names, set in `resolveComponentProperties`). Rejected: re-deriving it from `Properties` + `Withheld` (cannot see a declared property that is simply absent), and looking the definition up by name through `Matcher.Components` (names are only unique per parent).
+
+#### 2026-12-14T23:09:17Z
+
+*stack-fb-1*
+
+Milestone: #605 follow-up committed as 43c0eacd on `browser-verbs/value` (not yet pushed; restack first).
+
+Done: declared `value` owns the name in `project` and `field` (via `ComponentMatch.Declared`, tested in `match` and in `cmd/sightmap`), password inputs read nothing (`readValue`/`isPassword`, unit and real-Chrome cases), `contenteditable` only for `""`/`true`/`plaintext-only`, capture closes `ro`/`re`, value tests are single tables, docs and skill text applied from Clint's suggestions.
+
+Decision: `writeFile` is not deleted from 605. It is used by the clipboard (#607) and drag-hold (#608) tests, so it moves to #607, where it is first needed. Rejected: leaving it unused in 605 with a note.
+
+Decision: a password input is still the "control" a wrapper finds (so a wrapper does not fall through to a later input), but `readValue` withholds its value. Rejected: excluding password from `isValueControl`, which would make `<label><input type=password><input type=text></label>` read the second input.
+
+Friction: Chrome aborts in `TransformProcessType` under the Relaxed sandbox (mach port registration denied), so real-Chrome tests could not run. Switched this thread to the Unrestricted profile; `TestValueRealPage` and `TestValueWithheldByPrivacy` then pass.
