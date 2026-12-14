@@ -1,9 +1,13 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
+
+// writeFile writes a `run` script for the tests that feed one to runRun.
+func writeFile(path, content string) error { return os.WriteFile(path, []byte(content), 0o644) }
 
 const clipboardFixture = `<!doctype html><title>t</title><body>
 <button data-component="CopyLink" onclick="setTimeout(() => navigator.clipboard.writeText('https://app.test/issue/WEB-1'), 300)">Copy link</button>
@@ -26,7 +30,7 @@ func TestClipboardRealPage(t *testing.T) {
 	}
 	click("CopyId")
 	out, _, err := s.run(runGet, "clipboard")
-	if err != nil || strings.TrimSpace(out) != "WEB-1" {
+	if err != nil || strings.TrimSpace(out) != `{"text":"WEB-1"}` {
 		t.Errorf("get clipboard = %q, %v", out, err)
 	}
 	// A wrong text fails with what the clipboard held.
@@ -46,5 +50,13 @@ func TestClipboardRealPage(t *testing.T) {
 	}
 	if _, stderr, err := s.run(runRun, f); err != nil {
 		t.Fatalf("run: %v\n%s", err, stderr)
+	}
+	// get clipboard --as keeps the text for later steps.
+	f = t.TempDir() + "/as.steps"
+	if err := writeFile(f, "click CopyId\nget clipboard --as COPIED\nexpect --clipboard $COPIED\n"); err != nil {
+		t.Fatal(err)
+	}
+	if out, stderr, err := s.run(runRun, f); err != nil || !strings.Contains(out+stderr, "COPIED=WEB-1") {
+		t.Fatalf("run with get clipboard --as: %v\n%s%s", err, out, stderr)
 	}
 }

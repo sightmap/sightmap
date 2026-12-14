@@ -168,7 +168,7 @@ sightmap browser keys f --type Labels Enter --type Bug Enter
 
 ### `browser get`
 
-Prints what the corpus says about the live page, so a check needs no `eval`. Each argument is a component query; each match prints as one JSON line with its component name, extracted properties, text (cut to 80 characters), visibility, and whether it holds keyboard focus. A property the corpus defines wins over a built-in of the same name (`text`, `visible`, `focused`, `value`, `style:…`). `value` is a form control's live value (input, textarea, select, contenteditable), what the user typed rather than the markup's initial attribute (a select reads the text of its selected option, not the option's `value` attribute); a component that wraps a control reads the first control inside it, and a control under `privacy: block` or `mask`, or a password input, reads nothing. A component whose definition declares a `value` property owns that name: if the property resolves to nothing, `value` reads nothing rather than falling back to the control. `style:CSS-PROPERTY` (`style:color`, `style:font-weight`, `style:opacity`, `style:--custom`) is the element's computed style; `expect --prop style:color=red` compares colours by what they are (`red`, `#f00` and `rgb(255 0 0)` are one colour, `bold` is `700`, `0.50` is `0.5`, `16px` is `16`), and the numeric forms (`style:font-size>=14`) read a pixel length as a number. List conditions (`--seq`, `--set`, `--contains`, `--order`) compare `style:` fields as the raw text the page reports, while `--prop` compares by meaning. `get page` prints the URL and title and needs no corpus match. A query that matches nothing is an error that says what the page has instead, for example `8 IssueRow on the page; identifier is "WEB-130", ...`.
+Prints what the corpus says about the live page, so a check needs no `eval`. Each argument is a component query; each match prints as one JSON line with its component name, extracted properties, text (cut to 80 characters), visibility, and whether it holds keyboard focus. A property the corpus defines wins over a built-in of the same name (`text`, `visible`, `focused`, `value`, `style:…`). `value` is a form control's live value (input, textarea, select, contenteditable), what the user typed rather than the markup's initial attribute (a select reads the text of its selected option, not the option's `value` attribute); a component that wraps a control reads the first control inside it, and a control under `privacy: block` or `mask`, or a password input, reads nothing. A component whose definition declares a `value` property owns that name: if the property resolves to nothing, `value` reads nothing rather than falling back to the control. `style:CSS-PROPERTY` (`style:color`, `style:font-weight`, `style:opacity`, `style:--custom`) is the element's computed style; `expect --prop style:color=red` compares colours by what they are (`red`, `#f00` and `rgb(255 0 0)` are one colour, `bold` is `700`, `0.50` is `0.5`, `16px` is `16`), and the numeric forms (`style:font-size>=14`) read a pixel length as a number. List conditions (`--seq`, `--set`, `--contains`, `--order`) compare `style:` fields as the raw text the page reports, while `--prop` compares by meaning. `get page` prints the URL and title and `get clipboard` the clipboard's text as `{"text": ...}`; neither needs a corpus match. `get clipboard` reads the machine's clipboard through the page, not only text the page copied, and in a `run` script `--as NAME` keeps the text as `$NAME`. A query that matches nothing is an error that says what the page has instead, for example `8 IssueRow on the page; identifier is "WEB-130", ...`.
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -183,18 +183,19 @@ Prints what the corpus says about the live page, so a check needs no `eval`. Eac
 sightmap browser get 'IssueRow[identifier=WEB-143]' --props status,priority
 sightmap browser get IssueRow --count
 sightmap browser get page
+sightmap browser get clipboard
 ```
 
 ---
 
 ### `browser expect`
 
-Waits until every condition holds, then exits `0`. On timeout it exits `1` and prints each failed condition with what the page showed, for example `want IssueRow[identifier=WEB-130] group="status:done"; saw group "status:todo"`. With a query and no other condition it waits for the component to be present. `--prop`, `--text`, `--count`, `--gone` and `--focused` need a query; `--url` and `--title` do not.
+Waits until every condition holds, then exits `0`. On timeout it exits `1` and prints each failed condition with what the page showed, for example `want IssueRow[identifier=WEB-130] group="status:done"; saw group "status:todo"`. With a query and no other condition it waits for the component to be present. `--prop`, `--text`, `--count`, `--gone` and `--focused` need a query; `--url`, `--title` and `--clipboard` do not.
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--addr` | `localhost:7892` | CDP address |
-| `--clipboard` | none | The clipboard's text equals this. The page's origin is granted clipboard access first; `--clipboard ''` checks it is empty. `get clipboard` prints it |
+| `--clipboard` | none | The clipboard's text equals this. The page's origin is granted clipboard access first; `--clipboard ''` checks it is empty. It reads the machine's clipboard, not only what the page copied. `get clipboard` prints it |
 | `--count` | none | How many components match: `N`, `>=N` or `<=N` |
 | `--focused` | off | The single match holds keyboard focus |
 | `--gone` | off | No component matches |
@@ -211,6 +212,7 @@ sightmap browser expect 'IssueRow[identifier=WEB-120]' --prop group='status:done
 sightmap browser expect Toast --text 'Reverted.'
 sightmap browser expect PropertyPicker --gone
 sightmap browser expect --url '/team/*/active'
+sightmap browser expect --clipboard 'https://app.test/issue/WEB-1'
 ```
 
 ---
