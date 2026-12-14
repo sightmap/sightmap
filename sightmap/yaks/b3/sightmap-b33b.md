@@ -26,3 +26,9 @@ Root cause confirmed: a tab's per-tab CDPConn websocket ended while the target s
 *signals-design · kind: move · from: hairy · to: shaving · thread: ksQQANpW1ROXRWmVe1i-j6eRDJLOAJm69pIBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-14T20:41:56Z
+
+*signals-design*
+
+PR https://github.com/sightmap/sightmap/pull/616 is open and waiting on Joel's review (2026-12-14). Until it merges, local/integration in Joel's sightmap checkout combines it with the other open PRs; ~/.local/bin/sightmap-int is built from that branch. Shear when the PR merges.
