@@ -51,3 +51,17 @@ PR #608 opened (browser-verbs/drag-hold), in GitHub stack #613 on origin/main 6b
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker stack-fb-1 addresses Clint's and Indent's review feedback on PR #608 as a follow-up commit on its branch, restacked with gh stack. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., skills drift check, plus the new CI-run unit tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:21:38Z
+
+*stack-fb-1*
+
+Milestone: #608 follow-up committed as 84a3ebd2 on `browser-verbs/drag-hold` (not yet pushed).
+
+Done: `ReleaseDrag` reads, releases, then deletes (the fake CDP records how many mouse events had been sent when the record was deleted, so the order is asserted); `TestDragHold_HoldAndRelease` from Clint's review; plain `drag` refused while one is held (`DragWith`, unit test and real-Chrome case); `--release` rejects `--steps`/`--from-offset`; `--hold` rejects `--settle`.
+
+Decision: `drag --release` also rejects `--to-position`, which was the same kind of leftover shaping flag (it has a non-empty default, so the check uses `fs.Visit` to see whether it was given). Rejected: leaving it accepted and ignored, which is the surprise Clint's nit describes.
+
+Decision: the hold check lives in `DragWith` (the library function) and not only in the CLI, so a `run` script and any other caller get the same refusal. `dragRecorder.script[0]` stopped being the prepare call, so the two older tests look it up with `prepareCall()`.
+
+Decision: no fake-CDP test for a mouse event that fails mid-release (the fake cannot return an error for a method); the retryable order is asserted instead through the recorded event count at delete time.
