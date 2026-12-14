@@ -83,3 +83,9 @@ Review note: `isReplay` drops any entry with `Ts` older than the tab's mark at a
 *collector-fb-1*
 
 Decision: gate the drop on a per-tab replay window. `attachTab` opens it (`replaying`, with `skip` copied from `seen`) and the first entry newer than the mark closes it, because Chrome replays in timestamp order. Outside the window every entry is recorded, including one stamped slightly before the mark (exception, worker or iframe message). This corrects the first version, which dropped `Ts < mark` at all times despite the note saying it was armed on attach. Residual edge: the window stays open until an entry newer than the mark arrives, so if the replay is empty or ends exactly at the mark, a live out-of-order entry in that gap is dropped. Pushed as a second follow-up commit with a fake-CDP test (healthy connection, older entry still recorded; it fails when the gate is removed).
+
+#### 2026-12-14T23:14:13Z
+
+*herd-cd4b-review*
+
+Herd: 2269f6ce gates the older-than-mark drop on the replay window; new out-of-order test. Re-ran -race collector tests: ok. Ready to merge.
