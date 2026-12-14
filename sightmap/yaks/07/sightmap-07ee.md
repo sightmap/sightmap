@@ -67,3 +67,17 @@ placeholder-do-not-use
 *stack-fb-1*
 
 Correction: the note above reading "placeholder-do-not-use" was written by mistake while checking the yaks CLI. It carries no information; ignore it. The real #612 notes follow when that PR is worked.
+
+#### 2026-12-14T23:56:30Z
+
+*stack-fb-1*
+
+Milestone: #612 follow-up committed as 36ccfe2e on `browser-verbs/expect-console` (not yet pushed). Real-Chrome `TestExpectConsole*` pass, including a 1200-message flood that evicts an early error.
+
+Done: console ring evictions tracked per tab with level (`consoleEvictions`, `ConsoleRead`, `droppedInWindow` on `/devtools/console`), the truncated-history rule shared with 609 (`countHoldsOverWindow`/`inconclusive`), docs suggestions (`--since run` in the `--request` paragraph, the windows in the `--console` paragraph), noun-first wording with `containing ...` after it, `(N other messages in the window: ...)` for every level.
+
+Decision: a console drop counts against a query only if its level could have matched it (a dropped `log` does not make an error check inconclusive; `any` counts them all). Text filters are not applied to drops, because the dropped message's text is gone, so the count can overstate what was lost but never understate it. Rejected: counting every drop in the tab's window, which would make `--console error --count 0` inconclusive on any noisy page.
+
+Decision: when merging 609 into 612 (`navTs` is the console's page-load boundary), the time boundary moves together with `navIndex` on commit: `navCandidate` carries both the request index and its time, and a commit with no Document request of its own (bfcache restore) takes the time of the commit. Rejected: leaving `navTs` set from the Document request, which would have kept the old uncommitted-navigation bug for the console only.
+
+Decision: in the "exactly N" truncated case a failing exact count stays an ordinary failure; only a count that would pass on the retained messages is reported inconclusive.
