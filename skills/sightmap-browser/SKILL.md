@@ -22,7 +22,7 @@ instead of brittle CSS. To build or maintain the corpus itself, see the
 - **check:** `browser expect QUERY --prop k=v` (or `--text`, `--count`, `--gone`,
   `--url`, `--title`, `--clipboard`) waits until the page agrees and fails with what it saw. It is the
   wait and the assertion: no `sleep`, no polling. With nothing specific to check, add
-  `--settle` to the action (`navigate`, `click`, `fill`, `keys`, `drag`): it returns once the
+  `--settle` to the action (`navigate`, `back`, `forward`, `click`, `fill`, `keys`, `drag`): it returns once the
   DOM has been quiet for 300 ms with no fetch in flight.
 - **re-check:** `browser run journey.steps` runs a list of these commands in one call and
   stops at the first that fails, saying which and what the page showed. Write a journey

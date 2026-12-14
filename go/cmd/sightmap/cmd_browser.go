@@ -642,7 +642,11 @@ func runHistory(name string, delta int, args []string) error {
 	}
 	to, err := browser.HistoryGo(ctx, conn, delta)
 	if errors.Is(err, browser.ErrNoHistoryEntry) {
-		return fmt.Errorf("%s: nothing to go %s to (the history has no entry %s %s)", name, name, map[bool]string{true: "before", false: "after"}[delta < 0], from)
+		side := "after"
+		if delta < 0 {
+			side = "before"
+		}
+		return fmt.Errorf("%s: nothing to go %s to (the history has no entry %s %s)", name, name, side, from)
 	}
 	if err != nil {
 		return err
