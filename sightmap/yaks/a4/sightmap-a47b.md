@@ -6,6 +6,9 @@ type: task
 priority: 3
 created: '2026-12-14T02:34:08Z'
 parent: sightmap-cd4b
+source: https://github.com/sightmap/sightmap/issues/621
+prs:
+- https://github.com/sightmap/sightmap/pull/622
 ---
 
 `sightmap browser get` reads one query per process (~70 ms+ each), so a recorder of a session's component state can only poll, and misses any state shorter than its poll period. There was no way to stream state changes.
@@ -30,3 +33,9 @@ Update after the recorder's additions: gap and end lines now carry "last" (midpo
 *signals-design*
 
 Update: samples that follow a discontinuity (first read, first read after a gap, first read on a replaced document) carry "fresh":true and, when a read had succeeded before, "prev":<ms of that last good read>; ordinary samples carry neither. Current shas: branch browser-watch = acdf0272c62391f47beaa782efb5843ae7cc4bc2 (single signed-off commit, replaces 9d6468c6); local/integration merge = 2531d6c13c0c96be8e34ee7ddd60c12ee2db659f (replaces be346666); binary ~/.local/bin/sightmap-int rebuilt from it.
+
+#### 2026-12-14T12:33:34Z
+
+*signals-design*
+
+Issue and PR opened from branch browser-watch (acdf0272, signed off, on current main); gate green; real-Chrome watch tests green on local/integration.
