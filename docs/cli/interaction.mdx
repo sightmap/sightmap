@@ -4,7 +4,7 @@ sidebarTitle: "Interaction"
 description: "Click, fill, scroll, and screenshot a live page by probe ID, component query, or coordinates."
 ---
 
-Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `back`, `forward`, `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `expect`, `watch` and `run` read, check, record and script it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
+Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `back`, `forward`, `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `storage`, `expect`, `watch` and `run` read, check, record and script it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
 
 <Note>
 All commands on this page except `tabs` subcommands resolve a session with `--addr` (default `localhost:7892`) and `--tab`. Pass `--tab` whenever two or more content tabs are open. Session lifecycle commands are documented under [Browser sessions](/cli/browser).
@@ -300,7 +300,7 @@ Runs browser subcommands from a file (or `-` for stdin), one per line, against o
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir, passed to every step |
 | `--tab` | the lone content tab | Target tab ID, passed to every step |
 
-Steps: `navigate`, `back`, `forward`, `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `get`, `expect`, `eval`, `screenshot`, `dialog`, `intercept`.
+Steps: `navigate`, `back`, `forward`, `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `get`, `storage`, `expect`, `eval`, `screenshot`, `dialog`, `intercept`.
 
 ```bash
 sightmap browser run - <<'EOF'

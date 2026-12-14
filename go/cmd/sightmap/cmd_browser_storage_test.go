@@ -17,6 +17,46 @@ func TestStorageRefs(t *testing.T) {
 	}
 }
 
+// A name with an empty segment is only ever the exact key: `draft.` must not fall
+// back to key `draft` with an empty path, which resolves to draft's whole value.
+func TestStorageRefsEmptySegments(t *testing.T) {
+	cases := []struct {
+		name string
+		want []storageRef
+	}{
+		{"draft.", []storageRef{{"draft.", ""}}},
+		{".draft", []storageRef{{".draft", ""}}},
+		{"a..b", []storageRef{{"a..b", ""}, {"a.", "b"}}},
+		{"a.b.", []storageRef{{"a.b.", ""}}},
+		{"a.b.c", []storageRef{{"a.b.c", ""}, {"a.b", "c"}, {"a", "b.c"}}},
+	}
+	for _, c := range cases {
+		if got := storageRefs(c.name); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("storageRefs(%q) = %v, want %v", c.name, got, c.want)
+		}
+	}
+	r := &storageRead{Kind: "localStorage", Keys: []string{"draft"}, Values: map[string]string{"draft": "whole value"}}
+	if v, ref, ok := r.resolve("draft."); ok {
+		t.Errorf(`resolve("draft.") = %q from %v, want nothing: only "draft" is stored`, v, ref)
+	}
+	if got, want := r.describe("draft."), `no localStorage "draft." (keys: draft)`; got != want {
+		t.Errorf(`describe("draft.") = %q, want %q`, got, want)
+	}
+	// ...so --storage-absent draft. holds and --storage draft. does not.
+	st := &pageState{Storage: r}
+	if c, _ := storageAbsentCondition("draft."); !c.ok(st) {
+		t.Error("--storage-absent draft. failed: draft. is not stored")
+	}
+	if c, _, _ := storageCondition("draft."); c.ok(st) {
+		t.Error("--storage draft. passed against the key draft")
+	}
+	// The key actually named draft. is found.
+	r.Values["draft."] = "dotted"
+	if v, _, ok := r.resolve("draft."); !ok || v != "dotted" {
+		t.Errorf(`resolve("draft.") with that key stored = %q, %v`, v, ok)
+	}
+}
+
 func TestStorageResolve(t *testing.T) {
 	r := &storageRead{Kind: "localStorage", Keys: []string{"app.draft", "prefs", "theme"}, Values: map[string]string{
 		"app.draft":  "hello",
@@ -103,10 +143,11 @@ const storageFixture = `<!doctype html><title>t</title><body>
   localStorage.setItem('prefs', JSON.stringify({sort: {order: 'desc'}, cols: ['a', 'b']}));
   sessionStorage.setItem('wizard', '2')">save</button>
 <button data-component="Clear" onclick="localStorage.removeItem('app.draft')">clear</button>
+<button data-component="Proto" onclick="localStorage.setItem('__proto__', 'own'); localStorage.setItem('draft', 'x')">proto</button>
 </body>`
 
 func TestStorageRealPage(t *testing.T) {
-	s := newE2ESession(t, staticSite(storageFixture), corpusOf("Save", "Clear"))
+	s := newE2ESession(t, staticSite(storageFixture), corpusOf("Save", "Clear", "Proto"))
 	ok := func(fn func([]string) error, args ...string) string {
 		t.Helper()
 		out, stderr, err := s.run(fn, args...)
@@ -173,5 +214,32 @@ func TestStorageIsARunStep(t *testing.T) {
 	}
 	if actionSteps["storage"] {
 		t.Error("storage reads; it must not start a --since step window")
+	}
+}
+
+// A storage key named __proto__ is an ordinary key: it is listed, read by `storage
+// get`, and not "absent" for --storage-absent (a plain object collecting the
+// values would drop it into the prototype setter and report it missing).
+func TestStorageProtoKeyRealPage(t *testing.T) {
+	s := newE2ESession(t, staticSite(storageFixture), corpusOf("Save", "Clear", "Proto"))
+	if _, _, err := s.run(runClick, "Proto"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := s.run(runStorage, "get", "__proto__")
+	if err != nil || strings.TrimSpace(out) != "own" {
+		t.Errorf("storage get __proto__ = %q, %v; want own", out, err)
+	}
+	if _, _, err := s.run(runExpect, "--storage", "__proto__=own", "--timeout-ms", "300"); err != nil {
+		t.Errorf("--storage __proto__=own: %v", err)
+	}
+	if _, _, err := s.run(runExpect, "--storage-absent", "__proto__", "--timeout-ms", "300"); err == nil {
+		t.Error("--storage-absent __proto__ passed though the key is stored")
+	}
+	// A trailing dot is not the key before it: draft is stored, draft. is not.
+	if _, _, err := s.run(runStorage, "get", "draft."); err == nil || !strings.Contains(err.Error(), `no localStorage "draft."`) {
+		t.Errorf("storage get draft. = %v, want it reported missing", err)
+	}
+	if _, _, err := s.run(runExpect, "--storage-absent", "draft.", "--timeout-ms", "300"); err != nil {
+		t.Errorf("--storage-absent draft.: %v", err)
 	}
 }

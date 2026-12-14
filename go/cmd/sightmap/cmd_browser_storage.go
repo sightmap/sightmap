@@ -11,7 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,7 +40,9 @@ func readStorage(ctx context.Context, conn *browser.CDPConn, session bool, keys 
 	keysJSON, _ := json.Marshal(keys)
 	raw, err := browser.EvalJSON(ctx, conn, fmt.Sprintf(`(() => {
   try {
-    const s = window[%q], values = {};
+    // No prototype, so a storage key named __proto__ is an own property here
+    // (assigning it on a plain object would call the inherited setter instead).
+    const s = window[%q], values = Object.create(null);
     for (const k of %s) { const v = s.getItem(k); if (v !== null) values[k] = v; }
     return {values, keys: Object.keys(s)};
   } catch (e) { return {error: String(e)}; }
@@ -59,7 +61,7 @@ func readStorage(ctx context.Context, conn *browser.CDPConn, session bool, keys 
 	if res.Error != "" {
 		return nil, fmt.Errorf("storage: %s is not readable on this page: %s", kind, res.Error)
 	}
-	sort.Strings(res.Keys)
+	slices.Sort(res.Keys)
 	return &storageRead{Kind: kind, Values: res.Values, Keys: res.Keys}, nil
 }
 
@@ -70,12 +72,19 @@ type storageRef struct{ key, path string }
 // storageRefs lists how `a.b.c` can be read, longest key first: the key
 // `a.b.c`, then key `a.b` with path `c`, then key `a` with path `b.c`. Keys
 // often hold dots (`app.draft`), so the first one that exists and resolves wins,
-// and an exact key always beats a path into a shorter one.
+// and an exact key always beats a path into a shorter one. A split that leaves
+// an empty path segment is not a path into anything: `draft.` is the key
+// `draft.` and nothing else, never key `draft` with an empty path, which would
+// read the whole of a key that was not asked for.
 func storageRefs(name string) []storageRef {
 	parts := strings.Split(name, ".")
 	var out []storageRef
 	for i := len(parts); i >= 1; i-- {
-		out = append(out, storageRef{key: strings.Join(parts[:i], "."), path: strings.Join(parts[i:], ".")})
+		key, path := strings.Join(parts[:i], "."), strings.Join(parts[i:], ".")
+		if i < len(parts) && (key == "" || slices.Contains(parts[i:], "")) {
+			continue // `a.` and `a..b` leave an empty path segment; `.a` an empty key
+		}
+		out = append(out, storageRef{key: key, path: path})
 	}
 	return out
 }
