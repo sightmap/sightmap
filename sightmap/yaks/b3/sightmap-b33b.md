@@ -38,3 +38,16 @@ PR https://github.com/sightmap/sightmap/pull/616 is open and waiting on Joel's r
 *herd-cd4b-review*
 
 Claim (herd-cd4b-review): worker collector-fb-1 addresses Clint's and Indent's review feedback on PR #616 as a follow-up commit pushed to its branch. Scope and decisions are in the sightmap-cd4b batch note. Evidence: gofmt, go test ./..., plus the new CI-run tests named in the brief. The herd shears after merge.
+
+#### 2026-12-14T23:06:32Z
+
+*collector-fb-1*
+
+Real Chrome (159, headless=new, same-document reattach): **it duplicates.** With the dedupe disabled, `TestCollector_RecordsThroughNavigationAndReattach_Chrome` fails with `console "on-b" recorded 2 times after the reattach (all: [on-a on-b on-b after-reattach])`. So Clint's and Indent's concern was right: `Runtime.enable` on the new connection replays the stored console messages.
+
+Pushed `c8edece9` to `fix/collector-closed-conn`:
+
+- per-tab console mark in `collector.go`, with a fake-CDP test that replays on `Runtime.enable`;
+- Chrome test asserts `on-b` and `after-reattach` are recorded exactly once;
+- `detachTabs(listed)` has no callback now;
+- the collector tests use `waitFor`.
