@@ -240,7 +240,7 @@ EOF
 
 ### Settling after an action
 
-`navigate`, `click`, `fill`, `keypress`, `keys` and `drag` take `--settle`. After acting, the command waits until the DOM, including open shadow roots, has been quiet for 300 ms with no `fetch` or `XMLHttpRequest` in flight, for at most 5 seconds, and prints `settled in Nms` (or that the page was still changing) to stderr. Use it instead of a fixed `sleep`; to wait for a specific result, use `expect`. A page that animates or polls never goes quiet and runs to the 5 second cap.
+`navigate`, `click`, `fill`, `keypress`, `keys` and `drag` take `--settle`. After acting, the command waits until the DOM, including open shadow roots, has been quiet for 300 ms with no `fetch` or `XMLHttpRequest` in flight, for at most 5 seconds, and prints `settled in Nms` (or that the page was still changing) to stderr. Use it instead of a fixed `sleep`; to wait for a specific result, use `expect`. A page that animates or polls never goes quiet and runs to the 5 second cap. If the action navigates to another document (a key press or click that routes to a new page), the wait starts again on the new document within the same 5 seconds, instead of failing.
 
 ---
 
