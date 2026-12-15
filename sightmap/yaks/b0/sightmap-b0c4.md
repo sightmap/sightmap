@@ -1,7 +1,7 @@
 ---
 id: sightmap-b0c4
 title: 'browser: history back/forward as run steps'
-status: shaving
+status: shorn
 type: task
 priority: 3
 created: '2026-12-03T23:56:55Z'
@@ -68,3 +68,15 @@ Herd check: stack-fb-1 pushed 0f828e9f on PR #610. At the stack top (36ccfe2e) I
 *herd-cd4b-review*
 
 Merged as #610 (6f444ffa) on main, via an atomic squash stack merge after restacking onto main.
+
+#### 2026-12-15T05:13:53Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T05:13:53Z
+
+*herd-cd4b-review · kind: change*
+
+`browser back` and `forward` step through session history, as commands and `run` steps
