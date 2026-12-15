@@ -1,7 +1,7 @@
 ---
 id: sightmap-efda
 title: 'browser: intercept corpus-named requests (fail, delay, stub)'
-status: shaving
+status: shorn
 type: feature
 priority: 3
 created: '2026-12-13T17:34:10Z'
@@ -76,3 +76,15 @@ Herd: merged main into browser-intercept (0ff0e4e1). The conflict with #616 in c
 *herd-cd4b-review*
 
 Merged as #620 (8abb473d) on main.
+
+#### 2026-12-15T04:51:27Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T04:51:27Z
+
+*herd-cd4b-review · kind: change*
+
+`sightmap browser intercept` fails, delays or stubs corpus-named requests
