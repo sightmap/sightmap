@@ -81,3 +81,9 @@ Decision: docs, the skill and the changeset now name Back/Forward (bfcache) as a
 *herd-cd4b-review*
 
 Herd check: watch-fb-1 pushed a60c03e0 (observer id replaces Fresh; bfcache restore is a discontinuity; last-retry replacement is a gap; waiter Set; watch.js embedded with Jest tests). Read the Go diff; re-ran go test -run Watch: ok. Worker's real-Chrome bfcache test passes and logs pageshow.persisted=[false,true]. Ready to merge.
+
+#### 2026-12-15T04:45:10Z
+
+*herd-cd4b-review*
+
+Herd: merged main into browser-watch (9c23b4cc). The conflict with #605 in cmd_browser_state.go: both branches had added a form-control Value. Kept main's (readValue, privacyOf, password, DeclaresValue) and dropped the branch's duplicate field and `value` case in field(). The branch's extraction now carries main's *matchedPage. go test ./..., vet, gofmt, skills drift, jest (243), prettier, and real-Chrome cmd/sightmap Watch|Value|Browser pass.
