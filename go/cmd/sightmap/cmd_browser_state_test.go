@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sightmap/sightmap/go/compquery"
 	"github.com/sightmap/sightmap/go/sightmap"
 )
 
@@ -355,5 +356,51 @@ func TestProject(t *testing.T) {
 	}
 	if got := project(n, nil); !reflect.DeepEqual(got, map[string]any{"component": "IssueRow", "identifier": "WEB-1", "group": "g", "text": "t"}) {
 		t.Errorf("project without fields = %v", got)
+	}
+}
+
+// What is typed into a control a corpus marks `privacy: block` or `mask` stays
+// out of every state command's output: extraction.state clears Value, so
+// `value` reads as absent (a corpus property of that name still wins).
+func TestStateClearsValueOfPrivateComponents(t *testing.T) {
+	for _, tc := range []struct {
+		privacy   string
+		wantValue string
+	}{
+		{"", "hunter2"},
+		{"unmask", "hunter2"},
+		{"block", ""},
+		{"mask", ""},
+	} {
+		t.Run("privacy="+tc.privacy, func(t *testing.T) {
+			node := &sightmap.ComponentNode{Id: "2", Value: "hunter2", IsVisible: true}
+			root := &sightmap.ComponentNode{Id: "1", Children: []*sightmap.ComponentNode{node}}
+			ex := &extraction{page: &matchedPage{
+				root:    root,
+				matches: map[*sightmap.ComponentNode]*sightmap.ComponentMatch{node: {Name: "Secret", Privacy: tc.privacy}},
+				props:   map[string]map[string]string{},
+			}}
+			q, err := compquery.ParseQuery("Secret")
+			if err != nil {
+				t.Fatal(err)
+			}
+			st := ex.state(q)
+			if len(st.Nodes) != 1 {
+				t.Fatalf("matched %d nodes", len(st.Nodes))
+			}
+			if got := st.Nodes[0].Value; got != tc.wantValue {
+				t.Fatalf("Value = %q, want %q", got, tc.wantValue)
+			}
+			got, ok := field(st.Nodes[0], "value")
+			if tc.wantValue == "" && (ok && got != "") {
+				t.Fatalf("field value = %q, %v: want it absent", got, ok)
+			}
+			if tc.wantValue != "" && got != tc.wantValue {
+				t.Fatalf("field value = %q, want %q", got, tc.wantValue)
+			}
+			if row := watchRow(st.Nodes[0], []string{"value"}); row["value"] != tc.wantValue {
+				t.Fatalf("watch row = %v, want value %q", row, tc.wantValue)
+			}
+		})
 	}
 }

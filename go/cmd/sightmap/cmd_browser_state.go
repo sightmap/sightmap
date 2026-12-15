@@ -70,27 +70,60 @@ type pageState struct {
 // The extraction runs first because it stamps the data-sightmap-id the focus
 // lookup reads.
 func readState(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q *compquery.Query) (*pageState, error) {
-	var page *matchedPage
-	if q != nil {
-		var err error
-		if page, err = extractMatchedPage(ctx, conn, sightmapDir); err != nil {
-			return nil, err
-		}
+	if q == nil {
+		return readMeta(ctx, conn).state(nil), nil
 	}
-	var meta struct {
-		URL     string `json:"url"`
-		Title   string `json:"title"`
-		FocusID string `json:"focus"`
+	ex, err := readExtraction(ctx, conn, sightmapDir)
+	if err != nil {
+		return nil, err
 	}
+	return ex.state(q), nil
+}
+
+// extraction is one read of the live page: its component tree matched against
+// the corpus, plus the page's URL, title and the component holding focus. Any
+// number of queries can be answered from it (see state), so a caller with
+// several queries extracts once.
+type extraction struct {
+	URL     string `json:"url"`
+	Title   string `json:"title"`
+	FocusID string `json:"focus"`
+	// page is the tree with the corpus applied; nil for a readMeta read.
+	page *matchedPage
+}
+
+// readMeta reads the page's URL, title and focus alone. A failed read leaves
+// them empty, as `get page` always has.
+func readMeta(ctx context.Context, conn *browser.CDPConn) *extraction {
+	ex := &extraction{}
 	raw, err := browser.EvalJSON(ctx, conn, `(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; const host = a && a.closest ? a.closest('[data-sightmap-id]') : null; return { url: location.href, title: document.title, focus: host ? host.getAttribute('data-sightmap-id') : '' }; })()`)
 	if err == nil {
-		_ = json.Unmarshal(raw, &meta)
+		_ = json.Unmarshal(raw, ex)
 	}
-	st := &pageState{URL: meta.URL, Title: meta.Title}
+	return ex
+}
+
+// readExtraction extracts the live tree once, applies the corpus, and reads
+// the focus. The extraction runs first because it stamps the data-sightmap-id
+// the focus lookup reads.
+func readExtraction(ctx context.Context, conn *browser.CDPConn, sightmapDir string) (*extraction, error) {
+	page, err := extractMatchedPage(ctx, conn, sightmapDir)
+	if err != nil {
+		return nil, err
+	}
+	ex := readMeta(ctx, conn)
+	ex.page = page
+	return ex, nil
+}
+
+// state is the page as the state commands see it for q: every candidate, or
+// the one `#N` picks. A nil q is the URL and title alone.
+func (ex *extraction) state(q *compquery.Query) *pageState {
+	st := &pageState{URL: ex.URL, Title: ex.Title}
 	if q == nil {
-		return st, nil
+		return st
 	}
-	cands := compquery.FindCandidates(page.root, page.matches, page.props, q)
+	cands := compquery.FindCandidates(ex.page.root, ex.page.matches, ex.page.props, q)
 	if q.Index >= 0 {
 		if q.Index < len(cands) {
 			cands = cands[q.Index : q.Index+1]
@@ -99,16 +132,16 @@ func readState(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q
 		}
 	}
 	for _, n := range cands {
-		cs := componentState{Props: page.props[n.Id], Text: n.Text, Visible: n.IsVisible, Box: n.Bounds}
-		if m := page.matches[n]; m != nil {
+		cs := componentState{Props: ex.page.props[n.Id], Text: n.Text, Visible: n.IsVisible, Box: n.Bounds}
+		if m := ex.page.matches[n]; m != nil {
 			cs.Component = m.Name
 			cs.DeclaresValue = slices.Contains(m.Declared, "value")
 		}
-		cs.Value, cs.HasValue = readValue(n, page.privacyOf)
-		cs.Focused = meta.FocusID != "" && containsID(n, meta.FocusID)
+		cs.Value, cs.HasValue = readValue(n, ex.page.privacyOf)
+		cs.Focused = ex.FocusID != "" && containsID(n, ex.FocusID)
 		st.Nodes = append(st.Nodes, cs)
 	}
-	return st, nil
+	return st
 }
 
 // readValue is the live value n reports, and whether it reports one: the value

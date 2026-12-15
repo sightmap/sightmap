@@ -4,7 +4,7 @@ sidebarTitle: "Interaction"
 description: "Click, fill, scroll, and screenshot a live page by probe ID, component query, or coordinates."
 ---
 
-Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `expect` and `run` read, check and script it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
+Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `expect`, `watch` and `run` read, check, record and script it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
 
 <Note>
 All commands on this page except `tabs` subcommands resolve a session with `--addr` (default `localhost:7892`) and `--tab`. Pass `--tab` whenever two or more content tabs are open. Session lifecycle commands are documented under [Browser sessions](/cli/browser).
@@ -211,6 +211,43 @@ sightmap browser expect Toast --text 'Reverted.'
 sightmap browser expect PropertyPicker --gone
 sightmap browser expect --url '/team/*/active'
 ```
+
+---
+
+### `browser watch`
+
+Stays attached and prints one JSON line each time the component state its queries read changes, until `SIGINT`/`SIGTERM` (or `--for`). It records a session's component state as a timeline for later review; it is not a wait (that is `expect`) and not a one-off read (that is `get`). Queries are exactly what `get` takes, including `#N`.
+
+```bash
+sightmap browser watch 'TodoRow' 'NewTodo' --props text,checked,value --for 60s > timeline.jsonl
+```
+
+Every line is a JSON object with the Unix-millisecond time `at`, flushed as it is written:
+
+| Line | When |
+|------|------|
+| `{"at":N,"start":true}` | First. |
+| `{"at":N,"query":"TodoRow","rows":[{"text":"Milk"}]}` (`,"fresh":true,"prev":M` after a discontinuity) | A sample: the query's matches in document order, each projected as `get --props` would (the `--props` list is shared by every query; a component lacks the props it does not define). Printed for every query on the first read, then only for a query whose rows changed since its last printed sample. Values are strings; a null or absent prop is left out. `rows` of `[]` means the query was read and matched nothing. `at` is the midpoint of the read. |
+| `{"at":N,"gap":true,"reason":"...","last":M}` | The page could not be read (a navigation in flight, no corpus match yet, the target closed). Printed once per outage, never as a sample with empty rows. When reads succeed again every query prints a fresh sample even if unchanged, since nothing is known across a gap; so does a replaced document. |
+| `{"at":N,"end":true,"last":M}` | Last, on a clean stop (exit `0`). |
+
+Every sample of a batch that follows a discontinuity (the very first read, the first read after a gap, the first read on a replaced document such as a reload, or a Back or Forward to a page the browser restores from its back/forward cache, even when its rows equal the old ones) carries `"fresh":true` and, when a read had succeeded before, `"prev":M`, the midpoint of that last good read. A consumer must not derive an appear, vanish or change across a fresh batch: rows `[a,b]` before a reload and `[]` after it are not an edge. An ordinary change-driven sample carries neither field.
+
+`last` on a `gap` and on `end` is the midpoint of the last successful read of all the queries, the time up to which the printed samples are known to describe the page. End a coverage interval there, not at the failed read or the stop signal: the page may have changed in between. It is left out when no read had succeeded. All the samples of one read carry the same `at` (one extraction serves every query), and after a gap the recovery batch, one sample per query, shares one `at` and starts the next interval.
+
+`text`, `value` (what is typed into a form control; masked and blocked components omit it), `visible` and `focused` work in `--props` as in `get`; a corpus property of the same name wins.
+
+**How it reads.** The page runs a persistent observer (a `MutationObserver` on the document and open shadow roots, plus capture-phase `input`, `change`, `focus`, `blur`, `click`, `keydown`, `keyup`, `transitionend`, `animationend`, `popstate` and `hashchange` listeners, since an input's `.value` changes without a mutation record). After a change `watch` waits for about 15 ms of calm (never more than 100 ms of continuous churn), extracts the components once, answers every query from that one extraction, and checks that the page did not change during the read; if it did, it reads again (up to 5 times). So every state that lasts longer than one read is sampled, and a state shorter than a read (tens of milliseconds on a large page) can be missed. A change that no mutation or event shows, such as a computed style, is caught by a re-read after `--heartbeat` with no change.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--addr` | `localhost:7892` | CDP address |
+| `--for` | until a signal | Stop after this duration (`30s`, `5m`) |
+| `--heartbeat` | `250ms` | Re-read after this long with no change seen |
+| `--props` | component, all properties, text | Comma-separated properties for every query |
+| `--props-for` | none | `QUERY=a,b,c`: properties for that query on top of `--props` (QUERY exactly as given; repeatable). Rows then carry only the shared list plus the query's own |
+| `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
+| `--tab` | the lone content tab | Target tab ID |
 
 ---
 
