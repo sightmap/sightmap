@@ -56,3 +56,9 @@ Done: docs intro and Steps list gain `storage`; `slices.Sort`; the page-side rea
 Decision: the empty-segment rule is general, not just a trailing dot: any split that leaves an empty path segment (`draft.`, `a..b`) or an empty key (`.a`) is skipped in `storageRefs`, so a name is only read as the exact key or as a path with no empty parts. `a..b` still tries key `a.` with path `b` (a real key can end in a dot). Rejected: special-casing only a trailing dot, which would leave `a..b` falling back to key `a` with path `.b`.
 
 Decision: no new `sort` import work needed beyond the swap; `storageKeys` order is unchanged, and `Keys` from the page is still sorted for stable failure messages.
+
+#### 2026-12-15T00:15:01Z
+
+*herd-cd4b-review*
+
+Herd check: stack-fb-1 pushed e6774ea6 on PR #611. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
