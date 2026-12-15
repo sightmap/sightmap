@@ -87,3 +87,9 @@ Herd check: watch-fb-1 pushed a60c03e0 (observer id replaces Fresh; bfcache rest
 *herd-cd4b-review*
 
 Herd: merged main into browser-watch (9c23b4cc). The conflict with #605 in cmd_browser_state.go: both branches had added a form-control Value. Kept main's (readValue, privacyOf, password, DeclaresValue) and dropped the branch's duplicate field and `value` case in field(). The branch's extraction now carries main's *matchedPage. go test ./..., vet, gofmt, skills drift, jest (243), prettier, and real-Chrome cmd/sightmap Watch|Value|Browser pass.
+
+#### 2026-12-15T04:51:27Z
+
+*herd-cd4b-review*
+
+Merged as #622 (51bb45cb) on main.
