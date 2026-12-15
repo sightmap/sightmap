@@ -91,10 +91,16 @@ type Collector struct {
 	// navCandidates holds, per tab, the Index of each main-frame Document request
 	// by the loader that made it (the first hop of a redirect chain), until a
 	// commit claims it or a later commit supersedes it.
-	navCandidates map[string]map[string]int
+	navCandidates map[string]map[string]navCandidate
 	// evictions records what the rings have dropped, per tab, so a query can tell
 	// that its window lost entries (see evictionLog).
-	evictions      evictionLog
+	evictions evictionLog
+	// consoleEvictions is the same for the console ring: what it dropped, per tab,
+	// with the level, so a window over it can tell it lost messages.
+	consoleEvictions evictionLog
+	// navTs is the same boundary as a time (unix ms), for the console, whose
+	// entries have no request index. It moves with navIndex, on a commit.
+	navTs          map[string]int64
 	nextConsole    int
 	nextNetwork    int
 	consoleDropped int
@@ -205,7 +211,8 @@ func NewCollector(addr string) *Collector {
 		tabs:          make(map[string]*tabColl),
 		consoleMarks:  make(map[string]*consoleMark),
 		navIndex:      make(map[string]int),
-		navCandidates: make(map[string]map[string]int),
+		navCandidates: make(map[string]map[string]navCandidate),
+		navTs:         make(map[string]int64),
 		syncReq:       make(chan chan struct{}),
 		ctx:           ctx,
 		cancel:        cancel,
@@ -427,8 +434,10 @@ func (c *Collector) forgetTab(tab string) {
 // forgetTabLocked is forgetTab with c.mu already held.
 func (c *Collector) forgetTabLocked(tab string) {
 	delete(c.navIndex, tab)
+	delete(c.navTs, tab)
 	delete(c.navCandidates, tab)
 	c.evictions.forget(tab)
+	c.consoleEvictions.forget(tab)
 }
 
 func (c *Collector) attachTab(tabID string) {
@@ -589,6 +598,9 @@ func (c *Collector) addConsole(e sightmap.Message) {
 	c.nextConsole++
 	c.console = append(c.console, e)
 	if over := len(c.console) - c.maxEntries; over > 0 {
+		for _, m := range c.console[:over] {
+			c.consoleEvictions.add(m.Tab, evicted{index: m.Index, ts: m.Ts, level: m.Level})
+		}
 		c.console = c.console[over:]
 		c.consoleDropped += over
 	}
@@ -615,17 +627,17 @@ func (c *Collector) addNetwork(e networkRecord) {
 	if e.Tab != "" && e.frameID == e.Tab && e.loaderID != "" && strings.EqualFold(e.ResourceType, "Document") {
 		m := c.navCandidates[e.Tab]
 		if m == nil {
-			m = map[string]int{}
+			m = map[string]navCandidate{}
 			c.navCandidates[e.Tab] = m
 		}
 		if _, seen := m[e.loaderID]; !seen {
-			m[e.loaderID] = e.Index
+			m[e.loaderID] = navCandidate{index: e.Index, ts: e.Ts}
 			if len(m) > maxNavCandidates {
 				// Aborted navigations never commit; keep the newest ones.
 				oldest, oldestIdx := "", -1
-				for id, idx := range m {
-					if oldestIdx < 0 || idx < oldestIdx {
-						oldest, oldestIdx = id, idx
+				for id, cand := range m {
+					if oldestIdx < 0 || cand.index < oldestIdx {
+						oldest, oldestIdx = id, cand.index
 					}
 				}
 				delete(m, oldest)
@@ -633,6 +645,13 @@ func (c *Collector) addNetwork(e networkRecord) {
 		}
 	}
 	c.place(e)
+}
+
+// navCandidate is a main-frame Document request waiting for its navigation to
+// commit: where the load would begin, in request index and in time.
+type navCandidate struct {
+	index int
+	ts    int64
 }
 
 // maxNavCandidates bounds the uncommitted main-frame Document requests kept per
@@ -650,11 +669,12 @@ func (c *Collector) noteNavigation(tab, loaderID string) {
 	defer c.mu.Unlock()
 	start, ok := c.navCandidates[tab][loaderID]
 	if !ok {
-		start = c.nextNetwork
+		start = navCandidate{index: c.nextNetwork, ts: time.Now().UnixMilli()}
 	}
-	c.navIndex[tab] = start
-	for id, idx := range c.navCandidates[tab] {
-		if idx <= start {
+	c.navIndex[tab] = start.index
+	c.navTs[tab] = start.ts
+	for id, cand := range c.navCandidates[tab] {
+		if cand.index <= start.index {
 			delete(c.navCandidates[tab], id)
 		}
 	}
@@ -832,11 +852,36 @@ type ConsoleFilter struct {
 	Level string // exact level match, or "" for all
 	Tab   string // exact tab match, or "" for all
 	Limit int    // keep only the most recent N (0 = all)
+	// Errors keeps console errors and uncaught exceptions (level "error" or
+	// "exception"): what a page that is failing logs. It is for Level == "".
+	Errors bool
+
+	// SinceNavigation keeps only entries logged since their tab last began a page
+	// load (see NetworkFilter); SinceTs keeps entries at or after this
+	// unix-millisecond time (0 = no bound).
+	SinceNavigation bool
+	SinceTs         int64
+}
+
+// ConsoleDrops counts what the console ring has dropped from its front.
+type ConsoleDrops struct {
+	Total int
+	// InWindow is how many of them fell inside the query's own window: the tab it
+	// names, since the page load or time it names, at a level the query could have
+	// matched. A count over that window is a floor, not the count.
+	InWindow int
 }
 
 // Console returns the buffered console entries matching f (oldest→newest) plus
 // the number of entries dropped from the front of the ring.
 func (c *Collector) Console(f ConsoleFilter) ([]sightmap.Message, int) {
+	out, drops := c.ConsoleRead(f)
+	return out, drops.Total
+}
+
+// ConsoleRead is Console with the drops that fell inside the query's window
+// counted apart from the ring's total.
+func (c *Collector) ConsoleRead(f ConsoleFilter) ([]sightmap.Message, ConsoleDrops) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := make([]sightmap.Message, 0, len(c.console))
@@ -844,13 +889,22 @@ func (c *Collector) Console(f ConsoleFilter) ([]sightmap.Message, int) {
 		if f.Level != "" && e.Level != f.Level {
 			continue
 		}
+		if f.Errors && e.Level != "error" && e.Level != "exception" {
+			continue
+		}
 		if f.Tab != "" && e.Tab != f.Tab {
+			continue
+		}
+		if e.Ts < f.SinceTs || (f.SinceNavigation && e.Ts < c.navTs[e.Tab]) {
 			continue
 		}
 		out = append(out, e)
 	}
 	out = tailLimit(out, f.Limit)
-	return out, c.consoleDropped
+	return out, ConsoleDrops{
+		Total:    c.consoleDropped,
+		InWindow: c.consoleEvictions.consoleInWindow(f.Tab, c.navTs, f.SinceNavigation, f.SinceTs, f.Level, f.Errors),
+	}
 }
 
 // NetworkFilter narrows a Network query.
