@@ -116,7 +116,7 @@ func resolveSourceValue(p RequestPropertyDef, rec Request) (string, bool) {
 			// absent) scans the raw body text.
 			return body.Content, true
 		}
-		return walkJSONPath(body.Content, p.Extract.Path)
+		return JSONPath(body.Content, p.Extract.Path)
 	case "req.headers", "rsp.headers":
 		headers := rec.RspHeaders
 		if p.Extract.From == "req.headers" {
@@ -148,22 +148,42 @@ func lookupHeader(headers []Header, name string) (string, bool) {
 	return strings.Join(vals, ", "), true
 }
 
-// walkJSONPath parses content as JSON and walks a dot-separated path (see
+// JSONPath parses content as JSON and walks a dot-separated path (see
 // SplitFieldPath for the escaping rules), returning the addressed value as a
-// string. An object key indexes a map; a numeric segment indexes an array
-// when the value at that level is one. A scalar leaf is stringified plainly
-// (numbers without a trailing ".0", booleans as true/false); a non-scalar
-// leaf (object/array) is re-encoded as JSON so a pattern can still scan it.
-// Returns false when the content isn't JSON, path doesn't parse (e.g. a bad
-// escape), a segment doesn't resolve, or the leaf is JSON null.
-func walkJSONPath(content, path string) (string, bool) {
+// string: a scalar plainly (numbers without a trailing ".0", booleans as
+// true/false), an object or array re-encoded as JSON so a pattern can still scan
+// it. An object key indexes a map; a numeric segment indexes an array when the
+// value at that level is one. It returns false when content is not JSON, the
+// path does not parse (a bad escape), a segment does not resolve, or the leaf is
+// JSON null. A request property's body field and callers that read a JSON
+// document the same way (expect --body-has, storage get) use it; JSONPathPresent
+// tells a present null from a missing path.
+func JSONPath(content, path string) (string, bool) {
+	v, ok := lookupJSONPath(content, path)
+	if !ok {
+		return "", false
+	}
+	return stringifyJSON(v)
+}
+
+// JSONPathPresent reports whether path resolves in the JSON content, to a null
+// leaf as well: JSONPath cannot tell a present null from a missing path, and a
+// presence check must.
+func JSONPathPresent(content, path string) bool {
+	_, ok := lookupJSONPath(content, path)
+	return ok
+}
+
+// lookupJSONPath is the walk both share: the node the path addresses, and
+// whether every segment resolved.
+func lookupJSONPath(content, path string) (any, bool) {
 	var root any
 	if err := json.Unmarshal([]byte(content), &root); err != nil {
-		return "", false
+		return nil, false
 	}
 	segs, err := SplitFieldPath(path)
 	if err != nil {
-		return "", false
+		return nil, false
 	}
 	cur := root
 	for _, seg := range segs {
@@ -171,20 +191,20 @@ func walkJSONPath(content, path string) (string, bool) {
 		case map[string]any:
 			v, ok := node[seg]
 			if !ok {
-				return "", false
+				return nil, false
 			}
 			cur = v
 		case []any:
 			idx, err := strconv.Atoi(seg)
 			if err != nil || idx < 0 || idx >= len(node) {
-				return "", false
+				return nil, false
 			}
 			cur = node[idx]
 		default:
-			return "", false
+			return nil, false
 		}
 	}
-	return stringifyJSON(cur)
+	return cur, true
 }
 
 // stringifyJSON renders a JSON leaf value as a property string. Scalars stringify

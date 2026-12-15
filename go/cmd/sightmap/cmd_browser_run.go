@@ -128,7 +128,8 @@ func runRun(args []string) error {
 	}
 	start := time.Now()
 	runVars = nil
-	defer func() { runVars = nil }()
+	stepStart = time.Time{}
+	defer func() { runVars, stepStart = nil, time.Time{} }()
 	var failed []string
 	for i, s := range steps {
 		if !*quiet {
@@ -138,6 +139,9 @@ func runRun(args []string) error {
 			return fmt.Errorf("step %d (line %d): %v", i+1, s.line, err)
 		}
 		args := s.words[1:]
+		if actionSteps[s.words[0]] {
+			stepStart = time.Now()
+		}
 		if s.words[0] == "navigate" {
 			args = absolutize(args, *addrFlag, *sightmapDirFlag, *tabFlag)
 		}

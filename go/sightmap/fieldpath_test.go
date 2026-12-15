@@ -45,15 +45,15 @@ func TestSplitFieldPath(t *testing.T) {
 	}
 }
 
-// walkJSONPath must resolve an escaped-dot key correctly: a JSON object whose
+// JSONPath must resolve an escaped-dot key correctly: a JSON object whose
 // key itself contains a literal "." can only be addressed via the escape.
 func TestWalkJSONPath_EscapedDotKey(t *testing.T) {
-	got, ok := walkJSONPath(`{"a.b":{"c":"value"}}`, `a\.b.c`)
+	got, ok := JSONPath(`{"a.b":{"c":"value"}}`, `a\.b.c`)
 	if !ok {
-		t.Fatal("walkJSONPath: want ok=true")
+		t.Fatal("JSONPath: want ok=true")
 	}
 	if got != "value" {
-		t.Errorf("walkJSONPath = %q, want %q", got, "value")
+		t.Errorf("JSONPath = %q, want %q", got, "value")
 	}
 }
 
@@ -63,15 +63,51 @@ func TestWalkJSONPath_EscapedDotKey(t *testing.T) {
 // document (i.e. this is genuinely a new capability, not a silent behavior
 // change for existing unescaped paths).
 func TestWalkJSONPath_UnescapedDotStillSplitsNormally(t *testing.T) {
-	_, ok := walkJSONPath(`{"a.b":{"c":"value"}}`, `a.b.c`)
+	_, ok := JSONPath(`{"a.b":{"c":"value"}}`, `a.b.c`)
 	if ok {
-		t.Fatal("walkJSONPath: want ok=false — unescaped \"a.b.c\" must not resolve a key literally named \"a.b\"")
+		t.Fatal("JSONPath: want ok=false — unescaped \"a.b.c\" must not resolve a key literally named \"a.b\"")
 	}
 }
 
 func TestWalkJSONPath_InvalidEscapeFailsResolution(t *testing.T) {
-	_, ok := walkJSONPath(`{"a":"value"}`, `a\xb`)
+	_, ok := JSONPath(`{"a":"value"}`, `a\xb`)
 	if ok {
-		t.Fatal("walkJSONPath: want ok=false for an invalid escape sequence")
+		t.Fatal("JSONPath: want ok=false for an invalid escape sequence")
+	}
+}
+
+// JSONPath reads a value, so a null leaf has none; JSONPathPresent says whether
+// the path resolves at all, to a null as well.
+func TestJSONPathPresent(t *testing.T) {
+	const doc = `{"a":{"b":null,"c":0,"d":""},"list":[null,1],"e":false}`
+	cases := []struct {
+		path        string
+		present     bool
+		hasValue    bool
+		value       string
+		description string
+	}{
+		{"a.b", true, false, "", "null leaf"},
+		{"a.c", true, true, "0", "zero"},
+		{"a.d", true, true, "", "empty string"},
+		{"e", true, true, "false", "false"},
+		{"list.0", true, false, "", "null array element"},
+		{"list.1", true, true, "1", "array element"},
+		{"a.nope", false, false, "", "missing key"},
+		{"a.b.x", false, false, "", "through a null"},
+		{"list.5", false, false, "", "index out of range"},
+		{`a\xb`, false, false, "", "bad escape"},
+	}
+	for _, c := range cases {
+		if got := JSONPathPresent(doc, c.path); got != c.present {
+			t.Errorf("%s (%s): JSONPathPresent = %v, want %v", c.path, c.description, got, c.present)
+		}
+		v, ok := JSONPath(doc, c.path)
+		if ok != c.hasValue || v != c.value {
+			t.Errorf("%s (%s): JSONPath = %q, %v; want %q, %v", c.path, c.description, v, ok, c.value, c.hasValue)
+		}
+	}
+	if JSONPathPresent(`not json`, "a") {
+		t.Error("JSONPathPresent on a non-JSON document")
 	}
 }
