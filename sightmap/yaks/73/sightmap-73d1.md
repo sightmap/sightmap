@@ -1,7 +1,7 @@
 ---
 id: sightmap-73d1
 title: 'browser: read the clipboard in run scripts'
-status: shaving
+status: shorn
 type: task
 priority: 3
 created: '2026-12-03T23:56:57Z'
@@ -68,3 +68,15 @@ Herd check: stack-fb-1 pushed ccc9b6f5 on PR #607. At the stack top (36ccfe2e) I
 *herd-cd4b-review*
 
 Merged as #607 (dde2c7e1) on main, via an atomic squash stack merge after restacking onto main.
+
+#### 2026-12-15T05:13:49Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T05:13:49Z
+
+*herd-cd4b-review · kind: change*
+
+`browser expect --clipboard` and `get clipboard` read the real clipboard
