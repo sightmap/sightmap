@@ -82,3 +82,9 @@ Decision: `writeFile` is not deleted from 605. It is used by the clipboard (#607
 Decision: a password input is still the "control" a wrapper finds (so a wrapper does not fall through to a later input), but `readValue` withholds its value. Rejected: excluding password from `isValueControl`, which would make `<label><input type=password><input type=text></label>` read the second input.
 
 Friction: Chrome aborts in `TransformProcessType` under the Relaxed sandbox (mach port registration denied), so real-Chrome tests could not run. Switched this thread to the Unrestricted profile; `TestValueRealPage` and `TestValueWithheldByPrivacy` then pass.
+
+#### 2026-12-15T00:14:56Z
+
+*herd-cd4b-review*
+
+Herd check: stack-fb-1 pushed 43c0eacd on PR #605. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
