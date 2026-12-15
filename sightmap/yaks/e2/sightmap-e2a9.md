@@ -1,7 +1,7 @@
 ---
 id: sightmap-e2a9
 title: 'browser: assert requests in run scripts (method, path, body, count)'
-status: shaving
+status: shorn
 type: task
 priority: 3
 created: '2026-12-03T23:56:56Z'
@@ -72,3 +72,15 @@ Herd check: stack-fb-1 pushed cd85c012 on PR #609. At the stack top (36ccfe2e) I
 *herd-cd4b-review*
 
 Merged as #609 (e77be151) on main, via an atomic squash stack merge after restacking onto main.
+
+#### 2026-12-15T05:13:52Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T05:13:52Z
+
+*herd-cd4b-review · kind: change*
+
+`browser expect --request` asserts what the page sent; `network list` filters by method, path and page load
