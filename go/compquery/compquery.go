@@ -12,6 +12,8 @@
 //	component := Name ('[' predicate ']')*
 //	predicate := Name op value (WS 'i')?
 //	op        := '=' | '^=' | '*='        // exact | prefix | substring
+//	           | '!='                      // differs (an absent property reads as empty)
+//	           | '>=' | '<=' | '>' | '<'   // ordering: numbers when both sides are, else strings
 //	value     := '"' ... '"' | bareword
 //	index     := digits                    // 0-based occurrence selector
 //
@@ -22,6 +24,18 @@
 //	ProductCard[name^="Webber grill" i]   // case-insensitive prefix
 //	LoginForm UserNameInput               // descendant chain; target = UserNameInput
 //	FulfillmentTileButton#1               // pick occurrence 1 (0-based)
+//	Row[state_type!=canceled]             // not canceled, or no state_type at all
+//	Row[note!=""]                         // has a non-empty note
+//	Row[count>=2]                         // numeric: 10 >= 2
+//	Row[due<2026-01-01]                   // not numeric: compared as strings
+//
+// The ordering operators compare as numbers (strconv.ParseFloat after trimming
+// white space) when both the property value and the operand parse as numbers,
+// and as strings otherwise (so ISO dates order correctly); `i` lower-cases both
+// sides of a string comparison. A property the component does not carry never
+// satisfies an ordering, nor `=`, `^=` or `*=`. Only `!=` treats it as present
+// but empty: sightmap omits a property whose value is empty, so `[note!=""]`
+// is false for a row without `note` and `[note!=x]` is true for it.
 package compquery
 
 import (
@@ -29,6 +43,7 @@ import (
 	"fmt"
 	"github.com/sightmap/sightmap/go/sightmap"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -50,16 +65,22 @@ type Part struct {
 // Predicate is a single property constraint on a component.
 type Predicate struct {
 	Prop string
-	Op   string // "=", "^=", or "*="
+	Op   string // one of Ops
 	Val  string
 	CI   bool // case-insensitive comparison
 }
 
-// Match reports whether props satisfies the predicate. A missing property never
-// matches.
+// Ops lists the predicate operators. The parser tries them in this order, so a
+// two-character operator is never read as its one-character prefix (">=" is not
+// ">" then "=").
+var Ops = []string{"^=", "*=", "!=", ">=", "<=", "=", ">", "<"}
+
+// Match reports whether props satisfies the predicate. A missing property
+// matches nothing except `!=`, which reads it as the empty string (sightmap
+// omits a property whose value is empty).
 func (pr Predicate) Match(props map[string]string) bool {
 	v, ok := props[pr.Prop]
-	if !ok {
+	if !ok && pr.Op != "!=" {
 		return false
 	}
 	a, b := v, pr.Val
@@ -70,12 +91,47 @@ func (pr Predicate) Match(props map[string]string) bool {
 	switch pr.Op {
 	case "=":
 		return a == b
+	case "!=":
+		return a != b
 	case "^=":
 		return strings.HasPrefix(a, b)
 	case "*=":
 		return strings.Contains(a, b)
+	case ">=", "<=", ">", "<":
+		return ordered(pr.Op, v, pr.Val, a, b)
 	default:
 		return false
+	}
+}
+
+// ordered applies an ordering operator: as numbers when the raw property value
+// and operand both parse as numbers, otherwise as strings (a, b are the
+// already case-folded forms, used only for the string comparison).
+func ordered(op, v, val, a, b string) bool {
+	var c int
+	x, errx := strconv.ParseFloat(strings.TrimSpace(v), 64)
+	y, erry := strconv.ParseFloat(strings.TrimSpace(val), 64)
+	if errx == nil && erry == nil {
+		switch {
+		case x < y:
+			c = -1
+		case x > y:
+			c = 1
+		case x != y: // NaN is unordered, so no ordering holds
+			return false
+		}
+	} else {
+		c = strings.Compare(a, b)
+	}
+	switch op {
+	case ">=":
+		return c >= 0
+	case "<=":
+		return c <= 0
+	case ">":
+		return c > 0
+	default:
+		return c < 0
 	}
 }
 

@@ -80,6 +80,62 @@ func TestParseQuery(t *testing.T) {
 	}
 }
 
+func TestParseQuery_ComparisonOps(t *testing.T) {
+	tests := []struct {
+		in   string
+		want Predicate
+	}{
+		{`Row[state_type!=canceled]`, Predicate{Prop: "state_type", Op: "!=", Val: "canceled"}},
+		{`Row[count>=2]`, Predicate{Prop: "count", Op: ">=", Val: "2"}},
+		{`Row[count<=2]`, Predicate{Prop: "count", Op: "<=", Val: "2"}},
+		{`Row[count>2]`, Predicate{Prop: "count", Op: ">", Val: "2"}},
+		{`Row[count<2]`, Predicate{Prop: "count", Op: "<", Val: "2"}},
+		{`Row[due<2026-01-01]`, Predicate{Prop: "due", Op: "<", Val: "2026-01-01"}},
+		{`Row[note!=""]`, Predicate{Prop: "note", Op: "!=", Val: ""}},
+		{`Row[name!="A b" i]`, Predicate{Prop: "name", Op: "!=", Val: "A b", CI: true}},
+		{`Row[name>=b i]`, Predicate{Prop: "name", Op: ">=", Val: "b", CI: true}},
+		{`Row[ count >= 2 ]`, Predicate{Prop: "count", Op: ">=", Val: "2"}},
+		{`Row[n=>2]`, Predicate{Prop: "n", Op: "=", Val: ">2"}}, // the first operator wins; the rest is the value
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			q, err := ParseQuery(tt.in)
+			if err != nil {
+				t.Fatalf("ParseQuery(%q): %v", tt.in, err)
+			}
+			if got := q.Parts[0].Preds; len(got) != 1 || got[0] != tt.want {
+				t.Errorf("ParseQuery(%q) preds = %+v, want [%+v]", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+// Query.String renders every operator so that parsing it again gives the same
+// query.
+func TestQueryStringRoundTrip(t *testing.T) {
+	for _, in := range []string{
+		`Row[state_type!=canceled]`,
+		`Row[count>=2][count<=10]`,
+		`Row[count>2][count<10]`,
+		`Row[due<2026-01-01]`,
+		`Row[note!=""]`,
+		`Row[name!="A b" i]`,
+		`Shell Row[name^="x" i][n>=1]#2`,
+	} {
+		q, err := ParseQuery(in)
+		if err != nil {
+			t.Fatalf("ParseQuery(%q): %v", in, err)
+		}
+		again, err := ParseQuery(q.String())
+		if err != nil {
+			t.Fatalf("ParseQuery(String(%q) = %q): %v", in, q.String(), err)
+		}
+		if !queriesEqual(q, again) {
+			t.Errorf("%q: String() = %q does not parse back to the same query", in, q.String())
+		}
+	}
+}
+
 func TestParseQuery_QuotedEscapes(t *testing.T) {
 	q, err := ParseQuery(`Card[name="say \"hi\""]`)
 	if err != nil {
@@ -103,6 +159,12 @@ func TestParseQuery_Errors(t *testing.T) {
 		"Card[name~=x]",           // unsupported operator
 		"Card#",                   // '#' without digits
 		"Card#1 Extra",            // trailing content after index
+		"Card[name!x]",            // '!' alone is not an operator
+		"Card[n>]",                // ordering without a value
+		"Card[n>=]",               // ditto, two-character operator
+		"Card[n!=]",               // ditto
+		"Card[n=~2]x[",            // unterminated predicate after a good one
+		"Card[n~2]",               // '~' is no operator
 	}
 	for _, in := range bad {
 		t.Run(in, func(t *testing.T) {
@@ -114,6 +176,94 @@ func TestParseQuery_Errors(t *testing.T) {
 }
 
 // ── Predicate matching ──────────────────────────────────────────────────────
+
+func TestParseQuery_OpErrorListsOps(t *testing.T) {
+	_, err := ParseQuery("Card[name~=x]")
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	msg := err.Error()
+	list := msg[strings.Index(msg, "(")+1 : strings.Index(msg, ")")]
+	listed := map[string]bool{}
+	for _, op := range strings.Split(list, ", ") {
+		listed[op] = true
+	}
+	for _, op := range []string{"=", "^=", "*=", "!=", ">=", "<=", ">", "<"} {
+		if !listed[op] {
+			t.Errorf("error lists %q, missing %q: %v", list, op, err)
+		}
+	}
+}
+
+// A table of predicate semantics. An absent property reads as empty for `!=`
+// only; every other operator is false for it.
+func TestPredicateOps(t *testing.T) {
+	props := map[string]string{
+		"state": "Done", "count": "10", "due": "2026-03-04", "name": "Bob",
+		"padded": " 7 ", "empty": "",
+	}
+	p := func(prop, op, val string, ci bool) Predicate { return Predicate{Prop: prop, Op: op, Val: val, CI: ci} }
+	tests := []struct {
+		name string
+		pred Predicate
+		want bool
+	}{
+		// !=
+		{"ne differs", p("state", "!=", "canceled", false), true},
+		{"ne same", p("state", "!=", "Done", false), false},
+		{"ne case differs", p("state", "!=", "done", false), true},
+		{"ne case folded", p("state", "!=", "done", true), false},
+		{"ne absent vs value", p("note", "!=", "x", false), true},
+		{"ne absent vs empty is false", p("note", "!=", "", false), false},
+		{"ne present vs empty", p("state", "!=", "", false), true},
+		{"ne empty-valued vs empty", p("empty", "!=", "", false), false},
+		// numeric ordering: both sides parse
+		{"num ge", p("count", ">=", "2", false), true}, // as strings "10" < "2"
+		{"num ge equal", p("count", ">=", "10", false), true},
+		{"num ge float", p("count", ">=", "10.5", false), false},
+		{"num le", p("count", "<=", "9", false), false},
+		{"num le equal", p("count", "<=", "10.0", false), true},
+		{"num gt", p("count", ">", "9.99", false), true},
+		{"num gt equal", p("count", ">", "10", false), false},
+		{"num lt", p("count", "<", "100", false), true},
+		{"num lt equal", p("count", "<", "10", false), false},
+		{"num trims the value", p("padded", ">=", "7", false), true},
+		{"num trims the operand", p("count", "<=", " 10 ", false), true},
+		{"num negative operand", p("count", ">", "-3", false), true},
+		{"num ignores i", p("count", ">=", "2", true), true},
+		// string ordering: one side is not a number
+		{"str lt date", p("due", "<", "2026-04-01", false), true},
+		{"str lt date false", p("due", "<", "2026-03-04", false), false},
+		{"str le date equal", p("due", "<=", "2026-03-04", false), true},
+		{"str gt date", p("due", ">", "2026-01-01", false), true},
+		{"str ge word", p("name", ">=", "Alice", false), true},
+		{"str lt word", p("name", "<", "Alice", false), false},
+		{"str operand not numeric", p("count", "<", "abc", false), true}, // "10" < "abc"
+		{"str value not numeric", p("name", ">", "5", false), true},      // "Bob" > "5"
+		{"str case matters", p("name", "<", "alice", false), true},       // "Bob" < "alice"
+		{"str case folded", p("name", "<", "alice", true), false},        // "bob" < "alice"
+		{"str empty operand", p("name", ">", "", false), true},
+		{"str empty value is not numeric", p("empty", "<", "1", false), true}, // "" < "1"
+		// an absent property never satisfies an ordering
+		{"absent ge", p("nope", ">=", "0", false), false},
+		{"absent le", p("nope", "<=", "0", false), false},
+		{"absent gt", p("nope", ">", "", false), false},
+		{"absent lt", p("nope", "<", "z", false), false},
+		{"absent lt of empty", p("nope", "<=", "", false), false},
+		// unchanged: an absent property matches none of = ^= *=
+		{"absent eq empty", p("nope", "=", "", false), false},
+		{"absent prefix empty", p("nope", "^=", "", false), false},
+		{"absent substring empty", p("nope", "*=", "", false), false},
+		{"unknown op", p("state", "~=", "Done", false), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.pred.Match(props); got != tt.want {
+				t.Errorf("%+v.Match = %v, want %v", tt.pred, got, tt.want)
+			}
+		})
+	}
+}
 
 func TestPredicateMatch(t *testing.T) {
 	props := map[string]string{"label": "Delivery", "sku": "12345"}
@@ -197,6 +347,50 @@ func TestResolve_PropertyDisambiguation(t *testing.T) {
 	}
 	if got := mustResolve(t, "FulfillmentTileButton[label=Pickup]"); got.Id != "t1" {
 		t.Errorf("got id %q, want t1", got.Id)
+	}
+}
+
+// The new operators filter candidates in a tree, so a query can single out
+// the one row that differs or compares.
+func TestResolve_ComparisonOps(t *testing.T) {
+	a := &sightmap.ComponentNode{Id: "a"}
+	b := &sightmap.ComponentNode{Id: "b"}
+	c := &sightmap.ComponentNode{Id: "c"}
+	root := &sightmap.ComponentNode{Id: "root", Children: []*sightmap.ComponentNode{a, b, c}}
+	matches := map[*sightmap.ComponentNode]*sightmap.ComponentMatch{
+		a: {Name: "Row"}, b: {Name: "Row"}, c: {Name: "Row"},
+	}
+	props := map[string]map[string]string{
+		"a": {"state_type": "started", "count": "2", "due": "2025-12-31", "note": "call"},
+		"b": {"state_type": "canceled", "count": "10", "due": "2026-06-01"},
+		"c": {"count": "1", "due": "2026-02-02"},
+	}
+	ids := func(qs string) string {
+		q, err := ParseQuery(qs)
+		if err != nil {
+			t.Fatalf("parse %q: %v", qs, err)
+		}
+		var out []string
+		for _, n := range FindCandidates(root, matches, props, q) {
+			out = append(out, n.Id)
+		}
+		return strings.Join(out, ",")
+	}
+	for qs, want := range map[string]string{
+		`Row[state_type!=canceled]`: "a,c", // c has no state_type
+		`Row[state_type=canceled]`:  "b",
+		`Row[note!=""]`:             "a", // has a non-empty note
+		`Row[note!=x]`:              "a,b,c",
+		`Row[count>=2]`:             "a,b", // numeric: 10 >= 2
+		`Row[count<2]`:              "c",
+		`Row[due<2026-01-01]`:       "a",
+		`Row[due>=2026-01-01]`:      "b,c",
+		`Row[state_type>=a]`:        "a,b", // c has none, so no ordering holds
+		`Row[count>1][count<10]`:    "a",
+	} {
+		if got := ids(qs); got != want {
+			t.Errorf("%s matched %q, want %q", qs, got, want)
+		}
 	}
 }
 

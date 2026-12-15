@@ -262,7 +262,12 @@ so nothing goes stale. Prefer queries on dynamic pages.
 
 - Brackets are **component names**; `[prop op value]` filters on **extracted
   properties** (not raw DOM attributes). Operators: `=` exact, `^=` prefix,
-  `*=` substring, with an optional trailing ` i` for case-insensitive.
+  `*=` substring, `!=` differs, and `>=` `<=` `>` `<` ordering, with an optional
+  trailing ` i` for case-insensitive. Ordering is numeric when both sides are
+  numbers (`Row[count>=2]`) and string order otherwise (`Row[due<2026-01-01]`).
+  An absent property satisfies none of them except `!=`, which reads it as empty:
+  `Row[state_type!=canceled]` includes rows without `state_type`, and
+  `Row[note!=""]` means "has a non-empty note".
 - Whitespace is a **descendant** combinator; the **last** component is the target.
   It matches at any depth (`A B` = a `B` anywhere under an `A`), and a predicate
   on an ancestor scopes the target (`Row[title="…"] Star`). There is **no `>`
