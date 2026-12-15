@@ -1,7 +1,7 @@
 ---
 id: sightmap-5a7e
 title: 'browser: read web storage in run scripts and expect'
-status: shaving
+status: shorn
 type: task
 priority: 3
 created: '2026-12-03T23:56:55Z'
@@ -68,3 +68,15 @@ Herd check: stack-fb-1 pushed e6774ea6 on PR #611. At the stack top (36ccfe2e) I
 *herd-cd4b-review*
 
 Merged as #611 (ee622708) on main, via an atomic squash stack merge after restacking onto main.
+
+#### 2026-12-15T05:13:55Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T05:13:55Z
+
+*herd-cd4b-review · kind: change*
+
+`browser storage get` and `expect --storage`/`--storage-absent` read web storage
