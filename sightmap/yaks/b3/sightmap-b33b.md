@@ -89,3 +89,9 @@ Decision: gate the drop on a per-tab replay window. `attachTab` opens it (`repla
 *herd-cd4b-review*
 
 Herd: 2269f6ce gates the older-than-mark drop on the replay window; new out-of-order test. Re-ran -race collector tests: ok. Ready to merge.
+
+#### 2026-12-15T04:51:23Z
+
+*herd-cd4b-review*
+
+Merged as #616 (9460b311) on main.
