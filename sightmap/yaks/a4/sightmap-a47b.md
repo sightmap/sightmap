@@ -1,7 +1,7 @@
 ---
 id: sightmap-a47b
 title: 'browser: no way to stream component state changes (watch)'
-status: shaving
+status: shorn
 type: task
 priority: 3
 created: '2026-12-14T02:34:08Z'
@@ -93,3 +93,15 @@ Herd: merged main into browser-watch (9c23b4cc). The conflict with #605 in cmd_b
 *herd-cd4b-review*
 
 Merged as #622 (51bb45cb) on main.
+
+#### 2026-12-15T04:51:28Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T04:51:28Z
+
+*herd-cd4b-review · kind: change*
+
+`sightmap browser watch` streams component-query changes as JSON lines
