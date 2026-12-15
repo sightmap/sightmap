@@ -60,3 +60,9 @@ Decision: eviction tracking is a bounded per-tab log (`evictionLog`, 10000 marks
 Decision: `>=N` stays conclusive over a truncated window because retained entries already prove it; `=N`, `<=N` and `0` become inconclusive only when they would otherwise pass (a failing exact count stays an ordinary failure). The message says how many the buffer dropped from the window.
 
 Decision: `Dropped` shown in the failure list is now the main and static rings together, since the read always includes static.
+
+#### 2026-12-15T00:14:59Z
+
+*herd-cd4b-review*
+
+Herd check: stack-fb-1 pushed cd85c012 on PR #609. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
