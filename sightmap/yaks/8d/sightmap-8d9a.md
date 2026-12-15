@@ -61,3 +61,9 @@ Herd check: settle-fb-1 pushed 83c18022 (settleLoop with injectable clock; budge
 *herd-cd4b-review*
 
 Herd: real-Chrome Settle tests on 83c18022 pass (ShadowDOM, AcrossNavigation, XHRThrow, run under a temporary Unrestricted switch). Ready to merge.
+
+#### 2026-12-15T04:51:21Z
+
+*herd-cd4b-review*
+
+Merged as #614 (aa47f167) on main.
