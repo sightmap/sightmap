@@ -1,7 +1,7 @@
 ---
 id: sightmap-07ee
 title: 'browser run: no console step (assert no errors / read console) and no tabs resize step'
-status: shaving
+status: shorn
 type: feature
 priority: 2
 created: '2026-11-24T02:15:01Z'
@@ -93,3 +93,15 @@ Herd check: stack-fb-1 pushed 36ccfe2e on PR #612. At the stack top (36ccfe2e) I
 *herd-cd4b-review*
 
 Merged as #612 (b724c82e) on main, via an atomic squash stack merge after restacking onto main.
+
+#### 2026-12-15T05:13:56Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T05:13:56Z
+
+*herd-cd4b-review · kind: change*
+
+`browser expect --console` asserts what the page logged; `--since run` windows a whole script
