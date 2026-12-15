@@ -81,3 +81,9 @@ Decision: a console drop counts against a query only if its level could have mat
 Decision: when merging 609 into 612 (`navTs` is the console's page-load boundary), the time boundary moves together with `navIndex` on commit: `navCandidate` carries both the request index and its time, and a commit with no Document request of its own (bfcache restore) takes the time of the commit. Rejected: leaving `navTs` set from the Document request, which would have kept the old uncommitted-navigation bug for the console only.
 
 Decision: in the "exactly N" truncated case a failing exact count stays an ordinary failure; only a count that would pass on the retained messages is reported inconclusive.
+
+#### 2026-12-15T00:15:02Z
+
+*herd-cd4b-review*
+
+Herd check: stack-fb-1 pushed 36ccfe2e on PR #612. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
