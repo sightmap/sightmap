@@ -1,7 +1,7 @@
 ---
 id: sightmap-b688
 title: 'get/expect: built-in value (a form control''s live value, the spec''s reserved AX fallback)'
-status: shaving
+status: shorn
 type: task
 priority: 3
 created: '2026-11-26T01:36:25Z'
@@ -94,3 +94,15 @@ Herd check: stack-fb-1 pushed 43c0eacd on PR #605. At the stack top (36ccfe2e) I
 *herd-cd4b-review*
 
 Merged as #605 (ed066a11) on main.
+
+#### 2026-12-15T04:51:20Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T04:51:20Z
+
+*herd-cd4b-review · kind: change*
+
+browser get/expect read a form control's live value as the built-in `value` (a declared corpus `value` wins; passwords and private controls read nothing)
