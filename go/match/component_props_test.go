@@ -462,3 +462,34 @@ func TestResolveDOMStateEnabledControl(t *testing.T) {
 		t.Errorf("off = %q, %v; want \"false\"", v, ok)
 	}
 }
+
+// Declared lists every property the matched definition declares, so a consumer
+// can tell a declared name that resolved to nothing (absent, or withheld by
+// privacy) from one the definition never declared.
+func TestComponentMatchDeclared(t *testing.T) {
+	defs := []sightmap.ComponentDef{{
+		Name:      "Field",
+		Selectors: []string{"[data-testid=field]"},
+		Properties: []sightmap.ComponentPropertyDef{
+			{Name: "label", Extract: sightmap.Extract{From: sightmap.FromDOMAttr, Path: "aria-label"}},
+			{Name: "value", Extract: sightmap.Extract{From: sightmap.FromDOMAttr, Path: "data-missing"}},
+		},
+	}, {
+		Name:      "Plain",
+		Selectors: []string{"[data-testid=plain]"},
+	}}
+	field := &sightmap.ComponentNode{Id: "f", Element: &sightmap.Element{Tag: "div", Attrs: map[string]string{"data-testid": "field", "aria-label": "Name"}}}
+	plain := &sightmap.ComponentNode{Id: "p", Element: &sightmap.Element{Tag: "div", Attrs: map[string]string{"data-testid": "plain"}}}
+	root := &sightmap.ComponentNode{Id: "r", Element: &sightmap.Element{Tag: "body"}, Children: []*sightmap.ComponentNode{field, plain}}
+
+	res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(root, "")
+	if got := res[field].Declared; len(got) != 2 || got[0] != "label" || got[1] != "value" {
+		t.Errorf("Declared = %v, want [label value]", got)
+	}
+	if _, ok := propVal(res[field], "value"); ok {
+		t.Error("value resolved, but its attribute is missing")
+	}
+	if got := res[plain].Declared; len(got) != 0 {
+		t.Errorf("a component with no properties declares %v", got)
+	}
+}

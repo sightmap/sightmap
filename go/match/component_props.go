@@ -76,7 +76,9 @@ func resolveComponentProperties(r *propResolver) {
 		}
 		var props []sightmap.PropertyValue
 		var withheld []string
+		declared := make([]string, 0, len(def.Properties))
 		for _, p := range def.Properties {
+			declared = append(declared, p.Name)
 			x := r.resolveExtract(node, p.Extract)
 			switch {
 			case x.ok:
@@ -87,6 +89,7 @@ func resolveComponentProperties(r *propResolver) {
 		}
 		cm.Properties = props
 		cm.Withheld = withheld
+		cm.Declared = declared
 	}
 }
 
