@@ -1,7 +1,7 @@
 ---
 id: sightmap-8d9a
 title: 'browser: --settle waits across a navigation the action caused'
-status: shaving
+status: shorn
 type: task
 priority: 3
 created: '2026-12-11T00:02:34Z'
@@ -67,3 +67,15 @@ Herd: real-Chrome Settle tests on 83c18022 pass (ShadowDOM, AcrossNavigation, XH
 *herd-cd4b-review*
 
 Merged as #614 (aa47f167) on main.
+
+#### 2026-12-15T04:51:22Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T04:51:22Z
+
+*herd-cd4b-review · kind: change*
+
+`--settle` waits across a navigation the action caused instead of failing, within the same cap
