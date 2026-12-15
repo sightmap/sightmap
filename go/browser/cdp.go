@@ -24,6 +24,7 @@ type CDPConn struct {
 	pending   map[int64]chan cdpResponse
 	subMu     sync.RWMutex
 	subs      map[string][]chan json.RawMessage
+	handlers  map[string][]func(json.RawMessage) // see OnEvent; guarded by subMu
 	closeOnce sync.Once
 	done      chan struct{}
 
@@ -202,7 +203,11 @@ func (c *CDPConn) readLoop() {
 			// CDP event — fan out to subscribers.
 			c.subMu.RLock()
 			chs := c.subs[peek.Method]
+			hs := c.handlers[peek.Method]
 			c.subMu.RUnlock()
+			for _, h := range hs {
+				h(peek.Params)
+			}
 			for _, ch := range chs {
 				select {
 				case ch <- peek.Params:
@@ -223,6 +228,21 @@ func (c *CDPConn) Subscribe(method string) <-chan json.RawMessage {
 	c.subs[method] = append(c.subs[method], ch)
 	c.subMu.Unlock()
 	return ch
+}
+
+// OnEvent registers fn to run for every event of method, on the read loop, so no
+// event is dropped however slow the consumer (a Subscribe channel drops events
+// when full). Use it where a missed event is a fault: a paused request that is
+// never released stalls its page. fn must return quickly and must not call this
+// connection: a command's response is delivered by the same loop. Start a
+// goroutine for anything slower.
+func (c *CDPConn) OnEvent(method string, fn func(json.RawMessage)) {
+	c.subMu.Lock()
+	defer c.subMu.Unlock()
+	if c.handlers == nil {
+		c.handlers = make(map[string][]func(json.RawMessage))
+	}
+	c.handlers[method] = append(c.handlers[method], fn)
 }
 
 // Unsubscribe removes ch from the subscribers for method.

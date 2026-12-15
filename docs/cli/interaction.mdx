@@ -4,7 +4,7 @@ sidebarTitle: "Interaction"
 description: "Click, fill, scroll, and screenshot a live page by probe ID, component query, or coordinates."
 ---
 
-Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `expect` and `run` read, check and script it. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
+Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `expect` and `run` read, check and script it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
 
 <Note>
 All commands on this page except `tabs` subcommands resolve a session with `--addr` (default `localhost:7892`) and `--tab`. Pass `--tab` whenever two or more content tabs are open. Session lifecycle commands are documented under [Browser sessions](/cli/browser).
@@ -226,7 +226,7 @@ Runs browser subcommands from a file (or `-` for stdin), one per line, against o
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir, passed to every step |
 | `--tab` | the lone content tab | Target tab ID, passed to every step |
 
-Steps: `navigate`, `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `get`, `expect`, `eval`, `screenshot`, `dialog`.
+Steps: `navigate`, `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `get`, `expect`, `eval`, `screenshot`, `dialog`, `intercept`.
 
 ```bash
 sightmap browser run - <<'EOF'
@@ -397,6 +397,68 @@ viewport: 1440x900
     "inViewport": true
   }
 ]
+```
+
+---
+
+### `browser intercept`
+
+Makes a request fail, run slow, or answer with a stub, with no hook in the app. Name a request from the corpus's `requests:` and the rule applies to the traffic that request matches (its route and method, by the same matching the [network log](/cli/devtools) uses to classify requests), in every tab, now and later. Use it to check a condition such as "`AddTodo` fails with a 5xx" or "`ListTodos` takes two seconds".
+
+Rules belong to the session. They survive navigation and new tabs, and last until the session ends, `intercept clear` removes them, or a `--times` count is spent. Rules apply to requests made after `add` returns. A request no rule names is never held up.
+
+<Note>
+A rule applies at once to every tab open when you add it. A tab opened afterwards is covered from the session's next tab poll, about 2 seconds later, so its very first requests can slip through. To cover a fresh tab's startup requests, open the tab first, then add the rule, then navigate or reload the tab.
+</Note>
+
+| Subcommand | Description |
+|------------|-------------|
+| `intercept add REQUEST [flags]` | Add a rule for a corpus request name; prints the rule's id on stdout |
+| `intercept add --url GLOB [--method M] [flags]` | The same for a route glob such as `/api/search*`, for traffic the corpus does not name |
+| `intercept list [--json]` | List the rules with their effect, matches left, and hits so far |
+| `intercept clear [ID]` | Remove one rule, or every rule with no ID. Requests it is still delaying are released at once |
+
+Effect flags for `add`. Give at least one:
+
+| Flag | Description |
+|------|-------------|
+| `--status N` | Answer with this status, without reaching the server. With no body, the answer is `{"error":"<status text>"}`, so a page that parses every response as JSON still can |
+| `--body JSON` / `--body-file F` | Answer with this body; alone it means status `200`. A body that is not JSON needs `--content-type` |
+| `--content-type T` | Content type of the body (default `application/json`) |
+| `--delay MS` | Hold the request this many milliseconds. Alone, the real request then goes through unchanged. With `--status` or `--body`, the stub arrives late |
+| `--abort` | Fail the request at the network level, as a dropped connection does: the page's `fetch` rejects. Cannot be combined with a status or body |
+| `--times N` | Apply to the next N matching requests only, then stop (default: every one) |
+
+When several rules match one request, the newest wins, so a check can layer a fault over a standing delay and clear it again. A CORS preflight is never intercepted.
+
+```bash
+sightmap browser intercept add AddTodo --status 500
+sightmap browser intercept add ListTodos --delay 2000 --times 3
+sightmap browser intercept add --url '/api/search*' --method GET --body '{"results":[]}'
+sightmap browser intercept list
+```
+
+```text
+icpt-1  AddTodo       POST /api/todos: answer 500 (33-byte body)      hits 0
+icpt-2  ListTodos     GET /api/todos: delay 2000ms, times 3 (3 left)  hits 0
+icpt-3  /api/search*  GET /api/search*: answer 200 (14-byte body)     hits 0
+```
+
+`add` prints the id alone on stdout, so a script can keep it: `ID=$(sightmap browser intercept add AddTodo --abort)`. A name the corpus lacks is refused with the names it has:
+
+```text
+sightmap browser: intercept: no request named "Nope" in the corpus (known: AddTodo, ListTodos)
+```
+
+An intercepted request still shows in [`network list`](/cli/devtools) with the status the page saw, marked `intercepted`, so a check can read "`AddTodo` answered 500" from the log. All three verbs are `browser run` steps:
+
+```bash
+sightmap browser run - <<'EOF'
+intercept add AddTodo --status 500
+click AddTodoButton --settle
+expect Toast --text 'Could not add'
+intercept clear
+EOF
 ```
 
 ---

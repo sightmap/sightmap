@@ -25,6 +25,9 @@ import (
 // runtime while refusing a pathological upload.
 const maxInjectBytes = 16 << 20 // 16 MiB
 
+// maxInterceptBytes caps a rule's JSON, which carries its stub body.
+const maxInterceptBytes = 8 << 20 // 8 MiB
+
 // networkFilterFromQuery reads /devtools/network's query parameters: type, url
 // (substring), filter (regular expression), tab, limit, and static=1 to include
 // successful static requests.
@@ -153,6 +156,65 @@ func registerDevtoolsHandlers(mux *http.ServeMux, ptr *atomic.Pointer[browser.Co
 				return
 			}
 			writeJSON(w, map[string]any{"removed": id})
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
+	// Request interception. POST registers a rule (an InterceptSpec as JSON) and
+	// returns it with its id; GET lists the rules; DELETE?id= clears one, or all
+	// of them with no id. The collector holds the table for the same reason it
+	// holds persisted scripts: a rule must outlive any per-command connection.
+	// A named request is resolved here against the corpus loaded fresh, the one
+	// the network log classifies with, so a rule fires on the traffic the log
+	// shows under that name.
+	mux.HandleFunc("/intercept", func(w http.ResponseWriter, r *http.Request) {
+		// A rule makes the driven app fail or lie, so a page in the browser must not
+		// be able to add or clear one: a text/plain POST skips the CORS preflight,
+		// but the browser still stamps it with the page's Origin (see fromWebPage).
+		if r.Method != http.MethodGet && fromWebPage(r) {
+			http.Error(w, "intercept rules are for local tools, not web pages", http.StatusForbidden)
+			return
+		}
+		c, ok := load(w)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		switch r.Method {
+		case http.MethodGet:
+			writeJSON(w, map[string]any{"rules": c.Intercepts()})
+		case http.MethodPost:
+			var spec browser.InterceptSpec
+			if err := json.NewDecoder(io.LimitReader(r.Body, maxInterceptBytes)).Decode(&spec); err != nil {
+				http.Error(w, "bad rule: "+err.Error(), http.StatusBadRequest)
+				return
+			}
+			rule, err := browser.NewInterceptRule(corpusNow(), spec)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			// A rule that is added but not yet live in every tab is still
+			// registered (the tab poll retries), so report it with the rule.
+			_, addErr := c.AddIntercept(ctx, rule)
+			out := map[string]any{"rule": rule}
+			if addErr != nil {
+				out["warning"] = addErr.Error()
+			}
+			writeJSON(w, out)
+		case http.MethodDelete:
+			n, err := c.ClearIntercepts(ctx, r.URL.Query().Get("id"))
+			if n == 0 && r.URL.Query().Get("id") != "" {
+				http.Error(w, "no such rule id", http.StatusNotFound)
+				return
+			}
+			out := map[string]any{"removed": n}
+			if err != nil {
+				out["warning"] = err.Error()
+			}
+			writeJSON(w, out)
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		}
