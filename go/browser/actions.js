@@ -193,16 +193,27 @@ function __smLocateElement(el, force) {
   return { found: true, inViewport, hit, cx, cy };
 }
 
+// __smComposedContains says whether el is t or inside it, crossing shadow
+// boundaries (contains() does not): a button in a web component's shadow root
+// is inside the drawer that holds the component.
+function __smComposedContains(t, el) {
+  for (let n = el; n;) {
+    if (n === t) return true;
+    n = n.parentNode || (n instanceof ShadowRoot ? n.host : null);
+  }
+  return false;
+}
+
 // __smMoving says whether a finite CSS transition or animation (or a Web
-// Animation) is running on el or on an element that contains it: what moves a
-// box without a DOM change. Infinite ones (a spinner) never end, so they are
-// not waited for.
+// Animation) is running on el or on an element that contains it, across shadow
+// boundaries: what moves a box without a DOM change. Infinite ones (a spinner)
+// never end, so they are not waited for.
 function __smMoving(el) {
   if (typeof document.getAnimations !== "function") return false;
   return document.getAnimations().some((a) => {
     if (a.playState !== "running" || !a.effect) return false;
     const t = a.effect.target;
-    if (!t || !(t === el || (t.contains && t.contains(el)))) return false;
+    if (!t || !__smComposedContains(t, el)) return false;
     const end = a.effect.getComputedTiming
       ? a.effect.getComputedTiming().endTime
       : 0;

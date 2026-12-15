@@ -52,7 +52,7 @@ Property predicates filter on the component's declared [`properties:`](/spec/com
 
 ### `browser click`
 
-Clicks an element. The target is a probe ID, a component query, or raw `--x` and `--y` coordinates. Before dispatching, it scrolls the target to the center of the viewport and verifies that its center is the top-most element there. It **errors** instead of silently doing nothing when the target cannot be positioned in the viewport, or is `covered by another element` (an open overlay or modal). On success it echoes a confirmation with the real post-scroll coordinates, e.g. `clicked CartNavButton @ (674,30)`. A click may trigger navigation that settles **after** the command returns (client-side SPA routing is asynchronous); `click` does not wait for it. Follow an action that should navigate with an explicit [`wait-for`](#browser-wait-for) on the destination — the same act-then-wait split Playwright and Selenium use. (`--x`/`--y` coordinate clicks skip the scroll-and-verify step.)
+Clicks an element. The target is a probe ID, a component query, or raw `--x` and `--y` coordinates. Before dispatching, it waits (up to 2 seconds) for the target to stop moving, so a button in a drawer that is still sliding in is clicked where it comes to rest, then scrolls the target to the center of the viewport and verifies that its center is the top-most element there. It **errors** instead of silently doing nothing when the target cannot be positioned in the viewport, or is `covered by another element` (an open overlay or modal). On success it echoes a confirmation with the real post-scroll coordinates, e.g. `clicked CartNavButton @ (674,30)`. A click may trigger navigation that settles **after** the command returns (client-side SPA routing is asynchronous); `click` does not wait for it. Follow an action that should navigate with an explicit [`wait-for`](#browser-wait-for) on the destination — the same act-then-wait split Playwright and Selenium use. (`--x`/`--y` coordinate clicks skip the scroll-and-verify step.)
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -103,7 +103,7 @@ sightmap browser eval 'var el = document.querySelector("INPUT_SELECTOR"); Object
 
 ### `browser hover`
 
-Moves the pointer over an element, such as a menu or tooltip trigger. It accepts the same targets as `click`: a probe ID, component query, or `--x` and `--y`. On success it echoes a confirmation to stderr.
+Moves the pointer over an element and leaves it there, for what a page shows only while something is hovered: a menu or tooltip trigger, or a card's quick-add button. It accepts the same targets as `click`: a probe ID, component query, or `--x` and `--y`. It reaches the target the way `click` does: it waits for it to stop moving, scrolls it into view, and **errors** when its center is `covered by another element` rather than moving the pointer to a point the page never sees. A popover that opens over its own trigger's center makes a second hover on that trigger an error; hover something else first, or `--x`/`--y` coordinates skip the check. On success it echoes a confirmation to stderr.
 
 | Flag | Default | Description |
 |------|---------|-------------|

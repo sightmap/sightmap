@@ -76,6 +76,30 @@ describe("__smAwaitStill", () => {
     expect(reads).toBeGreaterThanOrEqual(3);
   });
 
+  test("waits while a finite animation runs on an ancestor across a shadow boundary", async () => {
+    document.body.innerHTML = '<div id="drawer"><div id="host"></div></div>';
+    const drawer = document.getElementById("drawer");
+    const root = document.getElementById("host").attachShadow({ mode: "open" });
+    root.innerHTML = '<button id="b"></button>';
+    const b = root.getElementById("b");
+    at(b, [100]);
+    let reads = 0;
+    document.getAnimations = () =>
+      ++reads < 3
+        ? [
+            {
+              playState: "running",
+              effect: {
+                target: drawer,
+                getComputedTiming: () => ({ endTime: 500 }),
+              },
+            },
+          ]
+        : [];
+    await expect(__smAwaitStill(b, 1000)).resolves.toBe(true);
+    expect(reads).toBeGreaterThanOrEqual(3);
+  });
+
   test("ignores an infinite animation (a spinner never ends)", async () => {
     document.body.innerHTML = '<button id="b"></button>';
     const b = document.getElementById("b");
