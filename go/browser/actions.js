@@ -181,6 +181,68 @@ function __smLocateForClick(sel, force) {
   return { found: true, inViewport, hit, cx, cy };
 }
 
+// __smMoving says whether a finite CSS transition or animation (or a Web
+// Animation) is running on el or on an element that contains it: what moves a
+// box without a DOM change. Infinite ones (a spinner) never end, so they are
+// not waited for.
+function __smMoving(el) {
+  if (typeof document.getAnimations !== "function") return false;
+  return document.getAnimations().some((a) => {
+    if (a.playState !== "running" || !a.effect) return false;
+    const t = a.effect.target;
+    if (!t || !(t === el || (t.contains && t.contains(el)))) return false;
+    const end = a.effect.getComputedTiming
+      ? a.effect.getComputedTiming().endTime
+      : 0;
+    return end !== Infinity;
+  });
+}
+
+// __smAwaitStill resolves once the element has stopped moving: no finite
+// animation runs on it or its ancestors (__smMoving) and its box is the same on
+// two reads a frame's time apart. It gives up after maxMs. A pointer action then
+// measures where the element comes to rest rather than a frame of its entrance:
+// a drawer that slides in reads as visible on its first frame (opacity and
+// display are already final) while its box is still off to the side, and a
+// click measured there reports the target outside the viewport. The animation
+// check is needed as well as the box check because a transition starts moving
+// only a frame after it is triggered, so the first two reads can agree. Reads
+// are paced by a timer, not requestAnimationFrame, which Chrome throttles in a
+// frame that is off screen (an element there would wait out maxMs for nothing).
+// Resolves with whether it settled (false: gone, or still moving at maxMs).
+function __smAwaitStill(sel, maxMs) {
+  const frame = (fn) => setTimeout(fn, 16);
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.left + "," + r.top + "," + r.width + "," + r.height;
+  };
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (still) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(still);
+    };
+    // The bound, as its own timer: a background tab's timers are slowed to
+    // one a second, and the answer must still come at maxMs.
+    const timer = setTimeout(() => finish(false), maxMs);
+    let el = __smDeepQuery(document, sel);
+    if (!el) return finish(false);
+    let last = box(el);
+    const tick = () => {
+      if (done) return;
+      el = __smDeepQuery(document, sel);
+      if (!el) return finish(false);
+      const now = box(el);
+      if (now === last && !__smMoving(el)) return finish(true);
+      last = now;
+      frame(tick);
+    };
+    frame(tick);
+  });
+}
+
 function __smClickBySelector(sel) {
   __smDeepQuery(document, sel)?.click();
 }

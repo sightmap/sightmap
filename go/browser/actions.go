@@ -830,7 +830,17 @@ func locateForClick(ctx context.Context, conn *CDPConn, id string) (clickTarget,
 	return t, err
 }
 
+// stillWait bounds how long a pointer action waits for its target's box to stop
+// moving (a sheet's slide-in, a menu's grow) before measuring it anyway.
+const stillWait = 2 * time.Second
+
 func locateForClickOnce(ctx context.Context, conn *CDPConn, id string, force bool) (clickTarget, error) {
+	// Measure where the element comes to rest, not a frame of its entrance
+	// animation (__smAwaitStill). A target still moving at the bound is measured
+	// as it is, which is what happened before.
+	if _, _, err := evalForID(ctx, conn, id, actionsJS+fmt.Sprintf("\n__smAwaitStill(%s, %d)", idSelectorJSON(id), stillWait.Milliseconds())); err != nil {
+		return clickTarget{}, err
+	}
 	script := actionsJS + fmt.Sprintf("\n__smLocateForClick(%s, %t)", idSelectorJSON(id), force)
 	raw, f, err := evalForID(ctx, conn, id, script)
 	if err != nil {
@@ -937,10 +947,22 @@ func Click(ctx context.Context, conn *CDPConn, node *sightmap.ComponentNode) (in
 	return x, y, nil
 }
 
-// Hover moves the mouse to the center of node's bounding box. A node with an id
-// is measured again first, in whichever frame holds it: the bounds a snapshot
-// recorded go stale as soon as anything scrolls.
+// Hover moves the mouse to the center of node, the way Click reaches it: the
+// element is scrolled into view, left to finish moving, and hit-tested, so an
+// element below the fold is hovered rather than a point off screen (which the
+// page never sees, while the command reported success), and one behind an
+// overlay is an error. A node with no live data-sightmap-id falls back to its
+// bounds, measured again in whichever frame holds it.
 func Hover(ctx context.Context, conn *CDPConn, node *sightmap.ComponentNode) error {
+	if node.Id != "" {
+		p, found, err := reachablePoint(ctx, conn, "hover", node.Id)
+		if err != nil {
+			return err
+		}
+		if found {
+			return p.hover(ctx, conn)
+		}
+	}
 	bounds := node.Bounds
 	var f *Frame
 	if node.Id != "" {
