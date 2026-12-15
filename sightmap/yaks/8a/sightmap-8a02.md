@@ -54,3 +54,9 @@ Decision: kernel threads or unreadable processes yield an empty or missing argv 
 *herd-cd4b-review*
 
 Herd check: stop-fb-1 pushed b504c810 (argv read via /proc cmdline on Linux, kern.procargs2 on macOS; ps fallback elsewhere). Re-ran go test ./cmd/sightmap -run 'Profile|ProcArgs|Cmdline|Reap' on macOS: ok; GOOS=linux go vet: ok. Linux /proc path runs first in CI.
+
+#### 2026-12-15T04:51:24Z
+
+*herd-cd4b-review*
+
+Merged as #618 (e3c65d65) on main.
