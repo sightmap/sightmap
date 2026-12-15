@@ -1,7 +1,7 @@
 ---
 id: sightmap-5d4b
 title: 'expect/get: computed style reads (color, font-weight, opacity, font-style) by query'
-status: shaving
+status: shorn
 type: feature
 priority: 2
 created: '2026-11-24T02:15:02Z'
@@ -79,3 +79,15 @@ Herd check: stack-fb-1 pushed 37459207 on PR #606. At the stack top (36ccfe2e) I
 *herd-cd4b-review*
 
 Merged as #606 (e5a8c40e) on main, via an atomic squash stack merge after restacking onto main.
+
+#### 2026-12-15T05:13:48Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T05:13:48Z
+
+*herd-cd4b-review · kind: change*
+
+`browser get`/`expect` read computed style (`style:PROP`), comparing colours, numbers and font weights by meaning
