@@ -132,3 +132,9 @@ Batch spawned (all `claude-sonnet-5-5`, base: each PR's current head on origin):
 - watch-fb-1 — PR 622 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALav4ZIBxBCA0aLJyrhJPreUvVwLftHG)
 
 Follow-ups filed: sightmap-81ac (intercept new-tab auto-attach), sightmap-3529 (/inject Origin check).
+
+#### 2026-12-15T00:15:03Z
+
+*herd-cd4b-review*
+
+Batch complete. All 13 PRs have review follow-ups pushed and checked by the herd: 614, 616, 620, 622 and the 605–612 stack ready to merge; 618 ready once its Linux CI run is green. One flake seen: the first combined real-Chrome run at the stack top hung `go/browser` to its timeout; three reruns passed. Real-Chrome tests need the thread on Unrestricted (Relaxed aborts Chrome); every worker and the herd switched back to Relaxed after.
