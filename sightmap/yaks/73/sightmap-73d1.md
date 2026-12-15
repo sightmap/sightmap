@@ -56,3 +56,9 @@ Done: `Browser.setPermission` for `clipboard-read` and `clipboard-write` (descri
 Decision: `get clipboard --as NAME` is supported (a few lines: `setRunVar` and the usual `NAME=value` echo) and covered by a `run` script test. Rejected: rejecting `--as` with an error. The raw text is kept, not the JSON line, so `$NAME` is the clipboard text.
 
 Decision: `PrepareClipboard` is exported next to `ReadClipboard` (which still does prepare-then-read for one-shot callers) rather than caching state inside the connection. Rejected: a per-`CDPConn` "prepared" flag, which would hide that a tab moving to another origin needs the grant again.
+
+#### 2026-12-15T00:14:57Z
+
+*herd-cd4b-review*
+
+Herd check: stack-fb-1 pushed ccc9b6f5 on PR #607. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
