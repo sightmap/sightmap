@@ -70,3 +70,9 @@ Herd check: intercept-fb-1 pushed 4af7de3f (docs only: inject→intercept pointe
 *herd-cd4b-review*
 
 Herd: merged main into browser-intercept (0ff0e4e1). The conflict with #616 in collector.go was field-only, kept both. Found a real interaction: #616 reattaches a tab under the same target id with a fresh connection (Fetch off), but reconcileFetch keyed fetchOn by tab id, so a standing rule stopped applying to the reattached tab. Keyed fetchOn by *CDPConn; added TestInterceptReenablesFetchOnAReattachedTab (fails before, passes after). go test ./..., go vet, gofmt, skills drift, and real-Chrome Intercept|Collector (browser) and Intercept (cmd/sightmap) pass.
+
+#### 2026-12-15T04:51:26Z
+
+*herd-cd4b-review*
+
+Merged as #620 (8abb473d) on main.
