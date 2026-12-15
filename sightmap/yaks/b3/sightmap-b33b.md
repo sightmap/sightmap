@@ -1,7 +1,7 @@
 ---
 id: sightmap-b33b
 title: devtools collector stopped recording after repeated clear-storage/reload cycles
-status: shaving
+status: shorn
 type: task
 priority: 3
 created: '2026-12-08T02:15:55Z'
@@ -95,3 +95,15 @@ Herd: 2269f6ce gates the older-than-mark drop on the replay window; new out-of-o
 *herd-cd4b-review*
 
 Merged as #616 (9460b311) on main.
+
+#### 2026-12-15T04:51:23Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T04:51:23Z
+
+*herd-cd4b-review · kind: change*
+
+The devtools collector reattaches a tab whose connection closed, without recording replayed console messages twice
