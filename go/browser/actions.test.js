@@ -784,3 +784,38 @@ describe("__smFocusBySelector", () => {
     expect(__smFocusBySelector("#missing")).toBe(false);
   });
 });
+
+describe("__smComputedStyles", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    jest.restoreAllMocks();
+  });
+
+  test("reads the named properties for each stamped element, trimmed", () => {
+    document.body.innerHTML =
+      '<p data-sightmap-id="a">x</p><p data-sightmap-id="b">y</p>';
+    const values = {
+      a: { color: "rgb(255, 0, 0)", "--accent": " #0a0", opacity: "0.5" },
+      b: { color: "rgb(0, 0, 0)", "--accent": "", opacity: "1" },
+    };
+    jest.spyOn(window, "getComputedStyle").mockImplementation((el) => ({
+      getPropertyValue: (p) => values[el.getAttribute("data-sightmap-id")][p],
+    }));
+
+    expect(__smComputedStyles(["a", "b"], ["color", "--accent"])).toEqual({
+      a: { color: "rgb(255, 0, 0)", "--accent": "#0a0" },
+      b: { color: "rgb(0, 0, 0)", "--accent": "" },
+    });
+  });
+
+  test("leaves out an id with no element", () => {
+    document.body.innerHTML = '<p data-sightmap-id="a">x</p>';
+    jest.spyOn(window, "getComputedStyle").mockImplementation(() => ({
+      getPropertyValue: () => "1",
+    }));
+
+    expect(__smComputedStyles(["a", "gone"], ["opacity"])).toEqual({
+      a: { opacity: "1" },
+    });
+  });
+});

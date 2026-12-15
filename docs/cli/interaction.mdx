@@ -168,14 +168,14 @@ sightmap browser keys f --type Labels Enter --type Bug Enter
 
 ### `browser get`
 
-Prints what the corpus says about the live page, so a check needs no `eval`. Each argument is a component query; each match prints as one JSON line with its component name, extracted properties, text (cut to 80 characters), visibility, and whether it holds keyboard focus. A property the corpus defines wins over a built-in of the same name (`text`, `visible`, `focused`, `value`). `value` is a form control's live value (input, textarea, select, contenteditable), what the user typed rather than the markup's initial attribute (a select reads the text of its selected option, not the option's `value` attribute); a component that wraps a control reads the first control inside it, and a control under `privacy: block` or `mask`, or a password input, reads nothing. A component whose definition declares a `value` property owns that name: if the property resolves to nothing, `value` reads nothing rather than falling back to the control. `get page` prints the URL and title and needs no corpus match. A query that matches nothing is an error that says what the page has instead, for example `8 IssueRow on the page; identifier is "WEB-130", ...`.
+Prints what the corpus says about the live page, so a check needs no `eval`. Each argument is a component query; each match prints as one JSON line with its component name, extracted properties, text (cut to 80 characters), visibility, and whether it holds keyboard focus. A property the corpus defines wins over a built-in of the same name (`text`, `visible`, `focused`, `value`, `style:…`). `value` is a form control's live value (input, textarea, select, contenteditable), what the user typed rather than the markup's initial attribute (a select reads the text of its selected option, not the option's `value` attribute); a component that wraps a control reads the first control inside it, and a control under `privacy: block` or `mask`, or a password input, reads nothing. A component whose definition declares a `value` property owns that name: if the property resolves to nothing, `value` reads nothing rather than falling back to the control. `style:CSS-PROPERTY` (`style:color`, `style:font-weight`, `style:opacity`, `style:--custom`) is the element's computed style; `expect --prop style:color=red` compares colours by what they are (`red`, `#f00` and `rgb(255 0 0)` are one colour, `bold` is `700`, `0.50` is `0.5`, `16px` is `16`), and the numeric forms (`style:font-size>=14`) read a pixel length as a number. List conditions (`--seq`, `--set`, `--contains`, `--order`) compare `style:` fields as the raw text the page reports, while `--prop` compares by meaning. `get page` prints the URL and title and needs no corpus match. A query that matches nothing is an error that says what the page has instead, for example `8 IssueRow on the page; identifier is "WEB-130", ...`.
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--addr` | `localhost:7892` | CDP address |
 | `--count` | off | Print only how many components match |
 | `--limit` | `25` | Print at most N matches (0 for all); the rest are counted on stderr |
-| `--props` | all | Comma-separated properties to print (`text`, `visible`, `focused`, `value` and the box work too) |
+| `--props` | all | Comma-separated properties to print (`text`, `visible`, `focused`, `value`, `style:CSS-PROPERTY` and the box work too) |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
 | `--tab` | the lone content tab | Target tab ID |
 
@@ -197,7 +197,7 @@ Waits until every condition holds, then exits `0`. On timeout it exits `1` and p
 | `--count` | none | How many components match: `N`, `>=N` or `<=N` |
 | `--focused` | off | The single match holds keyboard focus |
 | `--gone` | off | No component matches |
-| `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. Repeatable |
+| `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. `NAME` may be `style:CSS-PROPERTY`, where `=` and `!=` compare colours, numbers and font weights by meaning. Repeatable |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
 | `--tab` | the lone content tab | Target tab ID |
 | `--text` | none | Substring of every match's text. Repeatable |
