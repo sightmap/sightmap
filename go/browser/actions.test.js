@@ -49,14 +49,16 @@ describe("__smAwaitStill", () => {
 
   test("resolves true once the box reads the same twice", async () => {
     document.body.innerHTML = '<button id="b"></button>';
-    at(document.getElementById("b"), [300, 200, 100, 100]);
-    await expect(__smAwaitStill("#b", 1000)).resolves.toBe(true);
+    const b = document.getElementById("b");
+    at(b, [300, 200, 100, 100]);
+    await expect(__smAwaitStill(b, 1000)).resolves.toBe(true);
   });
 
   test("waits while a finite animation runs on an ancestor, even with a still box", async () => {
     document.body.innerHTML = '<div id="p"><button id="b"></button></div>';
     const p = document.getElementById("p");
-    at(document.getElementById("b"), [100]);
+    const b = document.getElementById("b");
+    at(b, [100]);
     let reads = 0;
     document.getAnimations = () =>
       ++reads < 3
@@ -70,7 +72,7 @@ describe("__smAwaitStill", () => {
             },
           ]
         : [];
-    await expect(__smAwaitStill("#b", 1000)).resolves.toBe(true);
+    await expect(__smAwaitStill(b, 1000)).resolves.toBe(true);
     expect(reads).toBeGreaterThanOrEqual(3);
   });
 
@@ -84,23 +86,78 @@ describe("__smAwaitStill", () => {
         effect: { target: b, getComputedTiming: () => ({ endTime: Infinity }) },
       },
     ];
-    await expect(__smAwaitStill("#b", 1000)).resolves.toBe(true);
+    await expect(__smAwaitStill(b, 1000)).resolves.toBe(true);
   });
 
   test("gives up at the bound while the box keeps moving", async () => {
     document.body.innerHTML = '<button id="b"></button>';
+    const b = document.getElementById("b");
     let x = 0;
-    document.getElementById("b").getBoundingClientRect = () => ({
+    b.getBoundingClientRect = () => ({
       left: x++,
       top: 0,
       width: 10,
       height: 10,
     });
-    await expect(__smAwaitStill("#b", 60)).resolves.toBe(false);
+    await expect(__smAwaitStill(b, 60)).resolves.toBe(false);
   });
 
-  test("resolves false when nothing matches", async () => {
-    await expect(__smAwaitStill("#missing", 1000)).resolves.toBe(false);
+  test("resolves false for a detached element", async () => {
+    await expect(
+      __smAwaitStill(document.createElement("button"), 1000),
+    ).resolves.toBe(false);
+  });
+});
+
+describe("__smLocateWhenStill", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  test("measures the element it waited for, even when its id moves to another node meanwhile", async () => {
+    document.body.innerHTML =
+      '<button id="b" data-sightmap-id="7"></button><span id="s"></span>';
+    const b = document.getElementById("b");
+    const s = document.getElementById("s");
+    let reads = 0;
+    b.getBoundingClientRect = () => {
+      // Another extraction re-stamps the page mid-wait: id 7 is now the span.
+      if (++reads === 2) {
+        b.removeAttribute("data-sightmap-id");
+        s.setAttribute("data-sightmap-id", "7");
+      }
+      return {
+        left: 10,
+        top: 10,
+        right: 34,
+        bottom: 34,
+        width: 24,
+        height: 24,
+      };
+    };
+    s.getBoundingClientRect = () => ({
+      left: 500,
+      top: 500,
+      width: 1,
+      height: 1,
+    });
+    document.elementFromPoint = jest.fn().mockReturnValue(b);
+    Object.defineProperty(window, "innerWidth", {
+      value: 800,
+      configurable: true,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      value: 600,
+      configurable: true,
+    });
+    const t = await __smLocateWhenStill('[data-sightmap-id="7"]', false, 1000);
+    expect(t).toMatchObject({ found: true, hit: true, cx: 22, cy: 22 });
+  });
+
+  test("reports not-found when nothing matches", async () => {
+    await expect(__smLocateWhenStill("#missing", false, 1000)).resolves.toEqual(
+      { found: false },
+    );
   });
 });
 

@@ -152,6 +152,10 @@ function __smDropCheck(sel, x, y) {
 function __smLocateForClick(sel, force) {
   const el = __smDeepQuery(document, sel);
   if (!el) return { found: false };
+  return __smLocateElement(el, force);
+}
+
+function __smLocateElement(el, force) {
   const hits = (r) => {
     const at = document.elementFromPoint(
       Math.floor(r.left + r.width / 2),
@@ -198,21 +202,25 @@ function __smMoving(el) {
   });
 }
 
-// __smAwaitStill resolves once the element has stopped moving: no finite
-// animation runs on it or its ancestors (__smMoving) and its box is the same on
-// two reads a frame's time apart. It gives up after maxMs. A pointer action then
-// measures where the element comes to rest rather than a frame of its entrance:
-// a drawer that slides in reads as visible on its first frame (opacity and
-// display are already final) while its box is still off to the side, and a
-// click measured there reports the target outside the viewport. The animation
-// check is needed as well as the box check because a transition starts moving
-// only a frame after it is triggered, so the first two reads can agree. Reads
-// are paced by a timer, not requestAnimationFrame, which Chrome throttles in a
-// frame that is off screen (an element there would wait out maxMs for nothing).
-// Resolves with whether it settled (false: gone, or still moving at maxMs).
-function __smAwaitStill(sel, maxMs) {
+// __smAwaitStill resolves once el has stopped moving: no finite animation runs
+// on it or its ancestors (__smMoving) and its box is the same on two reads a
+// frame's time apart. It gives up after maxMs. A pointer action then measures
+// where the element comes to rest rather than a frame of its entrance: a drawer
+// that slides in reads as visible on its first frame (opacity and display are
+// already final) while its box is still off to the side, and a click measured
+// there reports the target outside the viewport. The animation check is needed
+// as well as the box check because a transition starts moving only a frame
+// after it is triggered, so the first two reads can agree. Reads are paced by a
+// timer, not requestAnimationFrame, which Chrome throttles in a frame that is
+// off screen (an element there would wait out maxMs for nothing).
+//
+// It holds the element, not a selector: a data-sightmap-id is minted per
+// extraction in document order, so another extraction during the wait can put
+// the same id on a different node. Resolves with whether el settled (false:
+// detached, or still moving at maxMs).
+function __smAwaitStill(el, maxMs) {
   const frame = (fn) => setTimeout(fn, 16);
-  const box = (el) => {
+  const box = () => {
     const r = el.getBoundingClientRect();
     return r.left + "," + r.top + "," + r.width + "," + r.height;
   };
@@ -227,20 +235,29 @@ function __smAwaitStill(sel, maxMs) {
     // The bound, as its own timer: a background tab's timers are slowed to
     // one a second, and the answer must still come at maxMs.
     const timer = setTimeout(() => finish(false), maxMs);
-    let el = __smDeepQuery(document, sel);
-    if (!el) return finish(false);
-    let last = box(el);
+    if (!el || !el.isConnected) return finish(false);
+    let last = box();
     const tick = () => {
       if (done) return;
-      el = __smDeepQuery(document, sel);
-      if (!el) return finish(false);
-      const now = box(el);
+      if (!el.isConnected) return finish(false);
+      const now = box();
       if (now === last && !__smMoving(el)) return finish(true);
       last = now;
       frame(tick);
     };
     frame(tick);
   });
+}
+
+// __smLocateWhenStill is __smLocateForClick on the element sel matches now,
+// once it has stopped moving (__smAwaitStill, up to maxMs): the element is
+// looked up once, so the one waited for is the one measured.
+async function __smLocateWhenStill(sel, force, maxMs) {
+  const el = __smDeepQuery(document, sel);
+  if (!el) return { found: false };
+  await __smAwaitStill(el, maxMs);
+  if (!el.isConnected) return { found: false };
+  return __smLocateElement(el, force);
 }
 
 function __smClickBySelector(sel) {

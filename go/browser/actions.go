@@ -836,12 +836,9 @@ const stillWait = 2 * time.Second
 
 func locateForClickOnce(ctx context.Context, conn *CDPConn, id string, force bool) (clickTarget, error) {
 	// Measure where the element comes to rest, not a frame of its entrance
-	// animation (__smAwaitStill). A target still moving at the bound is measured
-	// as it is, which is what happened before.
-	if _, _, err := evalForID(ctx, conn, id, actionsJS+fmt.Sprintf("\n__smAwaitStill(%s, %d)", idSelectorJSON(id), stillWait.Milliseconds())); err != nil {
-		return clickTarget{}, err
-	}
-	script := actionsJS + fmt.Sprintf("\n__smLocateForClick(%s, %t)", idSelectorJSON(id), force)
+	// animation (__smLocateWhenStill). A target still moving at the bound is
+	// measured as it is, which is what happened before.
+	script := actionsJS + fmt.Sprintf("\n__smLocateWhenStill(%s, %t, %d)", idSelectorJSON(id), force, stillWait.Milliseconds())
 	raw, f, err := evalForID(ctx, conn, id, script)
 	if err != nil {
 		return clickTarget{}, err
