@@ -87,3 +87,9 @@ Decision: in the "exactly N" truncated case a failing exact count stays an ordin
 *herd-cd4b-review*
 
 Herd check: stack-fb-1 pushed 36ccfe2e on PR #612. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
+
+#### 2026-12-15T05:13:55Z
+
+*herd-cd4b-review*
+
+Merged as #612 (b724c82e) on main, via an atomic squash stack merge after restacking onto main.
