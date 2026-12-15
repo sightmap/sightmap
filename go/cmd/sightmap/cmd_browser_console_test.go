@@ -245,7 +245,16 @@ func TestConsoleConditionTruncatedWindow(t *testing.T) {
 // check the retained messages prove still does.
 func TestExpectConsoleTruncatedHistoryRealPage(t *testing.T) {
 	const page = `<!doctype html><title>t</title><body>
-<button data-component="Flood" onclick="for (let i = 0; i < 1200; i++) console.log('chatter ' + i)">flood</button>
+<button data-component="Flood" onclick="flood(0)">flood</button>
+<script>
+// In batches across event-loop turns: one synchronous burst of 1200 messages
+// overflows the collector's event subscription, which drops what it cannot
+// hold, and the test would then wait for a message that never arrives.
+function flood(from) {
+  for (let i = from; i < from + 50 && i < 1200; i++) console.log('chatter ' + i);
+  if (from + 50 < 1200) setTimeout(() => flood(from + 50), 5);
+}
+</script>
 <script>console.error('early failure')</script></body>`
 	s := newE2ESession(t, staticSite(page), corpusOf("Flood"))
 	s.withDaemon()
