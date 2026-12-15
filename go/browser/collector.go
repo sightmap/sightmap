@@ -73,6 +73,9 @@ type Collector struct {
 	// between them when its response or failure settles which it belongs to.
 	network []networkRecord
 	static  []networkRecord
+	// pendingMarks holds interception marks that arrived before their request's
+	// record did (see markIntercepted), by CDP requestId.
+	pendingMarks map[string]string
 	// consoleMarks is, per tab, the newest console entry recorded and what
 	// attachTab must not record again when Chrome replays it; see consoleMark.
 	consoleMarks   map[string]*consoleMark
@@ -110,6 +113,14 @@ type Collector struct {
 	scriptsMu sync.Mutex
 	scripts   []*persistentScript
 	scriptSeq int
+
+	// syncReq asks attachLoop to attach to every open tab now instead of at its
+	// next poll, and answers on the channel it carries (see SyncTabs).
+	syncReq chan chan struct{}
+
+	// icpt is the request-interception rule table and its per-tab Fetch state
+	// (intercept.go).
+	icpt interceptState
 }
 
 // persistentScript is one source registered for auto-injection at the start of
@@ -177,6 +188,7 @@ func NewCollector(addr string) *Collector {
 		maxStatic:    DefaultMaxStatic,
 		tabs:         make(map[string]*tabColl),
 		consoleMarks: make(map[string]*consoleMark),
+		syncReq:      make(chan chan struct{}),
 		ctx:          ctx,
 		cancel:       cancel,
 	}
@@ -271,16 +283,45 @@ func (c *Collector) Stop() {
 func (c *Collector) attachLoop() {
 	defer c.wg.Done()
 	c.syncTabs()
+	_ = c.reconcileFetch(c.ctx)
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
 	for {
 		select {
 		case <-c.ctx.Done():
 			return
+		case done := <-c.syncReq:
+			c.syncTabs()
+			close(done)
 		case <-t.C:
 			c.syncTabs()
+			// Catches a tab that was navigating when a rule was added or cleared.
+			_ = c.reconcileFetch(c.ctx)
 		}
 	}
+}
+
+// SyncTabs attaches to every tab that is open now, instead of at the next poll
+// (up to two seconds away), and returns once that is done. Anything that must
+// hold for every tab from this moment, such as interception, calls it first.
+// attachTab runs only on the attachLoop goroutine (see Stop), so the work is
+// handed to it, not done here.
+func (c *Collector) SyncTabs(ctx context.Context) error {
+	done := make(chan struct{})
+	select {
+	case c.syncReq <- done:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.ctx.Done():
+		return nil
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.ctx.Done():
+	}
+	return nil
 }
 
 func (c *Collector) syncTabs() {
@@ -370,6 +411,10 @@ func (c *Collector) attachTab(tabID string) {
 	respCh := conn.Subscribe("Network.responseReceived")
 	finishedCh := conn.Subscribe("Network.loadingFinished")
 	failedCh := conn.Subscribe("Network.loadingFailed")
+	// Fetch.requestPaused is a handler, not a subscription: a paused request that
+	// is missed is never released, and a subscription's channel drops events when
+	// it is full. Without Fetch enabled it never fires.
+	conn.OnEvent("Fetch.requestPaused", func(raw json.RawMessage) { c.onRequestPaused(ctx, conn, raw) })
 
 	// Enable the domains after subscribing so buffered replays aren't missed.
 	if err := conn.EnableDomain(ctx, "Runtime"); err != nil {
@@ -401,6 +446,9 @@ func (c *Collector) attachTab(tabID string) {
 	// persistent script so injection survives new tabs, not just navigations
 	// within one tab. No-op when nothing is registered.
 	c.applyScriptsToTab(ctx, tabID, conn)
+	// Likewise for interception: a tab opened while a rule exists must pause its
+	// requests too. No-op when there is no rule.
+	_ = c.reconcileFetch(ctx)
 }
 
 // drain funnels one tab's CDP events into the shared buffers until ctx is
@@ -507,6 +555,13 @@ func (c *Collector) addNetwork(e networkRecord) {
 	defer c.mu.Unlock()
 	e.Index = c.nextNetwork
 	c.nextNetwork++
+	if note, ok := c.pendingMarks[e.requestID]; ok {
+		delete(c.pendingMarks, e.requestID)
+		e.Intercepted = true
+		if note != "" {
+			e.StatusText = note
+		}
+	}
 	c.place(e)
 }
 

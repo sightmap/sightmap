@@ -74,7 +74,7 @@ sightmap network list --type XHR --url /api/cart
 [131] GET https://shop.example.com/api/cart → 200 OK (XHR)
 ```
 
-Each line is `[index] method url → status (resourceType)`. Requests with no response yet show `pending`.
+Each line is `[index] method url → status (resourceType)`. Requests with no response yet show `pending`. A request that a [`browser intercept`](/cli/interaction) rule acted on has `, intercepted` after its type, and its status is what the page saw, not what the server sent. A request a rule aborted shows `aborted by intercept` in place of a status.
 
 ---
 

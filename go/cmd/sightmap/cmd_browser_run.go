@@ -31,7 +31,7 @@ var runSteps = map[string]func([]string) error{
 	"navigate": runNavigate, "click": runClick, "fill": runFill, "hover": runHover,
 	"keypress": runKeyPress, "keys": runKeys, "scroll": runScroll, "drag": runDrag,
 	"wait-for": runWaitFor, "get": runGet, "expect": runExpect, "eval": runEval,
-	"screenshot": runScreenshot, "dialog": runDialog,
+	"screenshot": runScreenshot, "dialog": runDialog, "intercept": runIntercept,
 }
 
 // step is one line of a script. Its words are split when the step runs, not

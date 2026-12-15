@@ -382,7 +382,7 @@ sightmap browser run j8.steps --quiet     # "all 10 steps passed in 7.2s", or:
 ```
 
 - Steps: `navigate click fill hover keypress keys scroll drag wait-for get expect eval
-  screenshot dialog`. A `navigate` path (`/inbox`) resolves against the current page's
+  screenshot dialog intercept`. A `navigate` path (`/inbox`) resolves against the current page's
   origin. `--sightmap-dir`, `--addr` and `--tab` given to `run` apply to every step.
 - Quotes, a trailing `\` to continue a line, `# comments` and `$VARS` work as in `sh`;
   `-` reads the steps from stdin.
@@ -447,6 +447,39 @@ drowning the matched ones.
 - To find failures: reproduce, then scan the `[...]` slots in `console list`
   (`--level error`) and `network list`; `network get <index>` pulls the body +
   properties.
+
+## Network faults — `browser intercept`
+
+To check a *condition* ("`AddTodo` fails with a 5xx", "`ListTodos` takes 2 s")
+without a hook inside the app, make the request misbehave from the driver:
+
+```bash
+sightmap browser intercept add AddTodo --status 500          # answer 500; the server never sees it
+sightmap browser intercept add ListTodos --delay 2000        # hold 2 s, then let the real request through
+sightmap browser intercept add AddTodo --abort --times 1     # fail the next one at the network level
+sightmap browser intercept add --url '/api/search*' --body '{"results":[]}'   # a route the corpus doesn't name
+sightmap browser intercept list      # rules, matches left, hits
+sightmap browser intercept clear     # all rules, or `clear ICPT-ID`
+```
+
+`REQUEST` is a `requests:` name from the corpus; the rule applies to the traffic
+that request matches (its route **and** method, so `AddTodo` does not touch
+`ListTodos` on the same path). Rules belong to the session: they survive
+navigation and new tabs, and last until `intercept clear`, the end of the
+session, or the `--times N` count runs out. They apply to requests made *after*
+`add` returns, so add the rule, then trigger the action. All three verbs are
+`browser run` steps, and `add` prints just the rule id on stdout.
+
+A rule applies at once to every tab open when it is added. A tab opened
+afterwards is covered from the collector's next tab poll, about 2 s later, so its
+very first requests can slip through. To cover a fresh tab's startup requests,
+open the tab first, then add the rule, then navigate or reload it.
+
+An intercepted request still appears in `network list`, with the status the page
+saw (`[AddTodo] POST … → 500 Internal Server Error (Fetch, intercepted)`), so
+read the outcome there or with `expect`. `--status` with no body answers
+`{"error":"<status text>"}`. Clear rules when the check is done: a standing rule
+keeps failing every later check in the session.
 
 ## Gotchas
 

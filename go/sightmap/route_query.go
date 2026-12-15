@@ -196,6 +196,18 @@ func matchRouteURL(route, path string, q url.Values) bool {
 	return true
 }
 
+// RouteError reports why route cannot match anything: a malformed query part
+// (see checkRouteQuery for the validator's own wording of the same fault). A
+// route that is fine, or has no query part, returns nil.
+func RouteError(route string) error {
+	_, rawQuery, hasQuery := splitRoute(route)
+	if !hasQuery {
+		return nil
+	}
+	_, err := parseRouteQuery(rawQuery)
+	return err
+}
+
 // canonicalRoute spells a route with its path normalized and its conditions
 // sorted by key, so two routes that differ only in condition order compare
 // equal. Each condition keeps its own percent-encoding: `/x?a+b=1` and
