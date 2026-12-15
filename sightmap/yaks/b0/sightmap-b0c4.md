@@ -56,3 +56,9 @@ Done: `HistoryGo` arrival is the requested entry being current (`Page.getNavigat
 Decision: arrival compares `currentIndex` with the requested index, not the entry id. A redirect on arrival replaces the entry in place and keeps its index, and the id of a replaced entry is not stable. Rejected: matching the entry id as well, which would hang on exactly the redirect case Indent described.
 
 Decision: the bfcache check is a real-Chrome test of `expect --request --since navigate` after `back` (the window must exclude the page left behind). It was verified to fail when the boundary moves on Document requests only, and it skips with a message if a Chrome build does not bfcache the page. Rejected: asserting on the collector directly, which would not show the user-visible behaviour Clint asked about.
+
+#### 2026-12-15T00:15:00Z
+
+*herd-cd4b-review*
+
+Herd check: stack-fb-1 pushed 0f828e9f on PR #610. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
