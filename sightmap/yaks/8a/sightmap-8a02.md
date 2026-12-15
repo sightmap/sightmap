@@ -1,7 +1,7 @@
 ---
 id: sightmap-8a02
 title: browser stop kills other sessions whose profile path has this one as a prefix
-status: shaving
+status: shorn
 type: bug
 priority: 3
 created: '2026-12-12T18:58:55Z'
@@ -60,3 +60,15 @@ Herd check: stop-fb-1 pushed b504c810 (argv read via /proc cmdline on Linux, ker
 *herd-cd4b-review*
 
 Merged as #618 (e3c65d65) on main.
+
+#### 2026-12-15T04:51:25Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T04:51:25Z
+
+*herd-cd4b-review · kind: change*
+
+`browser stop` signals only the session whose `--user-data-dir` matches exactly, including paths with spaces
