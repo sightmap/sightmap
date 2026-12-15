@@ -1,7 +1,7 @@
 ---
 id: sightmap-8dc2
 title: Observe mid-interaction state (drag in progress)
-status: shaving
+status: shorn
 type: feature
 priority: 2
 created: '2026-11-16T21:48:50Z'
@@ -77,3 +77,15 @@ Herd check: stack-fb-1 pushed 84a3ebd2 on PR #608. At the stack top (36ccfe2e) I
 *herd-cd4b-review*
 
 Merged as #608 (a64a1ef2) on main, via an atomic squash stack merge after restacking onto main.
+
+#### 2026-12-15T05:13:51Z
+
+*herd-cd4b-review · kind: move · from: shaving · to: shorn · thread: ksQQhHhhFO-CTzugGf4P7DJbOJLOALadIJIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-15T05:13:51Z
+
+*herd-cd4b-review · kind: change*
+
+`browser drag --hold` and `--release` let checks read the page mid-drag
