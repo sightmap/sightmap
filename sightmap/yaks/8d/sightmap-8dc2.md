@@ -65,3 +65,9 @@ Decision: `drag --release` also rejects `--to-position`, which was the same kind
 Decision: the hold check lives in `DragWith` (the library function) and not only in the CLI, so a `run` script and any other caller get the same refusal. `dragRecorder.script[0]` stopped being the prepare call, so the two older tests look it up with `prepareCall()`.
 
 Decision: no fake-CDP test for a mouse event that fails mid-release (the fake cannot return an error for a method); the retryable order is asserted instead through the recorded event count at delete time.
+
+#### 2026-12-15T00:14:58Z
+
+*herd-cd4b-review*
+
+Herd check: stack-fb-1 pushed 84a3ebd2 on PR #608. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
