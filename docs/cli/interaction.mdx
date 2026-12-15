@@ -188,7 +188,7 @@ Prints what the corpus says about the live page, so a check needs no `eval`. Eac
 | `--addr` | `localhost:7892` | CDP address |
 | `--count` | off | Print only how many components match |
 | `--limit` | `25` | Print at most N matches (0 for all); the rest are counted on stderr |
-| `--props` | all | Comma-separated properties to print (`text`, `visible`, `focused`, `value`, `style:CSS-PROPERTY` and the box work too) |
+| `--props` | all | Comma-separated properties to print (`text`, `visible`, `focused`, `value`, `style:CSS-PROPERTY` and the box work too; `Component.property`, such as `Row.group`, is a property of the nearest enclosing component of that name) |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
 | `--tab` | the lone content tab | Target tab ID |
 

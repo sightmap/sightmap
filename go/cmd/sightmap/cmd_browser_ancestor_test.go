@@ -1,0 +1,108 @@
+package main
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/sightmap/sightmap/go/compquery"
+	"github.com/sightmap/sightmap/go/sightmap"
+)
+
+// A `Component.property` field reads a property of the nearest enclosing
+// component of that name, so the matches of a deeper component (an icon in a
+// row) say which row they are in: what lets a recorder sample every icon once
+// and a recognizer pick the ones under the row a signal bound.
+func TestAncestorFields(t *testing.T) {
+	icon := func(id string) *sightmap.ComponentNode { return &sightmap.ComponentNode{Id: id, IsVisible: true} }
+	i1, i2, i3 := icon("11"), icon("21"), icon("31")
+	chip := &sightmap.ComponentNode{Id: "20", Children: []*sightmap.ComponentNode{i2}}
+	row1 := &sightmap.ComponentNode{Id: "10", Children: []*sightmap.ComponentNode{i1}}
+	row2 := &sightmap.ComponentNode{Id: "2", Children: []*sightmap.ComponentNode{chip}}
+	// A row nested in another row's peek: the nearest one answers.
+	inner := &sightmap.ComponentNode{Id: "30", Children: []*sightmap.ComponentNode{i3}}
+	outer := &sightmap.ComponentNode{Id: "3", Children: []*sightmap.ComponentNode{inner}}
+	root := &sightmap.ComponentNode{Id: "1", Children: []*sightmap.ComponentNode{row1, row2, outer}}
+	m := func(name string) *sightmap.ComponentMatch { return &sightmap.ComponentMatch{Name: name} }
+	ex := &extraction{page: &matchedPage{
+		root: root,
+		matches: map[*sightmap.ComponentNode]*sightmap.ComponentMatch{
+			row1: m("Row"), row2: m("Row"), outer: m("Row"), inner: m("Row"),
+			chip: m("Chip"), i1: m("Icon"), i2: m("Icon"), i3: m("Icon"),
+		},
+		props: map[string]map[string]string{
+			"10": {"group": "todo", "id": "r1"},
+			"2":  {"group": "done", "id": "r2"},
+			"20": {"property": "status"},
+			"3":  {"group": "outer"},
+			"30": {"group": "inner"},
+		},
+	}}
+	q, err := compquery.ParseQuery("Icon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := ex.state(q)
+	if len(st.Nodes) != 3 {
+		t.Fatalf("matched %d icons", len(st.Nodes))
+	}
+	got := func(n componentState, f string) string {
+		v, ok := field(n, f)
+		if !ok {
+			return "(absent)"
+		}
+		return v
+	}
+	if g := got(st.Nodes[0], "Row.group"); g != "todo" {
+		t.Errorf("icon in row 1: Row.group = %q", g)
+	}
+	// Two levels up, with a chip in between that has no such property.
+	if g := got(st.Nodes[1], "Row.group"); g != "done" {
+		t.Errorf("icon in a chip in row 2: Row.group = %q", g)
+	}
+	if g := got(st.Nodes[1], "Chip.property"); g != "status" {
+		t.Errorf("Chip.property = %q", g)
+	}
+	if g := got(st.Nodes[2], "Row.group"); g != "inner" {
+		t.Errorf("the nearest row answers: %q", g)
+	}
+	// An ancestor that isn't there, a property it doesn't have and a name that
+	// isn't a component are absent, not empty.
+	for _, f := range []string{"Chip.group", "Missing.group", "Row.nope", "text.x"} {
+		if g := got(st.Nodes[0], f); g != "(absent)" {
+			t.Errorf("%s = %q, want absent", f, g)
+		}
+	}
+	if g := got(st.Nodes[0], "visible"); g != "true" {
+		t.Errorf("a plain field still reads the node: %q", g)
+	}
+	row := watchRow(st.Nodes[1], []string{"Row.group", "Row.id"})
+	if want := map[string]string{"Row.group": "done", "Row.id": "r2"}; !reflect.DeepEqual(row, want) {
+		t.Errorf("watch row = %v", row)
+	}
+	// A query's own ancestor part and the field agree on which row a match is in.
+	q2, _ := compquery.ParseQuery("Row[group=done] Icon")
+	if n := ex.state(q2).Nodes; len(n) != 1 || got(n[0], "Row.id") != "r2" {
+		t.Errorf("Row[group=done] Icon: %+v", n)
+	}
+}
+
+// The chain stops at a child frame's document, as a query's does.
+func TestAncestorsStopAtAFrame(t *testing.T) {
+	leaf := &sightmap.ComponentNode{Id: "3"}
+	doc := &sightmap.ComponentNode{Id: "2", FrameURL: "http://x/frame", Children: []*sightmap.ComponentNode{leaf}}
+	host := &sightmap.ComponentNode{Id: "1", Children: []*sightmap.ComponentNode{doc}}
+	p := &matchedPage{
+		root: host,
+		matches: map[*sightmap.ComponentNode]*sightmap.ComponentMatch{
+			host: {Name: "Host"}, doc: {Name: "FrameDoc"}, leaf: {Name: "Leaf"},
+		},
+		props: map[string]map[string]string{},
+	}
+	var names []string
+	for _, a := range p.ancestorsOf(leaf) {
+		names = append(names, a.Component)
+	}
+	if !reflect.DeepEqual(names, []string{"FrameDoc"}) {
+		t.Errorf("ancestors = %v, want only the frame's document", names)
+	}
+}

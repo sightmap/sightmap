@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/sightmap/sightmap/go/browser"
 	"github.com/sightmap/sightmap/go/compquery"
@@ -138,7 +139,47 @@ type matchedPage struct {
 
 	matcher *match.Matcher
 	url     string
-	privacy map[*sightmap.ComponentNode]string // resolved on first use
+	privacy map[*sightmap.ComponentNode]string                  // resolved on first use
+	parents map[*sightmap.ComponentNode]*sightmap.ComponentNode // resolved on first use
+}
+
+// ancestorState is one matched component above a match: its name and corpus
+// properties.
+type ancestorState struct {
+	Component string
+	Props     map[string]string
+}
+
+// ancestorsOf lists the matched components above n, outermost first: the
+// chain a query's descendant parts (`Row[group=a] Icon`) are matched
+// against. It stops at the document of a child frame, as the query does.
+func (p *matchedPage) ancestorsOf(n *sightmap.ComponentNode) []ancestorState {
+	if p.parents == nil {
+		p.parents = map[*sightmap.ComponentNode]*sightmap.ComponentNode{}
+		var walk func(x *sightmap.ComponentNode)
+		walk = func(x *sightmap.ComponentNode) {
+			for _, c := range x.Children {
+				p.parents[c] = x
+				walk(c)
+			}
+		}
+		walk(p.root)
+	}
+	var out []ancestorState
+	for cur := n; cur != nil && !cur.IsFrameRoot(); {
+		cur = p.parents[cur]
+		if cur == nil {
+			break
+		}
+		if m := p.matches[cur]; m != nil {
+			out = append(out, ancestorState{Component: m.Name, Props: p.props[cur.Id]})
+		}
+		if cur.IsFrameRoot() {
+			break
+		}
+	}
+	slices.Reverse(out)
+	return out
 }
 
 // privacyOf is the effective privacy directive of n ("block", "mask", "unmask"

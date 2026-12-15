@@ -352,6 +352,9 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
 - **Clipboard**: after a Copy button, `expect --clipboard 'WEB-1'`; `get clipboard` prints `{"text": ...}` like
   `get page` (`--as NAME` in a `run` script keeps the text). It reads the machine's clipboard, not
   only what the page copied.
+- `Component.property` (`--props Row.group`, `--prop Row.group=todo`) reads a property of the nearest enclosing
+  component of that name, so one query can sample a deeper component together with its row; an ancestor that is
+  missing, or lacks the property, reads as absent.
 - `--prop NAME=` (nothing after `=`) says no match has `NAME`, and `NAME!=` that every match
   has it: a count badge that must not be shown is `--prop count=`.
 - `--prop NAME>=N` (and `<=`, `>`, `<`) is numeric-only: a value that is not a number

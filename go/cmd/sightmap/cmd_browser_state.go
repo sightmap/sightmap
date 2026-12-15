@@ -56,6 +56,9 @@ type componentState struct {
 	// Box is the viewport bounding box in CSS pixels, nil when the tree carried
 	// none. It feeds the built-in x, y, width, height, right and bottom.
 	Box *sightmap.Bounds `json:"-"`
+	// Ancestors are the matched components above this one, outermost first. They
+	// feed the `Component.property` fields (see field).
+	Ancestors []ancestorState `json:"-"`
 }
 
 // pageState is the live page as the state commands see it: the URL, the title,
@@ -190,6 +193,7 @@ func (ex *extraction) state(q *compquery.Query) *pageState {
 			cs.Component = m.Name
 			cs.DeclaresValue = slices.Contains(m.Declared, "value")
 		}
+		cs.Ancestors = ex.page.ancestorsOf(n)
 		cs.Value, cs.HasValue = readValue(n, ex.page.privacyOf)
 		cs.Focused = ex.FocusID != "" && containsID(n, ex.FocusID)
 		st.Nodes = append(st.Nodes, cs)
@@ -447,10 +451,22 @@ func singleValue(st *pageState, count bool, fields []string) (string, error) {
 // built-ins text, visible, focused, value, style:CSS-PROPERTY (computed style)
 // and the box (x or left, y or top, width, height, right, bottom: viewport CSS
 // pixels). The corpus wins: an app whose rows carry their own `focused` (a
-// data-focused hook) keeps its meaning.
+// data-focused hook) keeps its meaning. `Component.property` reads a corpus
+// property of the nearest enclosing component of that name (`Row.group`
+// of an Icon is the group of the row it is in), so the rows of a deeper
+// component can be told apart by what encloses them.
 func field(n componentState, name string) (string, bool) {
 	if v, ok := n.Props[name]; ok {
 		return v, true
+	}
+	if comp, prop, ok := ancestorField(name); ok {
+		for i := len(n.Ancestors) - 1; i >= 0; i-- {
+			if a := n.Ancestors[i]; a.Component == comp {
+				v, has := a.Props[prop]
+				return v, has
+			}
+		}
+		return "", false
 	}
 	switch name {
 	case "text":
@@ -487,6 +503,21 @@ func field(n componentState, name string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// ancestorField splits `Component.property`: a component name (capitalised, as
+// corpus components are) and a property of it.
+func ancestorField(name string) (comp, prop string, ok bool) {
+	comp, prop, ok = strings.Cut(name, ".")
+	if !ok || prop == "" || comp == "" || comp[0] < 'A' || comp[0] > 'Z' {
+		return "", "", false
+	}
+	for _, r := range comp {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_') {
+			return "", "", false
+		}
+	}
+	return comp, prop, true
 }
 
 // nearMiss says what the page has instead, for a query that matched nothing:
