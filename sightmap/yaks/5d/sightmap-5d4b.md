@@ -67,3 +67,9 @@ Done: alpha at 8-bit precision, case folded only for colours/units/keyword-only 
 Decision: alpha compares at 8-bit precision (`round(a*255)`), normalised as `qa/255` to 3 decimals, rather than an explicit tolerance. Rejected: comparing floats with an epsilon of 1/510, which needs a second comparison path beside the string normal form. Quantising gives the same half-of-1/255 tolerance and keeps one canonical string, so `rgba(255, 0, 0, 0.996)` equals `#ff0000fe` and neither equals `red`.
 
 Decision: case folding is by syntax, not by property list. Colours are folded (named colours and hex are case-insensitive wherever they appear, so a custom property holding `Red` still equals `red`), numbers and units are folded, and a value made only of bare keywords (`Italic`, `Underline Solid`) is folded unless the property is a custom property. Everything else (custom-property tokens like `Ready`, `url("/Img/A.png")`, quoted font names) keeps its case. Rejected: a per-property allowlist of keyword properties, which would silently stop folding any property it forgot.
+
+#### 2026-12-15T00:14:57Z
+
+*herd-cd4b-review*
+
+Herd check: stack-fb-1 pushed 37459207 on PR #606. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
