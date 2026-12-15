@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -401,6 +402,41 @@ func TestStateClearsValueOfPrivateComponents(t *testing.T) {
 			}
 			if row := watchRow(st.Nodes[0], []string{"value"}); row["value"] != tc.wantValue {
 				t.Fatalf("watch row = %v, want value %q", row, tc.wantValue)
+			}
+		})
+	}
+}
+
+func TestClipboardCondition(t *testing.T) {
+	cases := []struct {
+		name string
+		want string
+		st   pageState
+		ok   bool
+		saw  string
+	}{
+		{"equal", "WEB-1", pageState{Clipboard: "WEB-1", HasClipboard: true}, true, ""},
+		{"different", "WEB-2", pageState{Clipboard: "WEB-1", HasClipboard: true}, false, `clipboard "WEB-1"`},
+		{"a prefix is not equal", "WEB", pageState{Clipboard: "WEB-1", HasClipboard: true}, false, `clipboard "WEB-1"`},
+		{"empty wanted, empty held", "", pageState{HasClipboard: true}, true, ""},
+		{"empty wanted, text held", "", pageState{Clipboard: "x", HasClipboard: true}, false, `clipboard "x"`},
+		// A sample that never read the clipboard must not pass for an empty one.
+		{"empty wanted, not read", "", pageState{}, false, "clipboard not read"},
+		{"text wanted, not read", "WEB-1", pageState{}, false, "clipboard not read"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := clipboardCondition(tc.want)
+			if got := c.ok(&tc.st); got != tc.ok {
+				t.Errorf("ok = %v, want %v", got, tc.ok)
+			}
+			if !tc.ok {
+				if got := c.observed(&tc.st); got != tc.saw {
+					t.Errorf("observed = %q, want %q", got, tc.saw)
+				}
+			}
+			if want := fmt.Sprintf("clipboard %q", tc.want); c.desc != want {
+				t.Errorf("desc = %q, want %q", c.desc, want)
 			}
 		})
 	}

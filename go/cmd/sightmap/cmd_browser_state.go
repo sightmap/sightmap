@@ -64,6 +64,9 @@ type pageState struct {
 	URL   string
 	Title string
 	Nodes []componentState
+	// Clipboard is the clipboard text an `expect --clipboard` read.
+	Clipboard    string
+	HasClipboard bool
 }
 
 // readState extracts the live tree once, applies the corpus and returns every
@@ -282,7 +285,7 @@ func runGet(args []string) error {
 	propsFlag := fs.String("props", "", "Comma-separated properties to print (default: all, with text cut to 80 characters; 'text', 'visible', 'focused', 'value', 'style:CSS-PROPERTY' and the box work too)")
 	countFlag := fs.Bool("count", false, "Print only how many components match")
 	limitFlag := fs.Int("limit", 25, "Print at most N matches (0 = all); the rest are counted")
-	asFlag := fs.String("as", "", "In a `run` script: keep the value as $NAME for later steps (needs --count, or one match and one --props field)")
+	asFlag := fs.String("as", "", "In a `run` script: keep the value as $NAME for later steps (needs --count, or one match and one --props field; for `get clipboard`, the clipboard text)")
 	queries, err := parseFlagsAroundArgs(fs, args)
 	if err != nil {
 		return err
@@ -296,9 +299,9 @@ func runGet(args []string) error {
 	if len(queries) == 0 {
 		return fmt.Errorf("usage: browser get QUERY... [--props a,b] [--count] [--limit N]\n" +
 			"  prints each match's corpus properties (and text, visibility, focus) as JSON, one line per match\n" +
-			"  QUERY: a component query (IssueRow, IssueRow[identifier=WEB-143], ViewBar Tab#1); 'page' prints url and title\n" +
+			"  QUERY: a component query (IssueRow, IssueRow[identifier=WEB-143], ViewBar Tab#1); 'page' prints url and title, 'clipboard' the clipboard's text as {\"text\": ...}\n" +
 			"  examples: get 'IssueRow[identifier=WEB-143]' --props status,priority   get IssueRow --props identifier,group\n" +
-			"            get IssueRow --count   get page")
+			"            get IssueRow --count   get page   get clipboard")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -316,6 +319,19 @@ func runGet(args []string) error {
 				return err
 			}
 			printJSONLine(map[string]string{"url": st.URL, "title": st.Title})
+			continue
+		}
+		if qs == "clipboard" {
+			text, err := browser.ReadClipboard(ctx, conn)
+			if err != nil {
+				return err
+			}
+			if *asFlag != "" {
+				setRunVar(*asFlag, text)
+				fmt.Printf("%s=%s\n", *asFlag, text)
+				continue
+			}
+			printJSONLine(map[string]string{"text": text})
 			continue
 		}
 		q, err := compquery.ParseQuery(qs)
@@ -520,6 +536,8 @@ func runExpect(args []string) error {
 	fs.Var(&containsConds, "contains", "NAME=a,b: each value is among the matches' NAME values (repeatable)")
 	fs.Var(&orderConds, "order", "NAME=a,b: these values occur among the matches in this order, others may come between (repeatable)")
 	countFlag := fs.String("count", "", "How many components match: N, >=N or <=N")
+	clipboardFlag := fs.String("clipboard", "", "The clipboard's text equals this (the page's origin is granted clipboard access); use = '' for an empty clipboard")
+	clipboardSet := false
 	goneFlag := fs.Bool("gone", false, "No component matches")
 	focusedFlag := fs.Bool("focused", false, "The (single) match holds keyboard focus")
 	urlFlag := fs.String("url", "", "The page path (no origin or query) equals this, or matches it as a glob with *")
@@ -528,13 +546,15 @@ func runExpect(args []string) error {
 	if err != nil {
 		return err
 	}
-	usage := "usage: browser expect [QUERY] [--prop k=v]... [--text S]... [--no-text S]... [--seq|--set|--contains|--order k=a,b]... [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--query k=v]... [--title T] [--timeout-ms N]\n" +
+	usage := "usage: browser expect [QUERY] [--prop k=v]... [--text S]... [--no-text S]... [--seq|--set|--contains|--order k=a,b]... [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--query k=v]... [--title T] [--clipboard TEXT] [--timeout-ms N]\n" +
 		"  waits until every condition holds, then prints the matches; on timeout prints what it saw and exits 1\n" +
 		"  with a QUERY and no other condition it waits for the component to be present\n" +
 		"  examples: expect 'IssueRow[identifier=WEB-120]' --prop group='status:done'\n" +
 		"            expect Toast --text 'Reverted.'   expect PropertyPicker --gone   expect --url /inbox --title 'Inbox (6) · Tracker'\n" +
 		"            expect InboxRow --seq identifier=WEB-144,WEB-130,WEB-160   expect IssueRow --order identifier=WEB-130,WEB-144\n" +
-		"            expect --url /my-issues/assigned --query peek=WEB-120   expect Toast --no-text Error"
+		"            expect --url /my-issues/assigned --query peek=WEB-120   expect Toast --no-text Error\n" +
+		"            expect --clipboard 'https://app.test/issue/WEB-1'"
+	fs.Visit(func(f *flag.Flag) { clipboardSet = clipboardSet || f.Name == "clipboard" })
 	if len(queries) > 1 {
 		return errors.New("expect: one query at a time\n" + usage)
 	}
@@ -613,6 +633,9 @@ func runExpect(args []string) error {
 		}
 		conds = append(conds, c)
 	}
+	if clipboardSet {
+		conds = append(conds, clipboardCondition(*clipboardFlag))
+	}
 	if *goneFlag {
 		conds = append(conds, condition{
 			desc:     qs + " gone",
@@ -662,12 +685,26 @@ func runExpect(args []string) error {
 
 	// Computed styles are read only for the `style:` fields the conditions name.
 	styles := styleNamesIn(slices.Concat(propConds, seqConds, setConds, containsConds, orderConds))
-	if *forMs > 0 {
-		read := func() (*pageState, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			return readState(ctx, conn, *sightmapDirFlag, q, styles)
+	if clipboardSet {
+		// The origin grant and focus emulation last for the connection: once, not per sample.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err := browser.PrepareClipboard(ctx, conn)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("expect: %w", err)
 		}
+	}
+	read := func() (*pageState, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		st, err := readState(ctx, conn, *sightmapDirFlag, q, styles)
+		if err == nil && clipboardSet {
+			st.Clipboard, err = browser.ReadClipboardText(ctx, conn)
+			st.HasClipboard = err == nil
+		}
+		return st, err
+	}
+	if *forMs > 0 {
 		return expectThroughout(read, conds, time.Duration(*forMs)*time.Millisecond, 100*time.Millisecond)
 	}
 	start := time.Now()
@@ -675,9 +712,7 @@ func runExpect(args []string) error {
 	var last *pageState
 	var lastErr error
 	for {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		st, err := readState(ctx, conn, *sightmapDirFlag, q, styles)
-		cancel()
+		st, err := read()
 		if err == nil {
 			last, lastErr = st, nil
 			if allHold(conds, st) && *notBeforeMs > 0 && time.Since(start) < time.Duration(*notBeforeMs)*time.Millisecond {
@@ -717,6 +752,22 @@ func runExpect(args []string) error {
 		cancel()
 	}
 	return errors.New(b.String())
+}
+
+// clipboardCondition holds when the clipboard text read for this sample equals
+// want. HasClipboard keeps a sample that never read the clipboard from matching
+// an empty want.
+func clipboardCondition(want string) condition {
+	return condition{
+		desc: fmt.Sprintf("clipboard %q", want),
+		ok:   func(st *pageState) bool { return st.HasClipboard && st.Clipboard == want },
+		observed: func(st *pageState) string {
+			if !st.HasClipboard {
+				return "clipboard not read"
+			}
+			return fmt.Sprintf("clipboard %q", clip(st.Clipboard, 120))
+		},
+	}
 }
 
 // expectThroughout checks that every condition holds now and on every sample

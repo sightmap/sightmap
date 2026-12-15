@@ -20,7 +20,7 @@ instead of brittle CSS. To build or maintain the corpus itself, see the
   `browser get QUERY` for one component's corpus properties as JSON.
 - **act:** `click`/`fill`/`hover`/`drag` by query, `keys` for key sequences and typing.
 - **check:** `browser expect QUERY --prop k=v` (or `--text`, `--count`, `--gone`,
-  `--url`, `--title`) waits until the page agrees and fails with what it saw. It is the
+  `--url`, `--title`, `--clipboard`) waits until the page agrees and fails with what it saw. It is the
   wait and the assertion: no `sleep`, no polling. With nothing specific to check, add
   `--settle` to the action (`navigate`, `click`, `fill`, `keys`, `drag`): it returns once the
   DOM has been quiet for 300 ms with no fetch in flight.
@@ -319,6 +319,9 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
   length is a number (`style:font-size>=14`). `style:--accent` reads a custom property.
   List conditions (`--seq` and friends) compare `style:` fields as the raw text the page
   reports; only `--prop` compares by meaning.
+- **Clipboard**: after a Copy button, `expect --clipboard 'WEB-1'`; `get clipboard` prints `{"text": ...}` like
+  `get page` (`--as NAME` in a `run` script keeps the text). It reads the machine's clipboard, not
+  only what the page copied.
 - `--prop NAME=` (nothing after `=`) says no match has `NAME`, and `NAME!=` that every match
   has it: a count badge that must not be shown is `--prop count=`.
 - `--prop` takes `=`, `^=`, `*=` (as in queries) and `!=`. `--url` compares the path only (no
