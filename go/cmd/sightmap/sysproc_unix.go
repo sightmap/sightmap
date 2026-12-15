@@ -33,28 +33,30 @@ func killGroup(pgid int) error {
 	return syscall.Kill(-pgid, syscall.SIGKILL)
 }
 
-// reapByProfile force-terminates any process whose command line contains
-// profilePath (a Chrome --user-data-dir). This catches orphans the recorded
-// session id can't address — including the no-session-file case and macOS PID
-// reuse where the recorded id missed the real browser. Best-effort via pkill.
-// Returns true if it terminated at least one process.
+// reapByProfile force-terminates the processes whose --user-data-dir is exactly
+// profilePath. This catches orphans the recorded session id can't address,
+// including the no-session-file case and macOS PID reuse where the recorded id
+// missed the real browser. It signals only the pids it found, so a session on a
+// profile whose path shares a prefix with this one is left alone. Returns true
+// if it signalled at least one process.
 func reapByProfile(profilePath string) bool {
-	if profilePath == "" {
+	pids := profilePIDs(profilePath)
+	if len(pids) == 0 {
 		return false
 	}
-	term := exec.Command("pkill", "-TERM", "-f", profilePath).Run() == nil
-	if term {
-		time.Sleep(700 * time.Millisecond)
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
 	}
-	kill := exec.Command("pkill", "-KILL", "-f", profilePath).Run() == nil
-	return term || kill
+	time.Sleep(700 * time.Millisecond)
+	// Re-list rather than reuse pids: one may have exited and its number been reused.
+	for _, pid := range profilePIDs(profilePath) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+	return true
 }
 
-// profileProcessAlive reports whether any process's command line contains
-// profilePath. Best-effort via pgrep (exit 0 = match found).
+// profileProcessAlive reports whether any process is running with
+// --user-data-dir equal to profilePath.
 func profileProcessAlive(profilePath string) bool {
-	if profilePath == "" {
-		return false
-	}
-	return exec.Command("pgrep", "-f", profilePath).Run() == nil
+	return len(profilePIDs(profilePath)) > 0
 }

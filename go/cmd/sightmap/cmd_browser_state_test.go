@@ -375,11 +375,11 @@ func TestStateClearsValueOfPrivateComponents(t *testing.T) {
 		t.Run("privacy="+tc.privacy, func(t *testing.T) {
 			node := &sightmap.ComponentNode{Id: "2", Value: "hunter2", IsVisible: true}
 			root := &sightmap.ComponentNode{Id: "1", Children: []*sightmap.ComponentNode{node}}
-			ex := &extraction{
+			ex := &extraction{page: &matchedPage{
 				root:    root,
 				matches: map[*sightmap.ComponentNode]*sightmap.ComponentMatch{node: {Name: "Secret", Privacy: tc.privacy}},
 				props:   map[string]map[string]string{},
-			}
+			}}
 			q, err := compquery.ParseQuery("Secret")
 			if err != nil {
 				t.Fatal(err)
