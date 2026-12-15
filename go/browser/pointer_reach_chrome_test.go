@@ -5,6 +5,7 @@ package browser
 // Opt-in: SIGHTMAP_CHROME_E2E=1 (uses FindChrome, or SIGHTMAP_CHROME).
 
 import (
+	"github.com/sightmap/sightmap/go/sightmap"
 	"net/url"
 	"strings"
 	"testing"
@@ -88,5 +89,49 @@ func TestClickWaitsForSlideIn_Chrome(t *testing.T) {
 	}
 	if got := evalString(t, ctx, conn, `document.body.dataset.closed||"0"`); got != "1" {
 		t.Errorf("close clicks = %q, want 1", got)
+	}
+}
+
+// A button inside an open shadow root. elementFromPoint returns the shadow host
+// for a point inside the shadow tree, and contains() does not cross the boundary,
+// so the hit test took an unobstructed target for a covered one and the pointer
+// never moved. A real overlay over the same button must still be reported.
+const shadowReachPage = `<!doctype html><html><body style="margin:0">
+<div id="host" style="position:absolute;left:20px;top:20px;width:200px;height:60px"></div>
+<div id="cover" style="position:absolute;left:0;top:0;width:300px;height:120px;display:none;background:#fff"></div>
+<script>
+const sr = document.getElementById('host').attachShadow({mode:'open'});
+sr.innerHTML = '<button id="inner" style="width:200px;height:60px">Hover me</button>';
+sr.getElementById('inner').addEventListener('mouseover', () => { document.body.dataset.hovered = 'yes' });
+</script>
+</body></html>`
+
+func TestHoverReachesATargetInAnOpenShadowRoot_Chrome(t *testing.T) {
+	ctx, conn := fullPageChrome(t)
+	if err := NavigateAndWaitIdle(ctx, conn, "data:text/html;charset=utf-8,"+url.PathEscape(shadowReachPage), 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := extractFixture(t, ctx, conn)
+	var inner *sightmap.ComponentNode
+	sightmap.Walk(root, func(n *sightmap.ComponentNode, _ int) bool {
+		if n.Element != nil && n.Element.Attrs["id"] == "inner" {
+			inner = n
+		}
+		return inner == nil
+	})
+	if inner == nil {
+		t.Skip("extraction does not reach the button inside the shadow root; nothing to hover")
+	}
+	if err := Hover(ctx, conn, inner); err != nil {
+		t.Fatalf("an unobstructed target in a shadow root was reported unreachable: %v", err)
+	}
+	if got := evalString(t, ctx, conn, `document.body.dataset.hovered||""`); got != "yes" {
+		t.Fatalf("the shadow button never saw the pointer (hovered=%q)", got)
+	}
+
+	// Now cover it: a real overlay must still stop the pointer.
+	evalString(t, ctx, conn, `document.body.dataset.hovered=''; document.getElementById('cover').style.display='block'; ''`)
+	if err := Hover(ctx, conn, inner); err == nil {
+		t.Fatalf("a covered shadow target was hovered anyway")
 	}
 }

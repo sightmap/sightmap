@@ -157,10 +157,18 @@ function __smLocateForClick(sel, force) {
 
 function __smLocateElement(el, force) {
   const hits = (r) => {
-    const at = document.elementFromPoint(
-      Math.floor(r.left + r.width / 2),
-      Math.floor(r.top + r.height / 2),
-    );
+    const x = Math.floor(r.left + r.width / 2),
+      y = Math.floor(r.top + r.height / 2);
+    // For a point inside a shadow tree elementFromPoint answers the shadow host,
+    // and contains() does not cross the boundary: descend to the element that is
+    // really there, so an unobstructed target in an open shadow root is not
+    // taken for a covered one. A real overlay is still a different element.
+    let at = document.elementFromPoint(x, y);
+    while (at && at.shadowRoot && at !== el) {
+      const inner = at.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === at) break;
+      at = inner;
+    }
     return !!at && (at === el || el.contains(at) || at.contains(el));
   };
   let r = el.getBoundingClientRect();
