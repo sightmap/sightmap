@@ -121,30 +121,63 @@ func extractMatchedComponents(ctx context.Context, conn *browser.CDPConn, sightm
 	map[string]map[string]string,
 	error,
 ) {
+	p, err := extractMatchedPage(ctx, conn, sightmapDir)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return p.root, p.matches, p.props, nil
+}
+
+// matchedPage is one extraction of the live page with the corpus applied. It
+// keeps the matcher and URL so a caller that needs the privacy of a node no
+// component names (a control inside a component) can ask for it.
+type matchedPage struct {
+	root    *sightmap.ComponentNode
+	matches map[*sightmap.ComponentNode]*sightmap.ComponentMatch
+	props   map[string]map[string]string
+
+	matcher *match.Matcher
+	url     string
+	privacy map[*sightmap.ComponentNode]string // resolved on first use
+}
+
+// privacyOf is the effective privacy directive of n ("block", "mask", "unmask"
+// or ""), whether or not a component names it.
+func (p *matchedPage) privacyOf(n *sightmap.ComponentNode) string {
+	if m := p.matches[n]; m != nil {
+		return m.Privacy
+	}
+	if p.privacy == nil {
+		p.privacy = p.matcher.Privacy(p.root, p.url)
+	}
+	return p.privacy[n]
+}
+
+func extractMatchedPage(ctx context.Context, conn *browser.CDPConn, sightmapDir string) (*matchedPage, error) {
 	page, err := conn.DefaultPage()
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve query: %w", err)
+		return nil, fmt.Errorf("resolve query: %w", err)
 	}
 	root, err := browser.ExtractComponents(ctx, page)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve query: extract: %w", err)
+		return nil, fmt.Errorf("resolve query: extract: %w", err)
 	}
 	pageURL, err := browser.GetURL(ctx, conn)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve query: get URL: %w", err)
+		return nil, fmt.Errorf("resolve query: get URL: %w", err)
 	}
 
 	corpus, err := sightmap.Load(sightmapDir)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve query: load corpus: %w", err)
+		return nil, fmt.Errorf("resolve query: load corpus: %w", err)
 	}
 	matcher := match.NewMatcher(corpus)
 	matches := matcher.Match(root, pageURL)
 	if len(matches) == 0 {
-		return nil, nil, nil, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"resolve query: no sightmap components matched the page (need a corpus in %s)", sightmapDir)
 	}
-	return root, matches, queryPropertyValues(matches), nil
+	return &matchedPage{root: root, matches: matches, props: queryPropertyValues(matches), matcher: matcher, url: pageURL}, nil
 }
 
 // queryPropertyValues projects each match's resolved properties (populated

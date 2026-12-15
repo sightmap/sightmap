@@ -634,3 +634,32 @@ func TestInterceptClearAllReachesSpentRules(t *testing.T) {
 		t.Errorf("a settled spent rule was still held (%d)", n)
 	}
 }
+
+// A tab whose collector connection closed is reattached under the same target id
+// (see detachTabs). The new connection starts with Fetch off, so a standing rule
+// must switch it on again there, or the reattached tab's requests are never
+// intercepted.
+func TestInterceptReenablesFetchOnAReattachedTab(t *testing.T) {
+	c, fb := startInterceptCollector(t)
+	rule, _ := NewInterceptRule(todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 500})
+	if _, err := c.AddIntercept(context.Background(), rule); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(fb.callsTo("Fetch.enable")); n != 1 {
+		t.Fatalf("Fetch.enable sent %d times, want 1", n)
+	}
+
+	// The websocket ends while the target stays listed.
+	fb.wsMu.Lock()
+	fb.ws.Close()
+	fb.wsMu.Unlock()
+	waitFor(t, func() bool {
+		c.tabsMu.Lock()
+		defer c.tabsMu.Unlock()
+		tc := c.tabs["tab-1"]
+		return tc != nil && tc.conn.isClosed()
+	}, "the collector's connection to notice the websocket ended")
+
+	c.syncTabs()
+	waitFor(t, func() bool { return len(fb.callsTo("Fetch.enable")) == 2 }, "Fetch.enable sent again on the reattached connection")
+}

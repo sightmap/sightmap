@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -34,7 +35,93 @@ type SettleResult struct {
 // It is the condition-free wait an agent wants after an action ("let the page
 // finish reacting") where it used to sleep a fixed time; a wait with a
 // condition is `expect`.
+//
+// An action that navigates (a key press or click that routes to another page)
+// takes the document the wait is watching away mid-wait; Chrome then fails the
+// evaluation ("Inspected target navigated or closed", or the context is gone).
+// That is the page reacting, not an error: the wait starts again on the new
+// document, within the same max.
 func WaitSettled(ctx context.Context, conn *CDPConn, quiet, max time.Duration) (SettleResult, error) {
+	return settleLoop(ctx, max, settleEnv{
+		now:   time.Now,
+		sleep: sleepCtx,
+		once: func(ctx context.Context, left time.Duration) (SettleResult, error) {
+			return waitSettledOnce(ctx, conn, quiet, left)
+		},
+	})
+}
+
+// retryPause is how long WaitSettled lets a new document come up before it
+// watches it again.
+const retryPause = 50 * time.Millisecond
+
+// settleEnv is what settleLoop touches outside itself: the clock, a sleep that
+// ends early when ctx does, and one watch of the current document for at most
+// the given budget. WaitSettled wires in Chrome; a test wires in fakes.
+type settleEnv struct {
+	now   func() time.Time
+	sleep func(ctx context.Context, d time.Duration) error
+	once  func(ctx context.Context, left time.Duration) (SettleResult, error)
+}
+
+// settleLoop is WaitSettled's retry loop. The first watch always runs. After a
+// watch fails because its document was replaced, the loop only goes on while
+// budget is left: the pause is bounded by what remains, and the deadline is
+// checked again before the next watch, so a navigation near the cap cannot push
+// the wait past max. When the navigations use up the whole budget the result is
+// the one a page that never settles gets (Quiet false, the total elapsed), not
+// an error. Cancellation of ctx and errors that are not a replaced document
+// are returned as they are.
+func settleLoop(ctx context.Context, budget time.Duration, env settleEnv) (SettleResult, error) {
+	start := env.now()
+	elapsed := func() time.Duration { return env.now().Sub(start).Round(time.Millisecond) }
+	left := budget
+	for {
+		r, err := env.once(ctx, left)
+		if err == nil {
+			r.Elapsed = elapsed()
+			return r, nil
+		}
+		if !documentGone(err) {
+			return r, err
+		}
+		if left = budget - env.now().Sub(start); left <= 0 {
+			return SettleResult{Elapsed: elapsed()}, nil
+		}
+		// Let the new document come up before watching it.
+		if err := env.sleep(ctx, min(retryPause, left)); err != nil {
+			return SettleResult{}, err
+		}
+		if left = budget - env.now().Sub(start); left <= 0 {
+			return SettleResult{Elapsed: elapsed()}, nil
+		}
+	}
+}
+
+// sleepCtx sleeps for d, or returns ctx's error as soon as ctx is done.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// documentGone reports a CDP evaluation that failed because its document was
+// replaced (a navigation) rather than because the script failed. CDP reports
+// all of these as a generic -32000 error with no more specific code, so
+// matching the message text is the only option.
+func documentGone(err error) bool {
+	s := err.Error()
+	return strings.Contains(s, "Inspected target navigated or closed") ||
+		strings.Contains(s, "Cannot find context with specified id") ||
+		strings.Contains(s, "Execution context was destroyed")
+}
+
+func waitSettledOnce(ctx context.Context, conn *CDPConn, quiet, max time.Duration) (SettleResult, error) {
 	script := fmt.Sprintf(`new Promise((resolve) => {
   const quiet = %d, max = %d, start = performance.now();
   const opts = { subtree: true, childList: true, attributes: true, characterData: true };

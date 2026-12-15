@@ -321,10 +321,13 @@ func (t *interceptTable) empty() bool {
 type interceptState struct {
 	table interceptTable
 
-	// fetchMu serialises reconcileFetch; fetchOn records the tabs whose Fetch is
-	// on. See the lock note at the top of the file.
+	// fetchMu serialises reconcileFetch; fetchOn records the tab connections
+	// whose Fetch is on. It is keyed by connection, not tab id: a tab whose
+	// connection closed is reattached under the same id (see detachTabs), and the
+	// new connection starts with Fetch off. See the lock note at the top of the
+	// file.
 	fetchMu sync.Mutex
-	fetchOn map[string]bool
+	fetchOn map[*CDPConn]bool
 
 	// held counts paused requests not yet released. Fetch stays on while any is
 	// held, because switching it off releases every paused request at once: a
@@ -374,16 +377,20 @@ func (c *Collector) reconcileFetch(ctx context.Context) error {
 	want := !c.icpt.table.empty() || c.icpt.held.Load() > 0
 	conns := c.tabConns()
 	if c.icpt.fetchOn == nil {
-		c.icpt.fetchOn = map[string]bool{}
+		c.icpt.fetchOn = map[*CDPConn]bool{}
 	}
-	for id := range c.icpt.fetchOn {
-		if _, ok := conns[id]; !ok {
-			delete(c.icpt.fetchOn, id) // the tab is gone
+	live := make(map[*CDPConn]bool, len(conns))
+	for _, conn := range conns {
+		live[conn] = true
+	}
+	for conn := range c.icpt.fetchOn {
+		if !live[conn] {
+			delete(c.icpt.fetchOn, conn) // the tab or its connection is gone
 		}
 	}
 	var firstErr error
 	for id, conn := range conns {
-		if c.icpt.fetchOn[id] == want {
+		if c.icpt.fetchOn[conn] == want {
 			continue
 		}
 		method, params := "Fetch.disable", map[string]any(nil)
@@ -401,9 +408,9 @@ func (c *Collector) reconcileFetch(ctx context.Context) error {
 			continue
 		}
 		if want {
-			c.icpt.fetchOn[id] = true
+			c.icpt.fetchOn[conn] = true
 		} else {
-			delete(c.icpt.fetchOn, id)
+			delete(c.icpt.fetchOn, conn)
 		}
 	}
 	return firstErr

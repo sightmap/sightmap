@@ -337,7 +337,11 @@ func TestInterceptSurvivesNavigationAndNewTabs_Chrome(t *testing.T) {
 	}
 	defer conn.Close()
 	s.waitFor(func() bool { _, ok := s.c.tabConns()[tabID]; return ok }, "collector attached to the new tab")
-	s.waitFor(func() bool { s.c.icpt.fetchMu.Lock(); defer s.c.icpt.fetchMu.Unlock(); return s.c.icpt.fetchOn[tabID] }, "Fetch on in the new tab")
+	s.waitFor(func() bool {
+		s.c.icpt.fetchMu.Lock()
+		defer s.c.icpt.fetchMu.Unlock()
+		return s.c.icpt.fetchOn[s.c.tabConns()[tabID]]
+	}, "Fetch on in the new tab")
 	if err := NavigateAndWaitIdle(s.ctx, conn, s.app.srv.URL+"/", 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
