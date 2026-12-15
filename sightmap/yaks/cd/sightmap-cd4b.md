@@ -138,3 +138,11 @@ Follow-ups filed: sightmap-81ac (intercept new-tab auto-attach), sightmap-3529 (
 *herd-cd4b-review*
 
 Batch complete. All 13 PRs have review follow-ups pushed and checked by the herd: 614, 616, 620, 622 and the 605–612 stack ready to merge; 618 ready once its Linux CI run is green. One flake seen: the first combined real-Chrome run at the stack top hung `go/browser` to its timeout; three reruns passed. Real-Chrome tests need the thread on Unrestricted (Relaxed aborts Chrome); every worker and the herd switched back to Relaxed after.
+
+#### 2026-12-15T05:13:57Z
+
+*herd-cd4b-review*
+
+All 13 review-batch PRs merged: 605, 614, 616, 618, 620, 622 individually; 606–612 restacked onto main by the herd (conflicts with 614/616/620/622, all additive; forgetTab kept as a locking wrapper; a flaky console-flood e2e test fixed in its own commit) and merged with `gh stack merge --squash` as b724c82e. Every PR's yak is shorn.
+
+Still open under this umbrella: follow-ups sightmap-81ac and sightmap-3529 plus the older unstarted gaps, so it stays shaving.
