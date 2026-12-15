@@ -4,7 +4,7 @@ sidebarTitle: "Interaction"
 description: "Click, fill, scroll, and screenshot a live page by probe ID, component query, or coordinates."
 ---
 
-Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `expect`, `watch` and `run` read, check, record and script it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
+Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `back`, `forward`, `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `expect`, `watch` and `run` read, check, record and script it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
 
 <Note>
 All commands on this page except `tabs` subcommands resolve a session with `--addr` (default `localhost:7892`) and `--tab`. Pass `--tab` whenever two or more content tabs are open. Session lifecycle commands are documented under [Browser sessions](/cli/browser).
@@ -115,6 +115,17 @@ Moves the pointer over an element, such as a menu or tooltip trigger. It accepts
 
 ```bash
 sightmap browser hover 'AccountMenu'
+```
+
+---
+
+### `browser back` and `browser forward`
+
+Moves the tab one entry through its session history and waits until the page has arrived: the requested history entry is the current one and the document is complete, whether the entry was a full page load, a `pushState` route or a restored page. Follow with `expect --url` to check where it landed, which is how "Back returns to the list" or "a replaced URL is skipped by Back" is written without `history.back()` in an `eval`. Arrival is read from the browser's history, not from the URL, so two entries at the same URL are told apart; a page that redirects on arrival (an auth guard sending Back to `/login`) still arrives, and the command prints the URL the page is at. If the page never arrives it says what it waited for and where the page was. It fails, rather than waiting, when the history has no entry that way. Both are `run` steps and take `--settle`.
+
+```bash
+sightmap browser back --settle
+sightmap browser expect --url /my-issues/assigned
 ```
 
 ---
@@ -274,7 +285,7 @@ Runs browser subcommands from a file (or `-` for stdin), one per line, against o
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir, passed to every step |
 | `--tab` | the lone content tab | Target tab ID, passed to every step |
 
-Steps: `navigate`, `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `get`, `expect`, `eval`, `screenshot`, `dialog`, `intercept`.
+Steps: `navigate`, `back`, `forward`, `click`, `fill`, `hover`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `get`, `expect`, `eval`, `screenshot`, `dialog`, `intercept`.
 
 ```bash
 sightmap browser run - <<'EOF'
@@ -288,7 +299,7 @@ EOF
 
 ### Settling after an action
 
-`navigate`, `click`, `fill`, `keypress`, `keys` and `drag` take `--settle`. After acting, the command waits until the DOM, including open shadow roots, has been quiet for 300 ms with no `fetch` or `XMLHttpRequest` in flight, for at most 5 seconds, and prints `settled in Nms` (or that the page was still changing) to stderr. Use it instead of a fixed `sleep`; to wait for a specific result, use `expect`. A page that animates or polls never goes quiet and runs to the 5 second cap. If the action navigates to another document (a key press or click that routes to a new page), the wait starts again on the new document within the same 5 seconds, instead of failing.
+`navigate`, `back`, `forward`, `click`, `fill`, `keypress`, `keys` and `drag` take `--settle`. After acting, the command waits until the DOM, including open shadow roots, has been quiet for 300 ms with no `fetch` or `XMLHttpRequest` in flight, for at most 5 seconds, and prints `settled in Nms` (or that the page was still changing) to stderr. Use it instead of a fixed `sleep`; to wait for a specific result, use `expect`. A page that animates or polls never goes quiet and runs to the 5 second cap. If the action navigates to another document (a key press or click that routes to a new page), the wait starts again on the new document within the same 5 seconds, instead of failing.
 
 ---
 
