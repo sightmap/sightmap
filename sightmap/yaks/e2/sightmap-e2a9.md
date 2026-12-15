@@ -66,3 +66,9 @@ Decision: `Dropped` shown in the failure list is now the main and static rings t
 *herd-cd4b-review*
 
 Herd check: stack-fb-1 pushed cd85c012 on PR #609. At the stack top (36ccfe2e) I re-ran gofmt, go vet, go test ./... and SIGHTMAP_CHROME_E2E=1 go test ./cmd/sightmap ./browser: all pass (the first combined Chrome run hung ./browser to its 600s timeout; three reruns — browser alone, cmd alone, both — passed, so recorded as a flake). Ready to merge with the stack.
+
+#### 2026-12-15T05:13:51Z
+
+*herd-cd4b-review*
+
+Merged as #609 (e77be151) on main, via an atomic squash stack merge after restacking onto main.
