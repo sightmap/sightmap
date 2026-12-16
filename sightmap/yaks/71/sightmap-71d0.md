@@ -1,0 +1,15 @@
+---
+id: sightmap-71d0
+title: 'Experiment: flag for human-like interactions'
+status: hairy
+type: idea
+priority: 3
+created: '2026-12-16T21:35:14Z'
+---
+
+Add a global flag (eg, `--human` or whatnot) to `sightmap browser|device` commands, that adds realistic interpolation among actions, so that the resulting session looks more "real". Eg:
+- Mouse moves between clicks, hovers, focus, et al.
+- Scrolling to elements before interacting with them.
+- Interpolating scroll positions.
+- Spread out keypresses for typing.
+- Realistic jitter and overshoot.
