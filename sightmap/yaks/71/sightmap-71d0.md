@@ -14,12 +14,6 @@ Add a global flag (eg, `--human` or whatnot) to `sightmap browser|device` comman
 - Spread out keypresses for typing.
 - Realistic jitter and overshoot.
 
-#### 2026-12-16T21:35:17Z
-
-*Joel Webber · kind: move · from: hairy · to: shaving*
-
-moved: hairy -> shaving
-
 #### 2026-12-16T21:36:59Z
 
 *Joel Webber · kind: move · from: hairy · to: shaving*
