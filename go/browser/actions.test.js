@@ -937,6 +937,51 @@ describe("__smFocusBySelector", () => {
   });
 });
 
+describe("__smBlurBySelector and __smBlurActive", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  test("blurs the element when it is the focused one", () => {
+    document.body.innerHTML = '<input id="a"><input id="b">';
+    document.getElementById("a").focus();
+    expect(__smBlurBySelector("#a")).toBe("blurred");
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test("does nothing to an element that is not focused", () => {
+    document.body.innerHTML = '<input id="a"><input id="b">';
+    const b = document.getElementById("b");
+    b.focus();
+    expect(__smBlurBySelector("#a")).toBe("not-focused");
+    expect(document.activeElement).toBe(b);
+  });
+
+  test("reports a missing element", () => {
+    expect(__smBlurBySelector("#missing")).toBe("missing");
+  });
+
+  test("blurs the element focused inside a shadow root", () => {
+    document.body.innerHTML = '<div id="host"></div>';
+    const root = document.getElementById("host").attachShadow({ mode: "open" });
+    root.innerHTML = '<input id="in">';
+    const input = root.getElementById("in");
+    input.focus();
+    expect(root.activeElement).toBe(input);
+    expect(__smBlurBySelector("#host")).toBe("blurred");
+    expect(root.activeElement).toBe(null);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test("__smBlurActive blurs whatever is focused, and says when nothing was", () => {
+    document.body.innerHTML = '<input id="a">';
+    expect(__smBlurActive()).toBe(false);
+    document.getElementById("a").focus();
+    expect(__smBlurActive()).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
 describe("__smComputedStyles", () => {
   afterEach(() => {
     document.body.innerHTML = "";

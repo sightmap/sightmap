@@ -57,6 +57,10 @@ func runBrowser(args []string) error {
 		return runFill(args[1:])
 	case "hover":
 		return runHover(args[1:])
+	case "focus":
+		return runFocus(args[1:])
+	case "blur":
+		return runBlur(args[1:])
 	case "keypress", "key-press":
 		return runKeyPress(args[1:])
 	case "keys":
@@ -127,6 +131,8 @@ Interaction (component queries like 'IssueRow[identifier=WEB-143]', or IDs from 
   click    COMPONENT-ID | --x N --y N
   fill     COMPONENT-ID VALUE
   hover    COMPONENT-ID | --x N --y N
+  focus    COMPONENT-ID                focus an element without a click or a key (document.activeElement afterwards)
+  blur     [COMPONENT-ID]              take focus off that element if it has it (else do nothing); with no target, off whatever is focused
   keypress KEY | MOD+...+KEY          one key or a chord: c  KeyC  Escape  Shift+KeyV  Meta+K  Alt+Shift+P  ControlOrMeta+Enter
                                       (mods: Shift Control/Ctrl Alt/Option Meta/Cmd ControlOrMeta; keys: a character, a code name
                                       like KeyC/Digit1/Period, Enter Tab Escape Space Home End PageUp/Down Arrow* F1-F12)

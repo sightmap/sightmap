@@ -476,6 +476,37 @@ function __smFocusBySelector(sel) {
   return true;
 }
 
+// __smBlurDeep blurs el, or the element deep inside its open shadow roots that
+// holds the focus when el is only the host the document reports.
+function __smBlurDeep(el) {
+  while (el.shadowRoot && el.shadowRoot.activeElement) {
+    el = el.shadowRoot.activeElement;
+  }
+  if (typeof el.blur === "function") el.blur();
+}
+
+// __smBlurBySelector moves focus off the element, but only when it is the
+// focused element of its own document or shadow root: it reports "blurred",
+// "not-focused" (and does nothing) or "missing".
+function __smBlurBySelector(sel) {
+  const el = __smDeepQuery(document, sel);
+  if (!el) return "missing";
+  const root = el.getRootNode();
+  if (!root || root.activeElement !== el) return "not-focused";
+  __smBlurDeep(el);
+  return "blurred";
+}
+
+// __smBlurActive blurs whatever element of this document is focused, and
+// reports whether there was one (the body is what holds focus otherwise).
+function __smBlurActive() {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement)
+    return false;
+  __smBlurDeep(el);
+  return true;
+}
+
 function __smSelectorExists(sel) {
   return !!__smDeepQuery(document, sel);
 }

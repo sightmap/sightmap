@@ -119,7 +119,7 @@ sightmap browser eval 'document.title'
 **Solves:** Clicking / filling / hovering a sightmap component reliably on
 dynamic, re-rendering pages — without round-tripping for a probe ID.
 
-`browser click`, `fill`, `hover`, and `scroll --component-id` accept **either** a
+`browser click`, `fill`, `hover`, `focus`, `blur` and `scroll --component-id` accept **either** a
 numeric probe ID (from `snapshot` output) **or** a component query. A query
 resolves *atomically* — extract → match → act in a single pass — so no ephemeral
 ID crosses a call boundary and nothing can go stale between resolve and act
@@ -131,6 +131,8 @@ sightmap browser click 'FulfillmentTileButton[label=deliveryTile]'
 sightmap browser click 'ProductCard[name^="Weber"]'
 sightmap browser fill  'SearchInput' 'cordless drill'
 sightmap browser click 'AddToCartButton#1'        # occurrence index (0-based)
+sightmap browser focus 'SearchInput'              # keyboard focus, no click or key
+sightmap browser blur  'SearchInput'              # off it, only if it has focus (omit the query: whatever is focused)
 ```
 
 The query is CSS-shaped but matches over **sightmap components and their

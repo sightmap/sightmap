@@ -150,3 +150,40 @@ func Focus(ctx context.Context, conn *CDPConn, node *sightmap.ComponentNode) err
 	}
 	return nil
 }
+
+// Blur moves focus off the element node names, in whichever frame holds it. It
+// does so only when the element is the focused element of its own document (or
+// shadow root); otherwise it does nothing and reports false, so blurring an
+// element that never had focus is not an error and cannot disturb the one that
+// does.
+func Blur(ctx context.Context, conn *CDPConn, node *sightmap.ComponentNode) (blurred bool, err error) {
+	id := node.Id
+	if id == "" {
+		return false, fmt.Errorf("blur: node has no id")
+	}
+	raw, _, err := evalForID(ctx, conn, id, actionsJS+fmt.Sprintf("\n__smBlurBySelector(%s)", idSelectorJSON(id)))
+	if err != nil {
+		return false, err
+	}
+	var outcome string
+	json.Unmarshal(raw, &outcome)
+	switch outcome {
+	case "blurred":
+		return true, nil
+	case "not-focused":
+		return false, nil
+	}
+	return false, fmt.Errorf("blur: %q not found in the live DOM (re-run sightmap snapshot)", id)
+}
+
+// BlurActive blurs whatever element of the top document is focused and reports
+// whether there was one. After it the top document's active element is the body.
+func BlurActive(ctx context.Context, conn *CDPConn) (bool, error) {
+	raw, err := EvalJSON(ctx, conn, actionsJS+"\n__smBlurActive()")
+	if err != nil {
+		return false, err
+	}
+	var blurred bool
+	json.Unmarshal(raw, &blurred)
+	return blurred, nil
+}

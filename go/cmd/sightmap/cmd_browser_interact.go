@@ -250,6 +250,98 @@ func runHover(args []string) error {
 	return nil
 }
 
+// ── focus / blur ──────────────────────────────────────────────────────────────
+
+func runFocus(args []string) error {
+	fs := flag.NewFlagSet("focus", flag.ContinueOnError)
+	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
+	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
+	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
+	settle := addSettleFlag(fs)
+	if err := parseFlagsInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("usage: browser focus (COMPONENT-ID | 'ComponentQuery') [--settle]")
+	}
+
+	ctx := context.Background()
+	conn, err := browser.Connect(resolveCDPAddr(*addrFlag, *sightmapDirFlag), *tabFlag)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
+	if err := armSettle(ctx, conn, *settle); err != nil {
+		return err
+	}
+	node, err := resolveTarget(ctx, conn, *sightmapDirFlag, fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	if err := browser.Focus(ctx, conn, node); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "focused %s\n", fs.Arg(0))
+	return settleAfter(ctx, conn, *settle)
+}
+
+func runBlur(args []string) error {
+	fs := flag.NewFlagSet("blur", flag.ContinueOnError)
+	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
+	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
+	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
+	settle := addSettleFlag(fs)
+	if err := parseFlagsInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() > 1 {
+		return fmt.Errorf("usage: browser blur ['ComponentQuery' | COMPONENT-ID] [--settle]")
+	}
+
+	ctx := context.Background()
+	conn, err := browser.Connect(resolveCDPAddr(*addrFlag, *sightmapDirFlag), *tabFlag)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
+	if err := armSettle(ctx, conn, *settle); err != nil {
+		return err
+	}
+
+	if fs.NArg() == 0 {
+		blurred, err := browser.BlurActive(ctx, conn)
+		if err != nil {
+			return err
+		}
+		if blurred {
+			fmt.Fprintln(os.Stderr, "blurred the focused element")
+		} else {
+			fmt.Fprintln(os.Stderr, "nothing to blur: no element has focus")
+		}
+		return settleAfter(ctx, conn, *settle)
+	}
+	node, err := resolveTarget(ctx, conn, *sightmapDirFlag, fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	blurred, err := browser.Blur(ctx, conn, node)
+	if err != nil {
+		return err
+	}
+	if blurred {
+		fmt.Fprintf(os.Stderr, "blurred %s\n", fs.Arg(0))
+	} else {
+		fmt.Fprintf(os.Stderr, "%s does not have focus: nothing to blur\n", fs.Arg(0))
+	}
+	return settleAfter(ctx, conn, *settle)
+}
+
 // ── keypress ──────────────────────────────────────────────────────────────────
 
 func runKeyPress(args []string) error {
