@@ -515,7 +515,7 @@ viewport: 1440x900
 
 Makes a request fail, run slow, or answer with a stub, with no hook in the app. Name a request from the corpus's `requests:` and the rule applies to the traffic that request matches (its route and method, by the same matching the [network log](/cli/devtools) uses to classify requests), in every tab, now and later. Use it to check a condition such as "`AddTodo` fails with a 5xx" or "`ListTodos` takes two seconds".
 
-Rules belong to the session. They survive navigation and new tabs, and last until the session ends, `intercept clear` removes them, or a `--times` count is spent. Rules apply to requests made after `add` returns. A request no rule names is never held up.
+Rules belong to the session. They survive navigation and new tabs, and last until the session ends, `intercept clear` removes them, or a `--times` count is spent (after any `--skip`). Rules apply to requests made after `add` returns. A request no rule names is never held up.
 
 <Note>
 A rule applies at once to every tab open when you add it. A tab opened afterwards is covered from the session's next tab poll, about 2 seconds later, so its very first requests can slip through. To cover a fresh tab's startup requests, open the tab first, then add the rule, then navigate or reload the tab.
@@ -538,12 +538,14 @@ Effect flags for `add`. Give at least one:
 | `--delay MS` | Hold the request this many milliseconds. Alone, the real request then goes through unchanged. With `--status` or `--body`, the stub arrives late |
 | `--abort` | Fail the request at the network level, as a dropped connection does: the page's `fetch` rejects. Cannot be combined with a status or body |
 | `--times N` | Apply to the next N matching requests only, then stop (default: every one) |
+| `--skip N` | Let the first N matching requests through untouched, then apply the rule, with `--times M` to the following M. `--skip 1 --times 1` fails only the second call, as when an action and its undo are the same request |
 
-When several rules match one request, the newest wins, so a check can layer a fault over a standing delay and clear it again. A CORS preflight is never intercepted.
+When several rules match one request, the newest wins, so a check can layer a fault over a standing delay and clear it again. A request a rule is skipping is handled as though that rule did not name it, so an older rule for the same request can still act on it. A CORS preflight is never intercepted.
 
 ```bash
 sightmap browser intercept add AddTodo --status 500
 sightmap browser intercept add ListTodos --delay 2000 --times 3
+sightmap browser intercept add AddTodo --status 500 --skip 1 --times 1
 sightmap browser intercept add --url '/api/search*' --method GET --body '{"results":[]}'
 sightmap browser intercept list
 ```
@@ -551,7 +553,8 @@ sightmap browser intercept list
 ```text
 icpt-1  AddTodo       POST /api/todos: answer 500 (33-byte body)      hits 0
 icpt-2  ListTodos     GET /api/todos: delay 2000ms, times 3 (3 left)  hits 0
-icpt-3  /api/search*  GET /api/search*: answer 200 (14-byte body)     hits 0
+icpt-3  AddTodo       POST /api/todos: answer 500 (33-byte body), skip 1 (1 left), times 1 (1 left)  hits 0
+icpt-4  /api/search*  GET /api/search*: answer 200 (14-byte body)     hits 0
 ```
 
 `add` prints the id alone on stdout, so a script can keep it: `ID=$(sightmap browser intercept add AddTodo --abort)`. A name the corpus lacks is refused with the names it has:

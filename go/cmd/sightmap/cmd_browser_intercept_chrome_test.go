@@ -296,6 +296,30 @@ func TestBrowserInterceptDelayAndTimes_Chrome(t *testing.T) {
 	}
 }
 
+// --skip 1 --times 1 fails the second request only, and `list` shows both
+// counts as they run down.
+func TestBrowserInterceptSkip_Chrome(t *testing.T) {
+	e := newIcptE2E(t)
+	e.b("intercept", "add", "AddTodo", "--status", "503", "--skip", "1", "--times", "1")
+	if out := e.b("intercept", "list"); !strings.Contains(out, "skip 1 (1 left), times 1 (1 left)") {
+		t.Errorf("list before:\n%s", out)
+	}
+	first := e.call("POST", "/api/todos")
+	if out := e.b("intercept", "list"); !strings.Contains(out, "skip 1 (0 left), times 1 (1 left)") || !strings.Contains(out, "hits 0") {
+		t.Errorf("list after the skipped request:\n%s", out)
+	}
+	second, third := e.call("POST", "/api/todos"), e.call("POST", "/api/todos")
+	if first.Status != 201 || second.Status != 503 || third.Status != 201 {
+		t.Errorf("--skip 1 --times 1: page saw %d, %d, %d; want 201, 503, 201", first.Status, second.Status, third.Status)
+	}
+	if out := e.b("intercept", "list"); !strings.Contains(out, "No intercept rules") {
+		t.Errorf("a spent rule should be gone from the list:\n%s", out)
+	}
+	if out, err := e.run("browser", "intercept", "add", "AddTodo", "--status", "500", "--skip", "-1", "--sightmap-dir", e.dir); err == nil || !strings.Contains(out, "--skip must be 0 or more") {
+		t.Errorf("--skip -1: err=%v\n%s", err, out)
+	}
+}
+
 func TestBrowserInterceptStubBodyAndURLForm_Chrome(t *testing.T) {
 	e := newIcptE2E(t)
 	e.b("intercept", "add", "ListTodos", "--body", `[{"id":9}]`)

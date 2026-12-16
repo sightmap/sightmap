@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,6 +94,7 @@ func TestNewInterceptRuleErrors(t *testing.T) {
 		{"abort with body", todoCorpus(), InterceptSpec{Request: "AddTodo", Abort: true, Body: strp("{}")}, "--abort"},
 		{"status out of range", todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 700}, "200 to 599"},
 		{"negative times", todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 500, Times: -1}, "--times"},
+		{"negative skip", todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 500, Skip: -1}, "--skip must be 0 or more, got -1"},
 		{"negative delay", todoCorpus(), InterceptSpec{Request: "AddTodo", DelayMs: -5}, "--delay"},
 		{"body not json", todoCorpus(), InterceptSpec{Request: "AddTodo", Body: strp("nope")}, "not valid JSON"},
 		{"content type without body", todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 500, ContentType: "text/plain"}, "--content-type"},
@@ -167,6 +169,114 @@ func TestInterceptTimes(t *testing.T) {
 	}
 	if !tab.empty() {
 		t.Error("a spent rule should leave the table")
+	}
+}
+
+// --skip N lets the first N matches through untouched, then the rule acts.
+func TestInterceptSkip(t *testing.T) {
+	var tab interceptTable
+	r, err := NewInterceptRule(todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 500, Skip: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab.add(r)
+	const u = "http://app.test/api/todos"
+
+	if _, ok := tab.take(u, "GET"); ok {
+		t.Fatal("a non-match must not use up a skip")
+	}
+	for i := 1; i <= 2; i++ {
+		if _, ok := tab.take(u, "POST"); ok {
+			t.Fatalf("POST %d must pass: the rule skips the first 2", i)
+		}
+		l := tab.list()[0]
+		if l.Hits != 0 || l.SkipLeft != 2-i || l.Skip != 2 || r.inflight != 0 {
+			t.Fatalf("after skip %d: hits=%d skipLeft=%d skip=%d inflight=%d; a skipped match is neither a hit nor in flight", i, l.Hits, l.SkipLeft, l.Skip, r.inflight)
+		}
+	}
+	for i := 3; i <= 5; i++ {
+		if got, ok := tab.take(u, "POST"); !ok || got.ID != r.ID {
+			t.Fatalf("POST %d: ok=%v, want the rule to act (no --times: every one after the skip)", i, ok)
+		}
+	}
+	if l := tab.list()[0]; l.Hits != 3 {
+		t.Errorf("hits = %d, want 3 (the skipped two do not count)", l.Hits)
+	}
+}
+
+// --skip 1 --times 1: the second request only. Times counts from the first
+// match after the skips, and the rule is spent after it.
+func TestInterceptSkipThenTimes(t *testing.T) {
+	var tab interceptTable
+	r, _ := NewInterceptRule(todoCorpus(), InterceptSpec{Request: "AddTodo", Status: 500, Skip: 1, Times: 1})
+	tab.add(r)
+	const u = "http://app.test/api/todos"
+	if l := tab.list()[0]; l.Left != 1 || l.SkipLeft != 1 {
+		t.Fatalf("new rule: left=%d skipLeft=%d, want 1 and 1", l.Left, l.SkipLeft)
+	}
+	if _, ok := tab.take(u, "POST"); ok {
+		t.Fatal("first POST must pass")
+	}
+	if l := tab.list()[0]; l.Left != 1 {
+		t.Errorf("left = %d after the skip, want 1: Times counts only once the skips are done", l.Left)
+	}
+	got, ok := tab.take(u, "POST")
+	if !ok || got.Left != 0 || got.Hits != 1 {
+		t.Fatalf("second POST: ok=%v left=%d hits=%d, want the rule to act once", ok, got.Left, got.Hits)
+	}
+	if _, ok := tab.take(u, "POST"); ok {
+		t.Fatal("third POST must pass: the rule was for the 2nd only")
+	}
+	if !tab.empty() {
+		t.Error("a spent rule should leave the table")
+	}
+}
+
+// A skipped match is handled as if the rule did not name it, so an older rule
+// for the same request acts on it.
+func TestInterceptSkippedMatchGoesToOlderRule(t *testing.T) {
+	var tab interceptTable
+	standing, _ := NewInterceptRule(nil, InterceptSpec{URL: "/api/todos", DelayMs: 50})
+	fail, _ := NewInterceptRule(nil, InterceptSpec{URL: "/api/todos", Status: 500, Skip: 1, Times: 1})
+	tab.add(standing)
+	tab.add(fail)
+	const u = "http://a.test/api/todos"
+
+	got, ok := tab.take(u, "GET")
+	if !ok || got.ID != standing.ID {
+		t.Fatalf("first match: ok=%v id=%s, want the older rule %s (the newer one skips it)", ok, got.ID, standing.ID)
+	}
+	if standing.Hits != 1 || fail.Hits != 0 {
+		t.Errorf("hits: older %d, newer %d, want 1 and 0", standing.Hits, fail.Hits)
+	}
+	got, ok = tab.take(u, "GET")
+	if !ok || got.ID != fail.ID {
+		t.Fatalf("second match: ok=%v id=%s, want the newer rule %s", ok, got.ID, fail.ID)
+	}
+	got, _ = tab.take(u, "GET")
+	if got.ID != standing.ID {
+		t.Errorf("third match = %s, want the older rule again once the newer one is spent", got.ID)
+	}
+}
+
+func TestInterceptSkipIsExactUnderConcurrency(t *testing.T) {
+	var tab interceptTable
+	r, _ := NewInterceptRule(nil, InterceptSpec{URL: "/x", Status: 500, Skip: 3, Times: 4})
+	tab.add(r)
+	var wg sync.WaitGroup
+	var hits atomic.Int32
+	for range 50 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, ok := tab.take("http://a.test/x", "GET"); ok {
+				hits.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if hits.Load() != 4 {
+		t.Errorf("%d matches taken, want exactly 4 after 3 skips", hits.Load())
 	}
 }
 

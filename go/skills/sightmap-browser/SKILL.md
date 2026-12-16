@@ -504,6 +504,7 @@ without a hook inside the app, make the request misbehave from the driver:
 sightmap browser intercept add AddTodo --status 500          # answer 500; the server never sees it
 sightmap browser intercept add ListTodos --delay 2000        # hold 2 s, then let the real request through
 sightmap browser intercept add AddTodo --abort --times 1     # fail the next one at the network level
+sightmap browser intercept add ArchiveTodo --status 500 --skip 1 --times 1   # let the first call through, fail only the 2nd
 sightmap browser intercept add --url '/api/search*' --body '{"results":[]}'   # a route the corpus doesn't name
 sightmap browser intercept list      # rules, matches left, hits
 sightmap browser intercept clear     # all rules, or `clear ICPT-ID`
@@ -513,7 +514,9 @@ sightmap browser intercept clear     # all rules, or `clear ICPT-ID`
 that request matches (its route **and** method, so `AddTodo` does not touch
 `ListTodos` on the same path). Rules belong to the session: they survive
 navigation and new tabs, and last until `intercept clear`, the end of the
-session, or the `--times N` count runs out. They apply to requests made *after*
+session, or the `--times N` count runs out (counted after any `--skip N`, which lets
+the first N matches through untouched; an older rule for the same request still
+sees those). They apply to requests made *after*
 `add` returns, so add the rule, then trigger the action. All three verbs are
 `browser run` steps, and `add` prints just the rule id on stdout.
 

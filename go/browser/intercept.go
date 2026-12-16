@@ -46,6 +46,8 @@ const interceptCDPTimeout = 10 * time.Second
 // network level; Status and/or Body answer it without reaching the server; a
 // DelayMs alone passes the real request through late. Delay composes with an
 // answer (late stub). Times limits the rule to the next N matches (0: no limit).
+// Skip lets the first N matches through untouched; Times then counts from the
+// match after them.
 type InterceptSpec struct {
 	Request     string  `json:"request,omitempty"`
 	URL         string  `json:"url,omitempty"`
@@ -55,6 +57,7 @@ type InterceptSpec struct {
 	ContentType string  `json:"contentType,omitempty"`
 	DelayMs     int     `json:"delayMs,omitempty"`
 	Times       int     `json:"times,omitempty"`
+	Skip        int     `json:"skip,omitempty"`
 	Abort       bool    `json:"abort,omitempty"`
 }
 
@@ -70,9 +73,11 @@ type InterceptRule struct {
 	ContentType string `json:"contentType,omitempty"`
 	DelayMs     int    `json:"delayMs,omitempty"`
 	Abort       bool   `json:"abort,omitempty"`
-	Times       int    `json:"times,omitempty"` // as requested; 0: no limit
-	Left        int    `json:"left,omitempty"`  // matches remaining when Times > 0
-	Hits        int    `json:"hits"`            // matches so far
+	Times       int    `json:"times,omitempty"`    // as requested; 0: no limit
+	Left        int    `json:"left,omitempty"`     // matches remaining when Times > 0
+	Skip        int    `json:"skip,omitempty"`     // matches to let through first, as requested
+	SkipLeft    int    `json:"skipLeft,omitempty"` // of those, how many are still to come
+	Hits        int    `json:"hits"`               // matches acted on so far (skipped ones are not hits)
 
 	defs []sightmap.RequestDef
 	// done is closed when the rule is cleared, cutting short the delay of
@@ -93,6 +98,7 @@ func NewInterceptRule(corpus *sightmap.Corpus, spec InterceptSpec) (*InterceptRu
 	r := &InterceptRule{
 		Status: spec.Status, ContentType: spec.ContentType,
 		DelayMs: spec.DelayMs, Abort: spec.Abort, Times: spec.Times, Left: spec.Times,
+		Skip: spec.Skip, SkipLeft: spec.Skip,
 		done: make(chan struct{}),
 	}
 	if spec.Body != nil {
@@ -142,6 +148,8 @@ func (r *InterceptRule) normalize(hasBody bool) error {
 	switch {
 	case r.Times < 0:
 		return fmt.Errorf("--times must be 0 (no limit) or more, got %d", r.Times)
+	case r.Skip < 0:
+		return fmt.Errorf("--skip must be 0 or more, got %d", r.Skip)
 	case r.DelayMs < 0:
 		return fmt.Errorf("--delay must be 0 or more milliseconds, got %d", r.DelayMs)
 	case r.Status != 0 && (r.Status < 200 || r.Status > 599):
@@ -231,12 +239,20 @@ func (t *interceptTable) add(r *InterceptRule) {
 // take finds the rule that acts on a request and counts the match: the newest
 // rule that names it. A rule whose count runs out is dropped here, under the
 // lock, so two concurrent requests cannot both take the last match.
+//
+// A rule that still has matches to skip lets this one go through as if it did
+// not name it: the skip is used up, but the match is neither a hit nor in
+// flight, and an older rule for the same request may still take it.
 func (t *interceptTable) take(url, method string) (InterceptRule, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for i := len(t.rules) - 1; i >= 0; i-- {
 		r := t.rules[i]
 		if !r.matches(url, method) {
+			continue
+		}
+		if r.SkipLeft > 0 {
+			r.SkipLeft--
 			continue
 		}
 		r.Hits++
