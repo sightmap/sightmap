@@ -19,3 +19,59 @@ Add a global flag (eg, `--human` or whatnot) to `sightmap browser|device` comman
 *Joel Webber · kind: move · from: hairy · to: shaving*
 
 moved: hairy -> shaving
+
+#### 2026-12-16T21:45:27Z
+
+*delta:Doppelganger*
+
+## Investigation: where human-like input would go, and where simulacra's idle time comes from
+
+### Where sightmap browser sends input today (go/browser/actions.go)
+
+Every pointer action ends at one place, `mousePoint.send` → CDP `Input.dispatchMouseEvent`:
+
+- `click`: one `mouseMoved`, then `mousePressed`/`mouseReleased` back to back, at the element's exact centre. There's no path, no pause and no hold.
+- `hover`: one `mouseMoved` to the centre.
+- Before either, `locateForClick` → `__smLocateWhenStill` (actions.js) calls `scrollIntoView({block: "center", behavior: "instant"})`. The page jumps.
+- `scroll` (`ScrollBy`): `window.scrollBy` through eval. CDP `mouseWheel` was dropped because it races renderer teardown (comment at `ScrollBy`).
+- `type`/`fill`: `typeText` sends a keyDown/keyUp pair for each rune with no delay. `fill` first tries `fillNative` (date, colour and range inputs get their value set directly), then click → select all → `typeText`.
+- `drag`: its own path code (`dragWith`), which already holds state across commands in a page global (`__smDragHeld`).
+
+So a humaniser has four entry points: `mousePoint.send`/`click`/`hover`, the scroll in `__smLocateWhenStill`, `ScrollBy`, and `typeText`.
+
+**Who calls it.** sightkick runs every act by starting the CLI once per action (`internal/signals/backend.go`: `browser click|hover|fill|keys`), and fs-simulacra goes through sightkick. So an **environment variable** (`SIGHTMAP_HUMAN=1`, plus a seed) alongside the `--human` flag would reach simulacra with no sightkick or simulacra change.
+
+**Cursor state.** Each command is a new process with a new CDP connection, and CDP can't report where the mouse is. A path needs a starting point, so the last cursor position has to persist. Options:
+- a page global (like `__smDragHeld`), which is lost on navigation;
+- a file beside `.sightmap/.session`, which every command can already find through `--sightmap-dir`.
+
+Lean: the file.
+
+### Proposed behaviours (seeded, so a run can be replayed)
+
+- **Pointer path:** from the last position to a random point inside the target (Gaussian around the centre, clipped to the box), along a curved minimum-jerk path. Duration follows Fitts's law. `mouseMoved` events at about 60 Hz. Far targets overshoot and correct.
+- **Arrival:** a short pause before pressing, and a press-to-release hold of about 60–140 ms. After moving, check the hit again; if the target moved, re-aim.
+- **Scrolling:** replace the instant `scrollIntoView` with eased steps (wheel-sized increments with real time between them). Keep JS scrolling, because wheel events have the race noted above.
+- **Typing:** a lognormal delay between keys, longer at word boundaries. Typos with backspace come later and stay off by default, since `fill` checks the value afterwards.
+- **Idle:** a separate verb (`browser idle --ms N`) that drifts the cursor and sometimes scrolls while reading. Simulacra would call it during dwell (below).
+- **Device:** the same model later, via the device helper's touch and type paths.
+
+**Cost:** an act takes seconds rather than milliseconds, so sightkick's `wait-ms` and simulacra's step timings need headroom.
+
+### Where the empty time in simulacra replays comes from
+
+Measured on run `s4001-20261216T211249` (A4-001, 22 steps, 645 s wall):
+
+| Phase | Total | Median per step |
+|---|---|---|
+| dwell (persona think time, slept on purpose) | 370 s (57%) | 4.2 s |
+| observe (snapshot ~2 s + screenshot + digest), by subtraction | ~140 s (22%) | ~6 s |
+| act (`signals run`) | 93 s (14%) | 3.3 s |
+| model call (`think_ms`) | 42 s (7%) | 1.8 s |
+
+So the model call isn't the main gap. `internal/loop/loop.go` sleeps the drawn dwell **after** observe, think and act, so the ~8 s of machine time per step is added on top of the human pause the persona was meant to have.
+
+Options, cheapest first:
+1. **Dwell absorbs machine time** (simulacra, a few lines): sleep `max(0, dwell − (observe + think))` and record both. Gaps then match the persona's measured pauses whenever the dwell is longer than the overhead, which a median of ~4 s and a tail up to 60 s mostly ensures.
+2. **Fill the dwell** with `browser idle`, so a pause looks like reading rather than a frozen tab. Fullstory's active-time and inactivity skipping then treat it the way they treat a person's.
+3. **Fake the page clock** with CDP `Emulation.setVirtualTimePolicy` (`pause` during the model call, then let it advance). This freezes `Date`/`performance.now` and timers, so fs.js timestamps skip the gap. Only the model call is safe to pause: observe needs the page's timers to run (settling, animations). That makes it worth ≤2 s per step. Server-side handling of client-clock drift is also unverified. Defer.
