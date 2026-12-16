@@ -13,3 +13,15 @@ Add a global flag (eg, `--human` or whatnot) to `sightmap browser|device` comman
 - Interpolating scroll positions.
 - Spread out keypresses for typing.
 - Realistic jitter and overshoot.
+
+#### 2026-12-16T21:35:17Z
+
+*Joel Webber · kind: move · from: hairy · to: shaving*
+
+moved: hairy -> shaving
+
+#### 2026-12-16T21:35:32Z
+
+*merge-driver*
+
+merge conflict: status was hairy here, shaving on the other side; kept hairy
