@@ -75,3 +75,19 @@ Options, cheapest first:
 1. **Dwell absorbs machine time** (simulacra, a few lines): sleep `max(0, dwell − (observe + think))` and record both. Gaps then match the persona's measured pauses whenever the dwell is longer than the overhead, which a median of ~4 s and a tail up to 60 s mostly ensures.
 2. **Fill the dwell** with `browser idle`, so a pause looks like reading rather than a frozen tab. Fullstory's active-time and inactivity skipping then treat it the way they treat a person's.
 3. **Fake the page clock** with CDP `Emulation.setVirtualTimePolicy` (`pause` during the model call, then let it advance). This freezes `Date`/`performance.now` and timers, so fs.js timestamps skip the gap. Only the model call is safe to pause: observe needs the page's timers to run (settling, animations). That makes it worth ≤2 s per step. Server-side handling of client-clock drift is also unverified. Defer.
+
+#### 2026-12-16T22:03:57Z
+
+*delta:Doppelganger*
+
+## Decisions (Joel, 2026-12-16)
+
+- **No environment variable.** `--human` (plus a seed) is the only switch. `sightkick signals run` gets its own `--human` and passes the flag to each `sightmap browser` call. It also spaces the acts within a procedure with jitter. Filed as sightkick-2279 in the sightkick farm.
+- **The sightmap daemon owns cursor state**, not a file beside `.session`. Actions connect to CDP directly, but the daemon already has an HTTP API that commands reach through `daemonBaseURL` (`cmd_browser_inject.go`). A small cursor endpoint there (read the last position, record the new one) keeps it with the browser's lifetime.
+- **No idle filler during dwell.** Moving the mouse during a pause would invent behaviour the model didn't choose, and it would defeat Fullstory replay's skip-inactivity. A pause stays a pause.
+- **The dwell absorbs machine time:** done in fs-simulacra (`internal/loop/loop.go`, below).
+- **Fake page clock** (`Emulation.setVirtualTimePolicy`): kept in reserve. Joel says ingestion mostly trusts the client's relative timestamps and keeps time monotonic, and fs.js uploads bundles on an in-page timer. So pausing the page clock during the model call should simply remove that time, leaving only drift between bundle time and server time.
+
+## fs-simulacra: the dwell is the pause until the next action
+
+`loop.go` used to sleep the drawn dwell after observe, think and act. It now records when the pause ends after an act or a blocked step, and sleeps only what is left just before the next thing the shopper does: an act, blocked, done, leaving, or running out of patience. The harness caps (budget, wall clock) still end a run at once. The record gains `slept_ms` beside `dwell_ms`. `TestDwellAbsorbsThinkTime` checks both cases with a fake clock: a model call shorter than the dwell (the gap equals the dwell) and one longer (the gap equals the model time, nothing slept).
