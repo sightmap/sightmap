@@ -1,7 +1,7 @@
 ---
 id: sightmap-71d0
 title: 'Experiment: flag for human-like interactions'
-status: hairy
+status: shaving
 type: idea
 priority: 3
 created: '2026-12-16T21:35:14Z'
@@ -25,3 +25,9 @@ moved: hairy -> shaving
 *merge-driver*
 
 merge conflict: status was hairy here, shaving on the other side; kept hairy
+
+#### 2026-12-16T21:36:59Z
+
+*Joel Webber · kind: move · from: hairy · to: shaving*
+
+moved: hairy -> shaving
