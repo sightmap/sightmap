@@ -33,6 +33,158 @@ describe("__smBoundsBySelector", () => {
   });
 });
 
+describe("__smAwaitStill", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    delete document.getAnimations;
+  });
+
+  const at = (el, xs) => {
+    let i = 0;
+    el.getBoundingClientRect = () => {
+      const left = xs[Math.min(i++, xs.length - 1)];
+      return { left, top: 0, width: 10, height: 10 };
+    };
+  };
+
+  test("resolves true once the box reads the same twice", async () => {
+    document.body.innerHTML = '<button id="b"></button>';
+    const b = document.getElementById("b");
+    at(b, [300, 200, 100, 100]);
+    await expect(__smAwaitStill(b, 1000)).resolves.toBe(true);
+  });
+
+  test("waits while a finite animation runs on an ancestor, even with a still box", async () => {
+    document.body.innerHTML = '<div id="p"><button id="b"></button></div>';
+    const p = document.getElementById("p");
+    const b = document.getElementById("b");
+    at(b, [100]);
+    let reads = 0;
+    document.getAnimations = () =>
+      ++reads < 3
+        ? [
+            {
+              playState: "running",
+              effect: {
+                target: p,
+                getComputedTiming: () => ({ endTime: 500 }),
+              },
+            },
+          ]
+        : [];
+    await expect(__smAwaitStill(b, 1000)).resolves.toBe(true);
+    expect(reads).toBeGreaterThanOrEqual(3);
+  });
+
+  test("waits while a finite animation runs on an ancestor across a shadow boundary", async () => {
+    document.body.innerHTML = '<div id="drawer"><div id="host"></div></div>';
+    const drawer = document.getElementById("drawer");
+    const root = document.getElementById("host").attachShadow({ mode: "open" });
+    root.innerHTML = '<button id="b"></button>';
+    const b = root.getElementById("b");
+    at(b, [100]);
+    let reads = 0;
+    document.getAnimations = () =>
+      ++reads < 3
+        ? [
+            {
+              playState: "running",
+              effect: {
+                target: drawer,
+                getComputedTiming: () => ({ endTime: 500 }),
+              },
+            },
+          ]
+        : [];
+    await expect(__smAwaitStill(b, 1000)).resolves.toBe(true);
+    expect(reads).toBeGreaterThanOrEqual(3);
+  });
+
+  test("ignores an infinite animation (a spinner never ends)", async () => {
+    document.body.innerHTML = '<button id="b"></button>';
+    const b = document.getElementById("b");
+    at(b, [100]);
+    document.getAnimations = () => [
+      {
+        playState: "running",
+        effect: { target: b, getComputedTiming: () => ({ endTime: Infinity }) },
+      },
+    ];
+    await expect(__smAwaitStill(b, 1000)).resolves.toBe(true);
+  });
+
+  test("gives up at the bound while the box keeps moving", async () => {
+    document.body.innerHTML = '<button id="b"></button>';
+    const b = document.getElementById("b");
+    let x = 0;
+    b.getBoundingClientRect = () => ({
+      left: x++,
+      top: 0,
+      width: 10,
+      height: 10,
+    });
+    await expect(__smAwaitStill(b, 60)).resolves.toBe(false);
+  });
+
+  test("resolves false for a detached element", async () => {
+    await expect(
+      __smAwaitStill(document.createElement("button"), 1000),
+    ).resolves.toBe(false);
+  });
+});
+
+describe("__smLocateWhenStill", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  test("measures the element it waited for, even when its id moves to another node meanwhile", async () => {
+    document.body.innerHTML =
+      '<button id="b" data-sightmap-id="7"></button><span id="s"></span>';
+    const b = document.getElementById("b");
+    const s = document.getElementById("s");
+    let reads = 0;
+    b.getBoundingClientRect = () => {
+      // Another extraction re-stamps the page mid-wait: id 7 is now the span.
+      if (++reads === 2) {
+        b.removeAttribute("data-sightmap-id");
+        s.setAttribute("data-sightmap-id", "7");
+      }
+      return {
+        left: 10,
+        top: 10,
+        right: 34,
+        bottom: 34,
+        width: 24,
+        height: 24,
+      };
+    };
+    s.getBoundingClientRect = () => ({
+      left: 500,
+      top: 500,
+      width: 1,
+      height: 1,
+    });
+    document.elementFromPoint = jest.fn().mockReturnValue(b);
+    Object.defineProperty(window, "innerWidth", {
+      value: 800,
+      configurable: true,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      value: 600,
+      configurable: true,
+    });
+    const t = await __smLocateWhenStill('[data-sightmap-id="7"]', false, 1000);
+    expect(t).toMatchObject({ found: true, hit: true, cx: 22, cy: 22 });
+  });
+
+  test("reports not-found when nothing matches", async () => {
+    await expect(__smLocateWhenStill("#missing", false, 1000)).resolves.toEqual(
+      { found: false },
+    );
+  });
+});
+
 describe("__smLocateForClick", () => {
   afterEach(() => {
     document.body.innerHTML = "";

@@ -166,7 +166,7 @@ probe ID from snapshot output **or** a component query (see below):
 | `sightmap browser click <id>` | Click element by probe ID |
 | `sightmap browser click 'ComponentQuery'` | Click element by sightmap identity (preferred on dynamic pages) |
 | `sightmap browser fill [--clear] <id-or-query> "text"` | Replace an input's value by typing (date/time/color/range inputs are set, not typed). Errors if the value doesn't stick or the old text was kept — retry with `--clear` (see gotchas). |
-| `sightmap browser hover <id-or-query>` | Hover over element |
+| `sightmap browser hover <id-or-query>` | Move the pointer over an element, reaching it the way `click` does (scrolled into view, hit-tested): for controls that show only on `:hover` |
 | `sightmap browser keypress Enter [<id-or-query>]` | Press a key, or a Playwright-style chord (see [Keyboard](#keyboard)); with a target, focus it first (in whichever frame holds it) |
 | `sightmap browser keys g m` | Press a sequence of keys or chords in one call; `--type TEXT` (repeatable) types text at its place among the keys: `keys f --type Labels Enter --type Bug Enter`; `--focus QUERY` focuses a component first |
 | `sightmap browser scroll --delta-y 500` | Scroll the page |
@@ -542,6 +542,7 @@ Chrome is reported to hit-test and focus only on the visible tab, so a click sen
 
 **`browser click` scrolls the target into view and refuses off-screen / covered clicks.**
 `click` scrolls the element to the center of the viewport, then verifies its center is actually the top-most element there before dispatching. It **errors** (rather than silently no-op'ing) when the target can't be positioned in the viewport, or is `covered by another element` — the signal of an open overlay/modal or a target you need to reveal first. The confirmation line reports the real post-scroll coordinates it clicked.
+`hover` reaches its target the same way, so a card below the fold is hovered rather than a point off screen (which used to print success and do nothing). Both wait (up to 2 s) for the target to stop moving first, so a button in a drawer that is still sliding in is clicked where it comes to rest; `visible` is unchanged by this and still reads true for an element pushed off screen by a transform.
 
 **After an action that should navigate, wait for the destination — don't snapshot immediately.**
 SPA (client-side) navigation lands *after* `click` returns, so a snapshot taken right away shows the old page. `click` deliberately does not guess or wait; make the wait an explicit step, the way Playwright/Selenium do:
