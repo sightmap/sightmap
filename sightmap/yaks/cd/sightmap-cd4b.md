@@ -1,7 +1,7 @@
 ---
 id: sightmap-cd4b
 title: browser gaps from an agent-run test pilot
-status: shaving
+status: hairy
 type: task
 priority: 2
 created: '2026-11-16T21:48:47Z'
@@ -146,3 +146,9 @@ Batch complete. All 13 PRs have review follow-ups pushed and checked by the herd
 All 13 review-batch PRs merged: 605, 614, 616, 618, 620, 622 individually; 606–612 restacked onto main by the herd (conflicts with 614/616/620/622, all additive; forgetTab kept as a locking wrapper; a flaky console-flood e2e test fixed in its own commit) and merged with `gh stack merge --squash` as b724c82e. Every PR's yak is shorn.
 
 Still open under this umbrella: follow-ups sightmap-81ac and sightmap-3529 plus the older unstarted gaps, so it stays shaving.
+
+#### 2026-12-16T21:28:35Z
+
+*Joel Webber · kind: move · from: shaving · to: hairy*
+
+moved: shaving -> hairy
