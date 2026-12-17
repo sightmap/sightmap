@@ -312,9 +312,22 @@ func KeyPress(ctx context.Context, conn *CDPConn, chord string) error {
 	if err != nil {
 		return fmt.Errorf("KeyPress: %w", err)
 	}
+	h := conn.human
+	if h != nil {
+		// A person's pause before reaching for the key.
+		if err := h.sleep(ctx, h.keyGap(' ')); err != nil {
+			return err
+		}
+	}
 	for _, params := range events {
 		if _, err := conn.call(ctx, "Input.dispatchKeyEvent", params); err != nil {
 			return fmt.Errorf("KeyPress: %s %q: %w", params["type"], chord, err)
+		}
+		if h != nil && params["type"] != "keyUp" {
+			// Hold each key down for a moment before the next event, as typeText does.
+			if err := h.sleep(ctx, h.keyHold()); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -1393,6 +1393,7 @@ func runKeys(args []string) error {
 	fs.Var(&typeFlags, "type", "Text to type, one character at a time, at its place among the keys (repeatable)")
 	delayMs := fs.Int("delay-ms", 50, "Pause between keys, so key handlers and sequence timers see them apart")
 	settle := addSettleFlag(fs)
+	human := addHumanFlags(fs)
 	keys, err := parseFlagsAroundArgs(fs, args)
 	if err != nil {
 		return err
@@ -1413,6 +1414,7 @@ func runKeys(args []string) error {
 	if err := foreground(ctx, conn); err != nil {
 		return err
 	}
+	defer human.start(conn, *sightmapDirFlag)()
 	if *focusFlag != "" {
 		node, err := resolveTarget(ctx, conn, *sightmapDirFlag, *focusFlag)
 		if err != nil {
@@ -1469,8 +1471,8 @@ func keySteps(args, keys []string) []keyStep {
 					val = args[i]
 				}
 				steps = append(steps, keyStep{text: val, typed: true})
-			case "settle":
-				// a bool flag: no value follows
+			case "settle", "human":
+				// bool flags: no value follows
 			default:
 				if !hasVal {
 					i++ // skip the value of --focus, --delay-ms, --addr, ...

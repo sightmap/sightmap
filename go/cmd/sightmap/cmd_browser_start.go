@@ -401,6 +401,7 @@ func startDevtoolsServer(sightmapDir, siteName string, serverPort int, cdpAddr s
 	// ready; the handlers return 503 until then.
 	collectorPtr := &atomic.Pointer[browser.Collector]{}
 	registerDevtoolsHandlers(mux, collectorPtr, sightmapDir)
+	registerCursorHandler(mux)
 	registerCaptureHandler(mux, sightmapDir, cdpAddr)
 
 	// Bind the sightmap server on the IPv4 loopback (not the ":port" wildcard) so
