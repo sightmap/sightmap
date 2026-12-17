@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"mime"
 	"net/http"
 	"strconv"
 	"sync"
@@ -131,6 +132,7 @@ const inputLogSize = 20000
 // POST appends a JSON array of events, GET ?since=N answers {"next": M, "events": [...]}, the
 // events numbered N up to M (each with its number as "seq"). A since older than the log starts at
 // its oldest event. Nothing is logged without --human, and nothing is injected into the page.
+// POST refuses web pages (Origin) and any body that is not application/json, as /capture does.
 func registerInputHandler(mux *http.ServeMux) {
 	type logged struct {
 		Seq int64 `json:"seq"`
@@ -142,6 +144,17 @@ func registerInputHandler(mux *http.ServeMux) {
 	mux.HandleFunc("/input", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodPost:
+			// Refuse what a page in the driven browser could send: a cross-origin POST with a
+			// text/plain body skips the CORS preflight, and the driven site is not trusted to write
+			// the log a viewer draws the pointer from (see registerCaptureHandler).
+			if fromWebPage(r) {
+				http.Error(w, "input is for local tools, not web pages", http.StatusForbidden)
+				return
+			}
+			if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
+				http.Error(w, "want Content-Type: application/json", http.StatusUnsupportedMediaType)
+				return
+			}
 			var in []browser.InputEvent
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in); err != nil {
 				http.Error(w, "bad input events: "+err.Error(), http.StatusBadRequest)
