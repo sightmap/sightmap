@@ -190,7 +190,76 @@ function __smLocateElement(el, force) {
     cx < window.innerWidth &&
     cy < window.innerHeight;
   const hit = inViewport && hits(r);
-  return { found: true, inViewport, hit, cx, cy };
+  return {
+    found: true,
+    inViewport,
+    hit,
+    cx,
+    cy,
+    w: Math.floor(r.width),
+    h: Math.floor(r.height),
+  };
+}
+
+// A human-like click (Human) arrives slowly, and arriving can change what is
+// under the pointer: a card that shows a quick-add button on hover puts it right
+// where the pointer was heading. Before the pointer sets off, __smAimMark notes
+// the control (the nearest interactive element) at the point it is aiming for; on
+// arrival __smAimCheck says whether that is still the control under the pointer,
+// and if not, finds another point of the target where it is. A person does the
+// same when a button pops up under their cursor. The note is a WeakRef in a page
+// global, not an attribute, so it never shows up in the page's DOM. (Only
+// function declarations at the top level: this file is evaluated again with
+// every action, and a second top-level const would be a redeclaration error.)
+function __smControlAt(x, y) {
+  const at = document.elementFromPoint(x, y);
+  return at
+    ? at.closest(
+        "button,a[href],input,select,textarea,label,summary,[role=button],[role=link],[role=checkbox],[role=menuitem],[role=switch],[role=tab],[role=option]",
+      )
+    : null;
+}
+
+function __smAimMark(x, y) {
+  const c = __smControlAt(x, y);
+  window.__smAim = c ? new WeakRef(c) : null;
+  return !!c;
+}
+
+function __smAimCheck(sel, x, y) {
+  const want = window.__smAim ? window.__smAim.deref() : null;
+  window.__smAim = null;
+  if (!want || !want.isConnected || __smControlAt(x, y) === want) {
+    return { ok: true };
+  }
+  const el = __smDeepQuery(document, sel);
+  if (!el) return { ok: true };
+  const r = el.getBoundingClientRect();
+  const fracs = [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9];
+  for (const fy of fracs) {
+    for (const fx of fracs) {
+      const px = Math.floor(r.left + r.width * fx),
+        py = Math.floor(r.top + r.height * fy);
+      if (px < 0 || py < 0 || px >= window.innerWidth || py >= window.innerHeight)
+        continue;
+      if (__smControlAt(px, py) === want) return { ok: false, x: px, y: py };
+    }
+  }
+  return { ok: false, none: true };
+}
+
+// __smHumanScrollDelta is how far the window has to scroll to bring el to the
+// middle of the viewport, for a human-like (eased, multi-step) scroll before the
+// locate: 0 when el is already wholly visible (the locate would not scroll it
+// either) or missing, and clamped to what the window can scroll.
+function __smHumanScrollDelta(sel) {
+  const el = __smDeepQuery(document, sel);
+  if (!el || __smFullyVisible(el)) return 0;
+  const r = el.getBoundingClientRect();
+  const se = document.scrollingElement || document.documentElement;
+  const max = se.scrollHeight - window.innerHeight - window.scrollY;
+  const want = r.top + r.height / 2 - window.innerHeight / 2;
+  return Math.round(Math.max(-window.scrollY, Math.min(max, want)));
 }
 
 // __smComposedContains says whether el is t or inside it, crossing shadow

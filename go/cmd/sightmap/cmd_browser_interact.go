@@ -107,6 +107,7 @@ func runClick(args []string) error {
 	xFlag := fs.Int("x", -1, "Absolute x coordinate (skips node lookup)")
 	yFlag := fs.Int("y", -1, "Absolute y coordinate (skips node lookup)")
 	settle := addSettleFlag(fs)
+	human := addHumanFlags(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -120,6 +121,7 @@ func runClick(args []string) error {
 	if err := foreground(ctx, conn); err != nil {
 		return err
 	}
+	defer human.start(conn, *sightmapDirFlag)()
 
 	if err := armSettle(ctx, conn, *settle); err != nil {
 		return err
@@ -164,6 +166,7 @@ func runFill(args []string) error {
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
 	clearFlag := fs.Bool("clear", false, "Empty the field through its native value setter before typing (for React-controlled inputs where select-all does not stick)")
 	settle := addSettleFlag(fs)
+	human := addHumanFlags(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -180,6 +183,7 @@ func runFill(args []string) error {
 	if err := foreground(ctx, conn); err != nil {
 		return err
 	}
+	defer human.start(conn, *sightmapDirFlag)()
 
 	if err := armSettle(ctx, conn, *settle); err != nil {
 		return err
@@ -209,6 +213,7 @@ func runHover(args []string) error {
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
 	xFlag := fs.Int("x", -1, "Absolute x coordinate (skips node lookup)")
 	yFlag := fs.Int("y", -1, "Absolute y coordinate (skips node lookup)")
+	human := addHumanFlags(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -222,6 +227,7 @@ func runHover(args []string) error {
 	if err := foreground(ctx, conn); err != nil {
 		return err
 	}
+	defer human.start(conn, *sightmapDirFlag)()
 
 	if *xFlag >= 0 && *yFlag >= 0 {
 		if err := browser.HoverAt(ctx, conn, *xFlag, *yFlag); err != nil {
@@ -252,6 +258,7 @@ func runKeyPress(args []string) error {
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
 	settle := addSettleFlag(fs)
+	human := addHumanFlags(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -274,6 +281,8 @@ func runKeyPress(args []string) error {
 	if err := foreground(ctx, conn); err != nil {
 		return err
 	}
+
+	defer human.start(conn, *sightmapDirFlag)()
 
 	if err := armSettle(ctx, conn, *settle); err != nil {
 		return err
@@ -305,6 +314,7 @@ func runScroll(args []string) error {
 	compID := fs.String("component-id", "", "Component ID or 'ComponentQuery' to scroll into view first")
 	deltaX := fs.Int("delta-x", 0, "Horizontal scroll delta in pixels")
 	deltaY := fs.Int("delta-y", 0, "Vertical scroll delta in pixels")
+	human := addHumanFlags(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -321,6 +331,7 @@ func runScroll(args []string) error {
 	if err := foreground(ctx, conn); err != nil {
 		return err
 	}
+	defer human.start(conn, *sightmapDirFlag)()
 
 	if *compID != "" {
 		node, resolveErr := resolveTarget(ctx, conn, *sightmapDirFlag, *compID)

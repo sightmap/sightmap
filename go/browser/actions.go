@@ -725,7 +725,12 @@ func resolveInFrame(ctx context.Context, conn *CDPConn, id string) (*sightmap.Bo
 // finds no node at the point, however long one waits). The frame's own session
 // has no such step.
 type mousePoint struct {
-	X, Y    int
+	X, Y int
+	// W, H are the size of the target the point is the centre of (0: unknown), so
+	// a human-like pointer (Human) can land somewhere inside it. id is the
+	// target's probe id, when the point was found from one.
+	W, H    int
+	id      string
 	session string
 	// dx, dy are the origin of the session's viewport on the top page, taken off
 	// X and Y to give the coordinates the session expects.
@@ -769,10 +774,18 @@ func (p mousePoint) send(ctx context.Context, conn *CDPConn, params map[string]i
 }
 
 func (p mousePoint) hover(ctx context.Context, conn *CDPConn) error {
+	if conn.human != nil {
+		_, err := conn.human.moveTo(ctx, conn, p)
+		return err
+	}
 	return p.send(ctx, conn, map[string]interface{}{"type": "mouseMoved", "button": "none", "clickCount": 0})
 }
 
 func (p mousePoint) click(ctx context.Context, conn *CDPConn) error {
+	if conn.human != nil {
+		_, err := conn.human.click(ctx, conn, p)
+		return err
+	}
 	for _, params := range []map[string]interface{}{
 		{"type": "mouseMoved", "button": "none", "clickCount": 0},
 		{"type": "mousePressed", "button": "left", "clickCount": 1},
@@ -804,6 +817,8 @@ type clickTarget struct {
 	Hit        bool `json:"hit"`
 	CX         int  `json:"cx"`
 	CY         int  `json:"cy"`
+	W          int  `json:"w"`
+	H          int  `json:"h"`
 
 	// frame is the child frame holding the element, nil for the top document.
 	frame *Frame
@@ -893,6 +908,9 @@ func locateForClickOnce(ctx context.Context, conn *CDPConn, id string, force boo
 // is an error naming verb (the command), rather than an event sent into empty
 // space.
 func reachablePoint(ctx context.Context, conn *CDPConn, verb, id string) (p mousePoint, found bool, err error) {
+	if conn.human != nil {
+		conn.human.scrollToward(ctx, conn, id)
+	}
 	t, lerr := locateForClick(ctx, conn, id)
 	if lerr != nil || !t.Found {
 		return mousePoint{}, false, nil
@@ -906,6 +924,10 @@ func reachablePoint(ctx context.Context, conn *CDPConn, verb, id string) (p mous
 	p, err = mousePointFor(ctx, t.frame, t.CX, t.CY)
 	if err != nil {
 		return mousePoint{}, false, err
+	}
+	p.W, p.H, p.id = t.W, t.H, id
+	if t.frame != nil {
+		p.id = "" // the aim check reads the top document only
 	}
 	return p, true, nil
 }
@@ -1053,12 +1075,25 @@ func TypeText(ctx context.Context, conn *CDPConn, value string) error {
 
 // typeText types value into the focused element, one key event pair per rune.
 func typeText(ctx context.Context, conn *CDPConn, value string) error {
-	for _, r := range value {
+	h := conn.human
+	prev := ' '
+	for i, r := range value {
 		ch := string(r)
+		if h != nil && i > 0 {
+			if err := h.sleep(ctx, h.keyGap(prev)); err != nil {
+				return err
+			}
+		}
+		prev = r
 		if _, err := conn.call(ctx, "Input.dispatchKeyEvent", map[string]interface{}{
 			"type": "keyDown", "key": ch, "text": ch,
 		}); err != nil {
 			return fmt.Errorf("keyDown %q: %w", ch, err)
+		}
+		if h != nil {
+			if err := h.sleep(ctx, h.keyHold()); err != nil {
+				return err
+			}
 		}
 		if _, err := conn.call(ctx, "Input.dispatchKeyEvent", map[string]interface{}{
 			"type": "keyUp", "key": ch,
@@ -1311,6 +1346,9 @@ func clearActiveElement(ctx context.Context, conn *CDPConn, id string) (string, 
 func ScrollIntoView(ctx context.Context, conn *CDPConn, node *sightmap.ComponentNode) error {
 	// An id names its element exactly, and in whichever frame holds it.
 	if node.Id != "" {
+		if conn.human != nil {
+			conn.human.scrollToward(ctx, conn, node.Id)
+		}
 		if raw, _, err := evalForID(ctx, conn, node.Id, actionsJS+fmt.Sprintf("\n__smLocateForClick(%s)", idSelectorJSON(node.Id))); err == nil {
 			var t clickTarget
 			if json.Unmarshal(raw, &t) == nil && t.Found {
@@ -1342,6 +1380,9 @@ func ScrollIntoView(ctx context.Context, conn *CDPConn, node *sightmap.Component
 // "connection closed" errors. Runtime.evaluate is handled at the browser level
 // and is not affected by renderer lifecycle events.
 func ScrollBy(ctx context.Context, conn *CDPConn, deltaX, deltaY int) error {
+	if conn.human != nil && deltaX == 0 {
+		return conn.human.scrollBy(ctx, conn, float64(deltaY))
+	}
 	_, err := EvalJSON(ctx, conn, actionsJS+fmt.Sprintf("\n__smScrollBy(%d,%d)", deltaX, deltaY))
 	return err
 }

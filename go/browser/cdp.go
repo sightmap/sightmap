@@ -42,6 +42,10 @@ type CDPConn struct {
 	targetsMu    sync.Mutex
 	targets      []*attachedTarget
 	autoAttached map[string]bool
+
+	// human, when set (SetHuman), makes pointer, scroll and typing actions on
+	// this connection human-like.
+	human *Human
 	// frameOpts is how this connection's page extractions treat child frames
 	// (nil: the defaults). See SetFrameOptions.
 	frameOpts *FrameOptions
