@@ -135,10 +135,11 @@ function __smDropCheck(sel, x, y) {
 // target hidden behind an overlay is reported as not-hit rather than clicked
 // through).
 //
-// A target already wholly visible (inside the viewport and every clipping
-// ancestor, __smFullyVisible) is not scrolled at all, even when something covers
-// it: scrolling can't uncover it, and the hit test below reports it as covered.
-// One that is scrolled is brought into view horizontally only as far as needed
+// A target wholly visible (inside the viewport and every clipping ancestor,
+// __smFullyVisible) and not covered at its center (a hit test) is not scrolled
+// at all. One that something covers is scrolled, since a fixed or sticky header
+// can sit over an element that is inside the viewport; if no scroll uncovers it,
+// the hit test below reports it as covered. One that is scrolled is brought into view horizontally only as far as needed
 // ("nearest"), never centered:
 // centering scrolls every scrollable ancestor, including an overflow:hidden
 // one that is wider than its box only because a tooltip overflows it. That
@@ -172,13 +173,19 @@ function __smLocateElement(el, force) {
     return !!at && (at === el || el.contains(at) || at.contains(el));
   };
   let r = el.getBoundingClientRect();
-  if (force || !__smFullyVisible(el)) {
-    el.scrollIntoView({
-      block: "center",
-      inline: "nearest",
-      behavior: "instant",
-    });
-    r = el.getBoundingClientRect();
+  // Inside the viewport is not the same as reachable: a fixed or sticky header
+  // (or footer) can sit over an element that is fully inside the viewport and
+  // its clip ancestors. So the test is also a hit test at the click point, and
+  // an element something else is drawn over is scrolled too. Centering it
+  // clears a bar on one edge; if that is not enough (bars on both edges, a tall
+  // element), try each edge in turn, at most three scrolls in all. An element
+  // that no scroll uncovers (an overlay, a modal) stays reported as covered.
+  if (force || !__smFullyVisible(el) || !hits(r)) {
+    for (const block of ["center", "end", "start"]) {
+      el.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+      r = el.getBoundingClientRect();
+      if (hits(r)) break;
+    }
   }
   const cx = Math.floor(r.left + r.width / 2),
     cy = Math.floor(r.top + r.height / 2);

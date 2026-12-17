@@ -297,7 +297,7 @@ describe("__smLocateForClick", () => {
     expect(btn.scrollIntoView).toHaveBeenCalled();
   });
 
-  test("does not scroll a visible target that an overlay covers, and reports it not hit", () => {
+  test("tries to scroll a visible target that an overlay covers (at most three times) and, when nothing uncovers it, reports it not hit", () => {
     document.body.innerHTML =
       '<button id="btn"></button><div id="overlay"></div>';
     const btn = document.getElementById("btn");
@@ -323,7 +323,7 @@ describe("__smLocateForClick", () => {
 
     const r = __smLocateForClick("#btn");
     expect(r.hit).toBe(false);
-    expect(btn.scrollIntoView).not.toHaveBeenCalled();
+    expect(btn.scrollIntoView).toHaveBeenCalledTimes(3);
   });
 
   test("scrolls an off-screen target into view without centering it horizontally", () => {
@@ -969,5 +969,78 @@ describe("__smComputedStyles", () => {
     expect(__smComputedStyles(["a", "gone"], ["opacity"])).toEqual({
       a: { opacity: "1" },
     });
+  });
+});
+
+describe("__smLocateElement under a fixed header", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    delete document.elementFromPoint;
+  });
+
+  // A 74 px header covers the top of a 800 px viewport. The field's top starts at
+  // y=12 and moves to `restTop` once it is scrolled with the given block.
+  const setup = (restTops) => {
+    document.body.innerHTML =
+      '<header id="h"></header><input id="f"><div id="bar"></div>';
+    const f = document.getElementById("f");
+    const h = document.getElementById("h");
+    let top = 12;
+    const scrolls = [];
+    f.getBoundingClientRect = () => ({
+      left: 20,
+      top,
+      width: 240,
+      height: 30,
+      right: 260,
+      bottom: top + 30,
+    });
+    f.scrollIntoView = (o) => {
+      scrolls.push(o.block);
+      top = restTops[o.block];
+    };
+    document.elementFromPoint = (x, y) => (y < 74 ? h : f);
+    return { f, scrolls };
+  };
+
+  test("scrolls a field that is inside the viewport but under the header", () => {
+    const { f, scrolls } = setup({ center: 385 });
+    const t = __smLocateElement(f, false);
+    expect(scrolls).toEqual(["center"]);
+    expect(t).toMatchObject({
+      found: true,
+      inViewport: true,
+      hit: true,
+      cy: 400,
+    });
+  });
+
+  test("does not scroll a field nothing covers", () => {
+    const { f, scrolls } = setup({});
+    f.getBoundingClientRect = () => ({
+      left: 20,
+      top: 300,
+      width: 240,
+      height: 30,
+      right: 260,
+      bottom: 330,
+    });
+    const t = __smLocateElement(f, false);
+    expect(scrolls).toEqual([]);
+    expect(t.hit).toBe(true);
+  });
+
+  test("tries the other edges, at most three scrolls, then reports it covered", () => {
+    const { f, scrolls } = setup({ center: 20, end: 30, start: 40 });
+    const t = __smLocateElement(f, false);
+    expect(scrolls).toEqual(["center", "end", "start"]);
+    expect(t.hit).toBe(false);
+  });
+
+  test("stops at the first edge that uncovers it", () => {
+    const { f, scrolls } = setup({ center: 20, end: 500, start: 40 });
+    const t = __smLocateElement(f, false);
+    expect(scrolls).toEqual(["center", "end"]);
+    expect(t.hit).toBe(true);
   });
 });
