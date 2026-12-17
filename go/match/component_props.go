@@ -18,8 +18,11 @@ type propResolver struct {
 	// rootRank is the privacy root inherits from the element hosting its
 	// document (rankNone for a page's top document).
 	rootRank int
-	index    *treeIndex                      // built on first use
-	ranks    map[*sightmap.ComponentNode]int // effective ranks of unnamed nodes, folded on first use
+	// floor is the document's capture floor (see captureSet): every node resolves
+	// to at least this rank, named or not.
+	floor int
+	index *treeIndex                      // built on first use
+	ranks map[*sightmap.ComponentNode]int // effective ranks of unnamed nodes, folded on first use
 }
 
 // privacy is the effective privacy of any node in the tree, named or not. A
@@ -29,7 +32,7 @@ func (r *propResolver) privacy(n *sightmap.ComponentNode) string {
 	if cm := r.result[n]; cm != nil {
 		return cm.Privacy
 	}
-	if r.declared == nil && r.rootRank == rankNone {
+	if r.declared == nil && r.rootRank == rankNone && r.floor == rankNone {
 		return ""
 	}
 	return rankNames[r.rank(n)]
@@ -43,7 +46,7 @@ func (r *propResolver) rank(n *sightmap.ComponentNode) int {
 	if p := r.treeIndex().parent[n]; p != nil {
 		parent = r.rank(p)
 	}
-	e := foldRank(parent, r.declared[n])
+	e := max(foldRank(parent, r.declared[n]), r.floor)
 	if r.ranks == nil {
 		r.ranks = map[*sightmap.ComponentNode]int{}
 	}
