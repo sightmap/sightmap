@@ -159,6 +159,12 @@ func runSpecMatchFixtures(t *testing.T, glob string) {
 	}
 }
 
+// TestSpecConformance_SelectorProfileFixtures covers SEP-0021 selector
+// validation: the capture-baseline profile and breadth.
+func TestSpecConformance_SelectorProfileFixtures(t *testing.T) {
+	runSpecValidateFixtures(t, "032-selector-profile.fixture")
+}
+
 func runSpecValidateFixtures(t *testing.T, glob string) {
 	t.Helper()
 	const root = "../../spec/conformance"
