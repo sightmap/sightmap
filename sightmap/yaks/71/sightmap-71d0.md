@@ -129,3 +129,9 @@ Run `s4001-20261217T020008`: A4-001, seed 4001, headed, `HUMAN=1`, captured loca
 - 23 steps, all ok, ended `goal`, ordered `MO-CSZCNB87`. Wall time 617 s: dwell 420 s (73%), of which 318 s was slept; acting 108 s; model calls 44 s.
 - The model's own behaviour included a nice human moment: it noticed the cart showed 2 of the jacket and reduced it to 1 before checking out.
 - Replay: https://app.fullstory.test:8043/ui/local/client-session/096f8faa-4d0f-4d90-b250-3b6eaa00194a%3A5336c800-5d7f-4baa-806c-d3067dfb6db7
+
+#### 2026-12-17T02:27:47Z
+
+*delta:Doppelganger*
+
+PR: sightmap/sightmap#625 (branch joel/human-input, with changeset browser-human.md, minor). Companion sightkick/sightkick#50. `go test ./...` clean before pushing.
