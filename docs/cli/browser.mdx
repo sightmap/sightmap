@@ -124,12 +124,15 @@ With no session it prints `○ no session`. If a Chrome process for the site's p
 
 ### `browser navigate`
 
-Navigates the session to a URL and waits for the page to load. The URL is a positional argument. After a redirect — server-side or client-side (an SPA auth guard bouncing `/login → /`, or `/ → /workspace`) — `navigate` prints the requested and final URLs, so you know where you actually landed.
+Navigates the session to a URL and waits for the page to load, at most 30 s. The URL is a positional argument. After a redirect — server-side or client-side (an SPA auth guard bouncing `/login → /`, or `/ → /workspace`) — `navigate` prints the requested and final URLs, so you know where you actually landed.
+
+If the bound passes first, what happens depends on how far the page got. A page whose document was parsed but whose load event is late (an image from a slow host, say) is used as it is, with a note on stderr. A page whose document never arrived, or is still being parsed, is an error.
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--addr` | `localhost:7892` | CDP address |
 | `--tab` | the lone content tab | Target tab ID |
+| `--timeout-ms` | `30000` | How long to wait for the page to load |
 
 ```bash
 sightmap browser navigate 'https://shop.example.com/deals'
