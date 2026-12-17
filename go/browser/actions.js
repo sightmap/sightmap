@@ -156,6 +156,35 @@ function __smLocateForClick(sel, force) {
   return __smLocateElement(el, force);
 }
 
+// __smScrollSnapshot records the scroll position of the window and of every
+// scrolling ancestor of el (across shadow roots), for __smScrollRestore.
+function __smScrollSnapshot(el) {
+  const boxes = [];
+  for (let n = el.parentNode; n;) {
+    if (n instanceof Element) {
+      if (n.scrollHeight > n.clientHeight || n.scrollWidth > n.clientWidth) {
+        boxes.push({ n, left: n.scrollLeft, top: n.scrollTop });
+      }
+      n = n.parentNode || null;
+    } else {
+      n = n instanceof ShadowRoot ? n.host : n.parentNode;
+    }
+  }
+  return { x: window.scrollX, y: window.scrollY, boxes };
+}
+
+// __smScrollRestore puts back what __smScrollSnapshot recorded, touching only
+// the positions that have moved.
+function __smScrollRestore(saved) {
+  for (const b of saved.boxes) {
+    if (b.n.scrollLeft !== b.left) b.n.scrollLeft = b.left;
+    if (b.n.scrollTop !== b.top) b.n.scrollTop = b.top;
+  }
+  if (window.scrollX !== saved.x || window.scrollY !== saved.y) {
+    window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
+  }
+}
+
 function __smLocateElement(el, force) {
   const hits = (r) => {
     const x = Math.floor(r.left + r.width / 2),
@@ -180,11 +209,27 @@ function __smLocateElement(el, force) {
   // clears a bar on one edge; if that is not enough (bars on both edges, a tall
   // element), try each edge in turn, at most three scrolls in all. An element
   // that no scroll uncovers (an overlay, a modal) stays reported as covered.
-  if (force || !__smFullyVisible(el) || !hits(r)) {
+  // When the target was fully visible to begin with, the scrolls that found
+  // nothing are undone, so the failed click leaves the page where it was (as it
+  // did before the retries existed); any other target is left centered.
+  const wasVisible = __smFullyVisible(el);
+  if (force || !wasVisible || !hits(r)) {
+    const saved = wasVisible && !force ? __smScrollSnapshot(el) : null;
+    let found = false;
     for (const block of ["center", "end", "start"]) {
       el.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
       r = el.getBoundingClientRect();
-      if (hits(r)) break;
+      if ((found = hits(r))) break;
+    }
+    if (!found) {
+      if (saved) __smScrollRestore(saved);
+      else
+        el.scrollIntoView({
+          block: "center",
+          inline: "nearest",
+          behavior: "instant",
+        });
+      r = el.getBoundingClientRect();
     }
   }
   const cx = Math.floor(r.left + r.width / 2),

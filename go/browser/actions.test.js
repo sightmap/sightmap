@@ -1044,3 +1044,73 @@ describe("__smLocateElement under a fixed header", () => {
     expect(t.hit).toBe(true);
   });
 });
+
+describe("__smLocateElement when no scroll uncovers a visible target", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    delete document.elementFromPoint;
+    delete window.scrollTo;
+  });
+
+  const setup = (initiallyVisible) => {
+    document.body.innerHTML =
+      '<div id="col"><input id="f"></div><div id="overlay"></div>';
+    const f = document.getElementById("f");
+    const col = document.getElementById("col");
+    const overlay = document.getElementById("overlay");
+    Object.defineProperty(window, "innerWidth", {
+      value: 800,
+      configurable: true,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      value: 600,
+      configurable: true,
+    });
+    Object.defineProperty(col, "scrollHeight", {
+      value: 900,
+      configurable: true,
+    });
+    Object.defineProperty(col, "clientHeight", {
+      value: 300,
+      configurable: true,
+    });
+    col.scrollTop = 0;
+    let colTop = 70;
+    Object.defineProperty(col, "scrollTop", {
+      get: () => colTop,
+      set: (v) => (colTop = v),
+      configurable: true,
+    });
+    window.scrollTo = jest.fn();
+    f.getBoundingClientRect = () => ({
+      left: 20,
+      top: initiallyVisible ? 200 : -50,
+      right: 260,
+      bottom: initiallyVisible ? 230 : -20,
+      width: 240,
+      height: 30,
+    });
+    f.scrollIntoView = jest.fn(() => {
+      colTop += 100;
+    });
+    document.elementFromPoint = () => overlay;
+    return { f, col, getTop: () => colTop };
+  };
+
+  test("puts the scrolling ancestors back and reports it covered", () => {
+    const { f, getTop } = setup(true);
+    const t = __smLocateElement(f, false);
+    expect(f.scrollIntoView).toHaveBeenCalledTimes(3);
+    expect(getTop()).toBe(70);
+    expect(t.hit).toBe(false);
+  });
+
+  test("leaves a target that was not visible centered, as before", () => {
+    const { f, getTop } = setup(false);
+    __smLocateElement(f, false);
+    // three attempts, then back to center
+    expect(f.scrollIntoView).toHaveBeenCalledTimes(4);
+    expect(f.scrollIntoView.mock.calls[3][0].block).toBe("center");
+    expect(getTop()).not.toBe(70);
+  });
+});
