@@ -174,7 +174,8 @@ func (m *Matcher) match(root *sightmap.ComponentNode, pageURL string, conflicts 
 func (m *Matcher) matchDoc(d frameDoc, conflicts bool, entry *queryCacheEntry) (map[*sightmap.ComponentNode]*sightmap.ComponentMatch, []sightmap.Conflict, []frameDoc) {
 	root := d.root
 	if len(entry.queries) == 0 {
-		return nil, nil, framesIn(root, d.inherit)
+		// No naming query, but the document's floor still covers its frames.
+		return nil, nil, framesIn(root, max(d.inherit, entry.capture.floor))
 	}
 
 	var out []sightmap.Conflict
@@ -255,7 +256,7 @@ func (m *Matcher) matchDoc(d frameDoc, conflicts bool, entry *queryCacheEntry) (
 	// Declared component properties resolve over the matched tree (SEP-0010):
 	// dom.* sources read the node itself; component and component.exists resolve
 	// a descendant matched component. No live DOM is required.
-	resolveComponentProperties(&propResolver{root: root, result: result, defByNode: defByNode, declared: declared, rootRank: d.inherit})
+	resolveComponentProperties(&propResolver{root: root, result: result, defByNode: defByNode, declared: declared, rootRank: d.inherit, floor: entry.capture.floor})
 	return result, out, frames
 }
 

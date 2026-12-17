@@ -301,7 +301,8 @@ func (m *Matcher) matchCachedDoc(cache *ClaimCache, d frameDoc, names bool) (map
 	root := d.root
 	entry := m.entryFor(d.url)
 	if len(entry.queries) == 0 {
-		return nil, nil, framesIn(root, d.inherit)
+		// No naming query, but the document's floor still covers its frames.
+		return nil, nil, framesIn(root, max(d.inherit, entry.capture.floor))
 	}
 	qs := entry.combined
 	full := m.entrySet(entry, cache)
@@ -402,7 +403,7 @@ func (m *Matcher) matchCachedDoc(cache *ClaimCache, d frameDoc, names bool) (map
 		if depth > 0 {
 			parent = eff[depth-1]
 		}
-		e := foldRank(parent, local)
+		e := max(foldRank(parent, local), entry.capture.floor)
 		eff = append(eff[:depth], e)
 		frames = append(frames, framesOf(node, e)...)
 		if local != rankNone {
@@ -437,7 +438,7 @@ func (m *Matcher) matchCachedDoc(cache *ClaimCache, d frameDoc, names bool) (map
 	if !names {
 		return nil, out, frames
 	}
-	resolveComponentProperties(&propResolver{root: root, result: result, defByNode: defByNode, declared: declared, rootRank: d.inherit})
+	resolveComponentProperties(&propResolver{root: root, result: result, defByNode: defByNode, declared: declared, rootRank: d.inherit, floor: entry.capture.floor})
 	return result, out, frames
 }
 

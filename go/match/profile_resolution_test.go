@@ -190,3 +190,91 @@ func TestPrivacy_FloorAppliesInAFrameWithNoQueries(t *testing.T) {
 		t.Errorf("Privacy of the host root = %q, want none: the host declares no privacy", got[root])
 	}
 }
+
+// TestMatch_FloorCoversAMaskedControlsUnnamedLabel: under a document-wide
+// floor an unnamed label is masked too, so the control's name does not resolve
+// through it into dom.text. Cached matching agrees.
+func TestMatch_FloorCoversAMaskedControlsUnnamedLabel(t *testing.T) {
+	corpus := loadCorpus(t, `components:
+  - name: Secret
+    selector: ':is(.a):is(.b)'
+    privacy: mask
+  - name: Field
+    selector: '[data-f]'
+    properties:
+      - name: label
+        extract: { from: dom.text }
+`)
+	field := cn("input", "data-f", "", "type", "text", "id", "x")
+	field.Role, field.Name = "textbox", "Ann's card"
+	lbl := nk(cn("label", "for", "x"), "LabelText", "", textNode("Ann's card"))
+	root := cn("body")
+	root.Children = []*sightmap.ComponentNode{lbl, field}
+
+	m := match.NewMatcher(corpus)
+	cached, _ := match.NewMatcher(corpus).MatchConflictsCached(match.NewClaimCache(), root, "")
+	for name, res := range map[string]map[*sightmap.ComponentNode]*sightmap.ComponentMatch{
+		"Match": m.Match(root, ""), "MatchConflictsCached": cached,
+	} {
+		cm := res[field]
+		if cm == nil || cm.Privacy != "mask" {
+			t.Fatalf("%s: field match = %+v, want a masked Field", name, cm)
+		}
+		if v, ok := cm.Property("label"); ok {
+			t.Errorf("%s: label = %q, want it withheld: the floor masks the label", name, v.Value)
+		}
+	}
+}
+
+// TestMatch_FloorReachesFramesOfAHostWithNoNamingQuery: a host view whose only
+// rule is a block the profile rejects has a floor and no naming query, and its
+// frames still inherit the floor, in Match and in cached matching.
+func TestMatch_FloorReachesFramesOfAHostWithNoNamingQuery(t *testing.T) {
+	corpus := loadCorpus(t, `views:
+  - name: Host
+    route: /
+    components:
+      - name: Secret
+        selector: 'div:has(.secret)'
+        privacy: block
+  - name: Widget
+    route: /sandbox
+    components:
+      - name: Para
+        selector: p
+`)
+	el := func(tag string) *sightmap.Element { return &sightmap.Element{Tag: tag} }
+	inner := &sightmap.ComponentNode{Id: "1_2", Element: el("p")}
+	doc := &sightmap.ComponentNode{Id: "1_1", FrameURL: "http://localhost/sandbox", Element: el("html"),
+		Children: []*sightmap.ComponentNode{inner}}
+	iframe := &sightmap.ComponentNode{Id: "2", Element: el("iframe"), Children: []*sightmap.ComponentNode{doc}}
+	root := &sightmap.ComponentNode{Id: "3", Element: el("div"), Children: []*sightmap.ComponentNode{iframe}}
+
+	cached, _ := match.NewMatcher(corpus).MatchConflictsCached(match.NewClaimCache(), root, "http://localhost/")
+	for name, res := range map[string]map[*sightmap.ComponentNode]*sightmap.ComponentMatch{
+		"Match": match.NewMatcher(corpus).Match(root, "http://localhost/"), "MatchConflictsCached": cached,
+	} {
+		if cm := res[inner]; cm == nil || cm.Privacy != "block" {
+			t.Errorf("%s: frame element = %+v, want privacy block (the host's floor)", name, cm)
+		}
+	}
+	sameResult(t, "host floor", root, corpus, match.NewClaimCache(), "http://localhost/")
+}
+
+// TestMatchConflictsCached_AppliesTheFloor: a named element in a document with
+// a block the profile rejects is blocked, whether or not the claim cache serves it.
+func TestMatchConflictsCached_AppliesTheFloor(t *testing.T) {
+	corpus := loadCorpus(t, `components:
+  - name: Secret
+    selector: ':is(.a):is(.b)'
+    privacy: block
+  - name: Other
+    selector: 'p.other'
+`)
+	tree := n("body", n("p.other"))
+	got, _ := match.NewMatcher(corpus).MatchConflictsCached(match.NewClaimCache(), tree, "")
+	if cm := got[find(tree, "other")]; cm == nil || cm.Privacy != "block" {
+		t.Fatalf("cached privacy = %+v, want block", cm)
+	}
+	sameResult(t, "floor", tree, corpus, match.NewClaimCache(), "")
+}
