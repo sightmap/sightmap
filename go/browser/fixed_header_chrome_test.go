@@ -139,3 +139,64 @@ func TestFailedClickLeavesScrollPositionsAlone_Chrome(t *testing.T) {
 		t.Errorf("a covered click reached the page: events = %q", got)
 	}
 }
+
+// The same failed click on a column with scroll-behavior: smooth. Assigning
+// scrollTop to such a column animates; the restore must be instant, so the column
+// is back at once, not part of the way there.
+func TestFailedClickRestoresASmoothScroller_Chrome(t *testing.T) {
+	ctx, conn := fullPageChrome(t)
+	page := strings.Replace(scrollerPage, "overflow:auto }", "overflow:auto; scroll-behavior:smooth }", 1)
+	if page == scrollerPage {
+		t.Fatal("setup: the fixture has no column rule to make smooth")
+	}
+	if err := NavigateAndWaitIdle(ctx, conn, "data:text/html;charset=utf-8,"+url.PathEscape(page), 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := extractFixture(t, ctx, conn)
+	evalString(t, ctx, conn, `(()=>{const k=document.getElementById('col'); k.style.scrollBehavior='auto'; k.scrollTop=70; k.style.scrollBehavior='';})(); ''`)
+	if got := evalString(t, ctx, conn, `getComputedStyle(document.getElementById('col')).scrollBehavior + ' ' + document.getElementById('col').scrollTop`); got != "smooth 70" {
+		t.Fatalf("setup: column = %q, want smooth 70", got)
+	}
+	evalString(t, ctx, conn, coverPage)
+	if _, _, err := Click(ctx, conn, byDOMID(root, "inner")); err == nil || !strings.Contains(err.Error(), "covered by another element") {
+		t.Fatalf("click under a full-page overlay: err = %v, want the covered-by-another-element error", err)
+	}
+	if got := evalString(t, ctx, conn, `String(document.getElementById('col').scrollTop)`); got != "70" {
+		t.Errorf("column scrollTop = %s right after the failed click, want 70 (the restore animated)", got)
+	}
+}
+
+// A field in the light DOM of a host, assigned to a slot inside a scrolling box in
+// the host's shadow tree. scrollIntoView on the field scrolls that box, which is
+// not on the field's parentNode chain, only on its assignedSlot chain.
+const slottedPage = `<!doctype html><html><head><style>
+header { position:fixed; top:0; left:0; right:0; height:74px; background:#123; z-index:10 }
+#host { position:absolute; left:20px; top:300px; width:300px; height:300px; display:block }
+</style></head><body style="margin:0;height:3000px">
+<header>Shop</header>
+<div id="host"><input id="slotted" type="text" style="width:200px;height:30px"></div>
+<script>
+document.getElementById('host').attachShadow({mode:'open'}).innerHTML =
+  '<div id="box" style="height:300px;overflow:auto"><div style="height:1000px;padding-top:150px;box-sizing:border-box"><slot></slot></div></div>';
+</script>
+</body></html>`
+
+func TestFailedClickRestoresAScrollerAroundASlot_Chrome(t *testing.T) {
+	ctx, conn := fullPageChrome(t)
+	if err := NavigateAndWaitIdle(ctx, conn, "data:text/html;charset=utf-8,"+url.PathEscape(slottedPage), 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := extractFixture(t, ctx, conn)
+	box := `document.getElementById('host').shadowRoot.getElementById('box')`
+	evalString(t, ctx, conn, box+`.scrollTop=70; ''`)
+	if got := evalString(t, ctx, conn, `String(document.getElementById('slotted').getBoundingClientRect().top)`); got != "380" {
+		t.Fatalf("setup: the slotted field is at y=%s, want 380 (fully visible)", got)
+	}
+	evalString(t, ctx, conn, coverPage)
+	if _, _, err := Click(ctx, conn, byDOMID(root, "slotted")); err == nil || !strings.Contains(err.Error(), "covered by another element") {
+		t.Fatalf("click under a full-page overlay: err = %v, want the covered-by-another-element error", err)
+	}
+	if got := evalString(t, ctx, conn, `String(`+box+`.scrollTop)`); got != "70" {
+		t.Errorf("the shadow tree's scroll box is at %s after the failed click, want 70", got)
+	}
+}

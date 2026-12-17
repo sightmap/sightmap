@@ -157,28 +157,42 @@ function __smLocateForClick(sel, force) {
 }
 
 // __smScrollSnapshot records the scroll position of the window and of every
-// scrolling ancestor of el (across shadow roots), for __smScrollRestore.
+// scrolling ancestor of el, for __smScrollRestore. The walk is the one
+// scrollIntoView takes: a slotted node's parent is the slot it is assigned to
+// (which can sit inside a scrolling box in the host's shadow tree), and a
+// shadow root's is its host.
 function __smScrollSnapshot(el) {
   const boxes = [];
-  for (let n = el.parentNode; n;) {
-    if (n instanceof Element) {
-      if (n.scrollHeight > n.clientHeight || n.scrollWidth > n.clientWidth) {
-        boxes.push({ n, left: n.scrollLeft, top: n.scrollTop });
-      }
-      n = n.parentNode || null;
-    } else {
-      n = n instanceof ShadowRoot ? n.host : n.parentNode;
+  const up = (n) =>
+    n.assignedSlot ||
+    n.parentNode ||
+    (typeof ShadowRoot !== "undefined" && n instanceof ShadowRoot
+      ? n.host
+      : null);
+  for (let n = up(el); n; n = up(n)) {
+    if (
+      n instanceof Element &&
+      (n.scrollHeight > n.clientHeight || n.scrollWidth > n.clientWidth)
+    ) {
+      boxes.push({ n, left: n.scrollLeft, top: n.scrollTop });
     }
   }
   return { x: window.scrollX, y: window.scrollY, boxes };
 }
 
 // __smScrollRestore puts back what __smScrollSnapshot recorded, touching only
-// the positions that have moved.
+// the positions that have moved. It scrolls instantly: assigning scrollTop
+// follows the scroller's CSS scroll-behavior, and a smooth one would still be
+// on its way back when the caller measures again.
 function __smScrollRestore(saved) {
   for (const b of saved.boxes) {
-    if (b.n.scrollLeft !== b.left) b.n.scrollLeft = b.left;
-    if (b.n.scrollTop !== b.top) b.n.scrollTop = b.top;
+    if (b.n.scrollLeft === b.left && b.n.scrollTop === b.top) continue;
+    if (typeof b.n.scrollTo === "function") {
+      b.n.scrollTo({ left: b.left, top: b.top, behavior: "instant" });
+    } else {
+      b.n.scrollLeft = b.left;
+      b.n.scrollTop = b.top;
+    }
   }
   if (window.scrollX !== saved.x || window.scrollY !== saved.y) {
     window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
