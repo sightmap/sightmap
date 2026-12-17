@@ -15,8 +15,9 @@ import (
 // A Matcher holds a per-view compiled-query cache and is safe for concurrent use.
 // Create one per Corpus and reuse it so the cache is shared across calls.
 type Matcher struct {
-	corpus *sightmap.Corpus
-	mu     sync.Mutex
+	corpus        *sightmap.Corpus
+	consumerRules []PrivacyRule
+	mu            sync.Mutex
 	// cache is keyed by the view a URL selects (Corpus.ViewIndexForURL;
 	// -1: none, globals only): what is compiled depends on nothing else,
 	// and a site has many more URLs than views. views memoizes URL -> view, one
@@ -26,8 +27,12 @@ type Matcher struct {
 }
 
 // NewMatcher returns a Matcher bound to corpus.
-func NewMatcher(corpus *sightmap.Corpus) *Matcher {
-	return &Matcher{corpus: corpus}
+func NewMatcher(corpus *sightmap.Corpus, opts ...Option) *Matcher {
+	m := &Matcher{corpus: corpus}
+	for _, o := range opts {
+		o(m)
+	}
+	return m
 }
 
 // queryCacheEntry stores the merged component list and compiled queries for one
@@ -111,7 +116,7 @@ func (m *Matcher) compile(view *sightmap.ViewDef) *queryCacheEntry {
 		components: compList,
 		queries:    queries,
 		index:      newQueryIndex(queries),
-		capture:    compileCapture(captureDefsForView(m.corpus, view)),
+		capture:    compileCapture(captureDefsForView(m.corpus, view), m.consumerRules),
 	}
 	e.combined = append(append([]MatchQuery(nil), queries...), e.capture.queries...)
 	e.combinedIndex = newQueryIndex(e.combined)
