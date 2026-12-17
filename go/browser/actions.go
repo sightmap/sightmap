@@ -1091,6 +1091,7 @@ func typeText(ctx context.Context, conn *CDPConn, value string) error {
 			return fmt.Errorf("keyDown %q: %w", ch, err)
 		}
 		if h != nil {
+			h.emit("key", 0)
 			if err := h.sleep(ctx, h.keyHold()); err != nil {
 				return err
 			}
