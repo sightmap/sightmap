@@ -269,10 +269,21 @@ function __smAimCheck(sel, x, y) {
 // __smHumanScrollDelta is how far the window has to scroll to bring el to the
 // middle of the viewport, for a human-like (eased, multi-step) scroll before the
 // locate: 0 when el is already wholly visible (the locate would not scroll it
-// either) or missing, and clamped to what the window can scroll.
+// either) or missing, and clamped to what the window can scroll. It is also 0
+// for an element inside a scrollable container of its own: scrolling the window
+// would not bring it into view, and the locate scrolls the container.
 function __smHumanScrollDelta(sel) {
   const el = __smDeepQuery(document, sel);
   if (!el || __smFullyVisible(el)) return 0;
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (p === document.body || p === document.documentElement) break;
+    if (
+      /auto|scroll|overlay/.test(getComputedStyle(p).overflowY) &&
+      p.scrollHeight > p.clientHeight
+    ) {
+      return 0;
+    }
+  }
   const r = el.getBoundingClientRect();
   const se = document.scrollingElement || document.documentElement;
   const max = se.scrollHeight - window.innerHeight - window.scrollY;

@@ -295,6 +295,10 @@ func TestKeySteps(t *testing.T) {
 		{[]string{"--type=hi", "Meta+Enter"}, []string{"Meta+Enter"}, []keyStep{ty("hi"), k("Meta+Enter")}},
 		{[]string{"--focus", "Composer", "--type", "x", "--settle", "Enter"}, []string{"Enter"}, []keyStep{ty("x"), k("Enter")}},
 		{[]string{"--delay-ms", "80", "j", "--sightmap-dir", "d", "s"}, []string{"j", "s"}, []keyStep{k("j"), k("s")}},
+		// --human is a bool flag: it must not swallow the key after it, which would put that key
+		// after the typed text. --seed takes a value.
+		{[]string{"--human", "a", "--type", "x", "b"}, []string{"a", "b"}, []keyStep{k("a"), ty("x"), k("b")}},
+		{[]string{"--human", "--seed", "7", "a", "--type", "x", "b"}, []string{"a", "b"}, []keyStep{k("a"), ty("x"), k("b")}},
 	}
 	for _, c := range cases {
 		if got := keySteps(c.args, c.keys); !reflect.DeepEqual(got, c.want) {

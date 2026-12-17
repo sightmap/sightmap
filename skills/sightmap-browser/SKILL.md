@@ -24,6 +24,10 @@ instead of brittle CSS. To build or maintain the corpus itself, see the
   wait and the assertion: no `sleep`, no polling. With nothing specific to check, add
   `--settle` to the action (`navigate`, `back`, `forward`, `click`, `fill`, `keys`, `drag`): it returns once the
   DOM has been quiet for 300 ms with no fetch in flight.
+- **`--human`** (with `--seed N` to repeat a run) on `click`, `hover`, `fill`, `keys`, `keypress` and
+  `scroll`: moves, scrolls and types like a person (curved pointer path, held click, eased scroll, typing
+  rhythm). Use it only when the session will be watched or replayed as a person's; it is slower and does
+  the same thing otherwise.
 - **re-check:** `browser run journey.steps` runs a list of these commands in one call and
   stops at the first that fails, saying which and what the page showed. Write a journey
   once, rerun it after every change (see [Journeys as scripts](#journeys-as-scripts-browser-run)).

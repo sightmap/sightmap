@@ -322,6 +322,23 @@ EOF
 
 ---
 
+### Human-like input (`--human`)
+
+`click`, `hover`, `fill`, `keys`, `keypress` and `scroll` take `--human` and `--seed N`, for sessions that are recorded and analysed as if a person had driven them. `--human` changes how an action is carried out, never what it does: the target, the hit test and the checks after it are the same, and without the flag nothing changes. The commands run slower, by about a second for a click and about a tenth of a second per typed character.
+
+- **Pointer:** `click`, `hover` and `fill` move the pointer from where the last command left it to a point inside the target (near the centre, never on the edge), along a curved, eased path whose duration follows Fitts's law. A long move sometimes overshoots and comes back. The session remembers where the pointer was left, so each command starts from there; the first command of a session starts a few hundred pixels away.
+- **Click:** pauses on arrival, then presses and holds the button. A hover can reveal a control where the pointer was heading (a quick-add button on a product card): on arrival the click checks that the control it aimed at is still under the pointer and, if not, moves to another point of the target where it is.
+- **Scroll:** a target the page has to scroll to is reached in eased flicks of a few hundred pixels instead of one jump, and `scroll --delta-y` scrolls the same way. A target inside a scrolling container of its own, or in a frame, is scrolled to in one jump, as without the flag.
+- **Typing:** `fill`, `keys --type` and `keys` with named keys wait a varying time between keys, longer after a space or punctuation and with the odd hesitation, and hold each key down for a moment.
+- **`--seed N`:** everything random comes from the seed, so a run moves the same way each time. With no seed (or `0`) it is taken from the clock.
+
+```bash
+sightmap browser click 'AddToCartButton' --human
+sightmap browser fill 'SearchInput' "red shoes" --human --seed 7
+```
+
+---
+
 ### `browser scroll`
 
 Scrolls the page by pixel deltas, scrolls a component into view, or does both. When both are set, `--component-id` brings the target into view before applying the deltas. On success it echoes what it scrolled to stderr.

@@ -1471,8 +1471,8 @@ func keySteps(args, keys []string) []keyStep {
 					val = args[i]
 				}
 				steps = append(steps, keyStep{text: val, typed: true})
-			case "settle":
-				// a bool flag: no value follows
+			case "settle", "human":
+				// bool flags: no value follows
 			default:
 				if !hasVal {
 					i++ // skip the value of --focus, --delay-ms, --addr, ...
