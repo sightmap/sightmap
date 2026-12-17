@@ -91,3 +91,41 @@ Options, cheapest first:
 ## fs-simulacra: the dwell is the pause until the next action
 
 `loop.go` used to sleep the drawn dwell after observe, think and act. It now records when the pause ends after an act or a blocked step, and sleeps only what is left just before the next thing the shopper does: an act, blocked, done, leaving, or running out of patience. The harness caps (budget, wall clock) still end a run at once. The record gains `slept_ms` beside `dwell_ms`. `TestDwellAbsorbsThinkTime` checks both cases with a fake clock: a model call shorter than the dwell (the gap equals the dwell) and one longer (the gap equals the model time, nothing slept).
+
+#### 2026-12-17T02:11:12Z
+
+*delta:Doppelganger*
+
+## First cut built end to end (2026-12-17)
+
+**sightmap**, branch `joel/human-input`, commit `bedb1aad` (local, not pushed):
+- `click`, `hover`, `fill`, `keys`, `keypress` and `scroll` take `--human` and `--seed`.
+- `go/browser/human.go`:
+  - The pointer moves along a bowed cubic Bezier with minimum-jerk easing, timed by Fitts's law, to a point inside the target (Gaussian around the centre, clipped to the middle half). Long moves overshoot half the time.
+  - A click pauses about 90 ms on arrival and holds the button about 85 ms.
+  - A target the window must scroll to is reached in eased flicks of 350–900 px.
+  - Typing has a lognormal gap between keys, longer after spaces and punctuation, with an occasional pause. Each key is held about 70 ms.
+- The hook is one field, `CDPConn.human`. `mousePoint.click/hover`, `reachablePoint`, `ScrollIntoView`, `ScrollBy` and `typeText` check it, so every caller of those gets the behaviour.
+- The daemon serves `/cursor` (GET/PUT), so each command starts where the last one left the pointer.
+- Tests: `TestHuman*` in `go/browser/human_test.go` (paths end on the target, bow, are deterministic per seed, and stay inside the box). `go test ./browser ./cmd/sightmap` passes. The JS jest suite was not run, because there's no `node_modules` here.
+
+**sightkick**, branch `joel/human-pace`, commit `bc13bb0` (local): `signals run --human --seed`.
+- Before every act except the first there's a lognormal pause (median 600 ms, 150 ms–3 s).
+- Each sightmap input command gets `--human --seed N`.
+- Test: `TestHumanPacePausesBetweenActs`. `go test ./...` passes.
+
+**fs-simulacra** (uncommitted in mn): `--human` / `HUMAN=1` passes `--human --seed <run seed·1000+step>` to `signals run`.
+
+### Problems found in live runs, and fixed
+
+1. **Page-level `scroll-behavior: smooth`.** Meridian sets it, so every per-frame `scrollBy` animated on its own, and `locate` then waited up to 2 s for the target to stop moving. A click took 9 s. Fix: `behavior: 'instant'` on each step, plus a frame ticker that subtracts the CDP call time from each frame. A click now takes about 1–2 s.
+2. **Hover revealed Quick Add under the pointer.** Step 13 of run `s4001-20261217T013813`: a `ViewProduct` click on a ProductCard landed on its hover-revealed "Add to Cart" button. The button sits at about (201..330, 301..334) inside a 342x425 card, and the aim jitter reaches that far. The step was recorded as a failed view_product, but it actually added to the cart. Fix: `__smAimMark`/`__smAimCheck` (actions.js). Before setting off, the click records which control is under the aim point; on arrival it checks that the same control is still there, and if not, moves on to a point of the target where it is. The record is a WeakRef in a page global, so nothing is added to the DOM. In 12 seeds, the card click navigated to the product every time.
+   - A JS bug hit along the way: a top-level `const` in actions.js breaks every eval after the first, because the file is evaluated again with every action. It's now a function.
+3. **The observer read the page too soon after an act.** Because the dwell now absorbs machine time, the observer reads straight after an act. One run's batched `get --count` came back short while a navigation was landing (`observe failed: get --count: no count for "CheckoutLink"`). Fix: the observer reads the counts again after 500 ms, up to twice.
+
+### Result
+
+Run `s4001-20261217T020008`: A4-001, seed 4001, headed, `HUMAN=1`, captured locally.
+- 23 steps, all ok, ended `goal`, ordered `MO-CSZCNB87`. Wall time 617 s: dwell 420 s (73%), of which 318 s was slept; acting 108 s; model calls 44 s.
+- The model's own behaviour included a nice human moment: it noticed the cart showed 2 of the jacket and reduced it to 1 before checking out.
+- Replay: https://app.fullstory.test:8043/ui/local/client-session/096f8faa-4d0f-4d90-b250-3b6eaa00194a%3A5336c800-5d7f-4baa-806c-d3067dfb6db7
