@@ -1,7 +1,7 @@
 ---
 id: sightmap-71d0
 title: 'Experiment: flag for human-like interactions'
-status: shaving
+status: shorn
 type: idea
 priority: 3
 created: '2026-12-16T21:35:14Z'
@@ -152,3 +152,9 @@ Demo batch Comparer A failure (A4-001.4001.a, attempt a2), diagnosed:
 *delta:Doppelganger*
 
 Released in sightmap v0.42.0 (#625 --human, #626 /input, #627 navigate bound; Version Packages #623).
+
+#### 2026-12-17T16:43:13Z
+
+*delta:Doppelganger · kind: move · from: shaving · to: shorn · thread: ksQQioEFr9_SRoyNMgG0_HUW_pLOALXeCZIBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
