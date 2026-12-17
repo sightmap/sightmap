@@ -84,7 +84,7 @@ daemon and returns immediately.
 |---------|-------------|
 | `sightmap browser start` | Launch Chrome + the overlay server. **Foreground daemon — holds the shell; pass `--detach` in scripts/agents.** Creates `.sightmap/` if absent and writes `.sightmap/.session` (fails loudly if it can't). Every other command finds the session via this file, so with no session file a command warns and falls back to the default CDP port — which may be a **different agent's** Chrome; pass `--addr` to be explicit. |
 | `sightmap browser status` | Check session health, tabs, and current URL. Reports `⚠ degraded` when Chrome's CDP is up but the daemon's HTTP server was reaped. |
-| `sightmap browser navigate 'URL'` | Navigate to URL (positional arg — no `--url` flag). |
+| `sightmap browser navigate 'URL'` | Navigate to URL (positional arg — no `--url` flag). Waits at most 30 s for the load event (`--timeout-ms N` to change): a page that never arrives is an error; a parsed page whose load is late (a stuck image) is used as it is, with a note on stderr. |
 | `sightmap browser stop` | Stop Chrome session. |
 | `sightmap browser eval 'js'` | Evaluate JS in page context (last resort: use `get`/`expect` to read component state). Returns JSON-serializable values only — DOM element references return an error. A returned promise is awaited, so `async` evals resolve to their value. |
 | `sightmap browser inject --file X --persist` | Inject a script that re-runs on **every** new document/tab for the whole session (survives navigations), vs `eval`'s one-shot. `--list` / `--remove ID` manage them. Needs a running session (the daemon holds the registry). |

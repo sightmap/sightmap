@@ -102,7 +102,7 @@ Session:
   start [--detach] [--attach HOST:PORT] [--port N] [--extensions PATH] [--url URL] [--profile DIR]  launch (or attach to) Chrome + sightmap server (blocks the shell; --detach backgrounds it)
   stop
   status
-  navigate <url>
+  navigate <url> [--timeout-ms N]               load a page; waits for its load event (default 30 000 ms bound; a parsed page whose load is late is used as it is)
   back | forward [--settle]                     step through the tab's history, waiting for the page to arrive (then expect --url)
   front                                         foreground the tab (Page.bringToFront) so it's visible & rAF runs (fixes hidden-tab throttling)
   eval [--timeout-ms N] <script>                run a script; awaits a returned Promise (default 30 000 ms bound)
@@ -545,11 +545,12 @@ func isDeadlineErr(err error) bool {
 
 func runNavigate(args []string) error {
 	settle, args := takeSettle(args)
+	loadTimeout, args := resolveTimeoutMs(args, browser.NavLoadTimeout)
 	sightmapDir, args := resolveSightmapDir(args)
 	addr, args := resolveAddr(args, sightmapDir)
 	tabID, args := resolveTab(args)
 	if len(args) == 0 {
-		return fmt.Errorf("usage: browser navigate <url>")
+		return fmt.Errorf("usage: browser navigate <url> [--timeout-ms N]")
 	}
 	url := args[0]
 
@@ -560,8 +561,12 @@ func runNavigate(args []string) error {
 	defer conn.Close()
 
 	ctx := context.Background()
-	if err := browser.NavigateAndWait(ctx, conn, url); err != nil {
+	loaded, err := browser.NavigateAndWaitLoad(ctx, conn, url, loadTimeout)
+	if err != nil {
 		return err
+	}
+	if !loaded {
+		fmt.Fprintf(os.Stderr, "navigate: the page's load event did not fire within %s; going on with the page as parsed (some of its resources are still loading)\n", loadTimeout)
 	}
 	// The URL right after load reflects server-side (HTTP) redirects — e.g. HD
 	// silently redirects some category URLs, and a caller needs to know where it

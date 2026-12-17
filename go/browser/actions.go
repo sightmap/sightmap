@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/base64"
@@ -49,27 +50,65 @@ func WaitForLoad(ctx context.Context, conn *CDPConn) error {
 	}
 }
 
-// NavigateAndWait subscribes to Page.loadEventFired BEFORE navigating
-// (avoids race where fast pages fire the event before we subscribe).
+// NavLoadTimeout is how long NavigateAndWait waits for a page to load.
+const NavLoadTimeout = 30 * time.Second
+
+// NavigateAndWait navigates to url and waits, at most NavLoadTimeout, for the
+// page to load (see NavigateAndWaitLoad).
 func NavigateAndWait(ctx context.Context, conn *CDPConn, url string) error {
+	_, err := NavigateAndWaitLoad(ctx, conn, url, NavLoadTimeout)
+	return err
+}
+
+// NavigateAndWaitLoad navigates to url and waits at most maxWait for the
+// page's load event. It subscribes to Page.loadEventFired BEFORE navigating
+// (avoids race where fast pages fire the event before we subscribe).
+//
+// loaded is true when the load event fired. When maxWait passes first, a page
+// whose document has arrived and been parsed (readyState interactive or
+// complete) is usable, only some of its resources (an image from a slow host,
+// say) are still loading: that returns loaded false and no error, so the caller
+// can say so and go on. A page whose document never arrived, or is still being
+// parsed, is an error. Without the bound a load event that never fires held the
+// command forever.
+func NavigateAndWaitLoad(ctx context.Context, conn *CDPConn, url string, maxWait time.Duration) (loaded bool, err error) {
 	if err := conn.EnableDomain(ctx, "Page"); err != nil {
-		return fmt.Errorf("NavigateAndWait: enable Page domain: %w", err)
+		return false, fmt.Errorf("NavigateAndWait: enable Page domain: %w", err)
 	}
 	ch := conn.Subscribe("Page.loadEventFired")
 	defer conn.Unsubscribe("Page.loadEventFired", ch)
 
-	if err := Navigate(ctx, conn, url); err != nil {
-		return err
+	wctx, cancel := context.WithTimeout(ctx, maxWait)
+	defer cancel()
+	// Page.navigate answers once the new document commits, so a server that never
+	// responds holds it too; the bound covers both.
+	if err := Navigate(wctx, conn, url); err != nil {
+		if ctx.Err() == nil && wctx.Err() != nil {
+			return false, fmt.Errorf("navigate %s: no response within %s", url, maxWait)
+		}
+		return false, err
 	}
 
 	select {
 	case <-ch:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
+		return true, nil
 	case <-conn.done:
-		return fmt.Errorf("cdp: connection closed while waiting for load")
+		return false, fmt.Errorf("cdp: connection closed while waiting for load")
+	case <-wctx.Done():
 	}
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	pctx, pcancel := context.WithTimeout(ctx, 2*time.Second)
+	defer pcancel()
+	var state string
+	if raw, err := EvalJSON(pctx, conn, "document.readyState"); err == nil {
+		_ = json.Unmarshal(raw, &state)
+	}
+	if state == "interactive" || state == "complete" {
+		return false, nil
+	}
+	return false, fmt.Errorf("navigate %s: the page did not load within %s (document %s)", url, maxWait, cmp.Or(state, "unreadable"))
 }
 
 // AwaitNavigation waits up to maxWait for the page to navigate — either a full
