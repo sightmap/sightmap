@@ -146,3 +146,9 @@ Demo batch Comparer A failure (A4-001.4001.a, attempt a2), diagnosed:
 - **The store failed, not sightmap or signals.** The page showed Meridian's "Something went wrong" error page at `/shop?category=Accessories`. A product click's RSC fetch failed with `TypeError: network error`. The store log has only Next image-optimizer 504s from GCS, and no render errors.
 - **The harness then ended the run.** After the failed click, the page matched no corpus components for longer than the observe's retries cover: 5 s ready wait plus 3 reads 500 ms apart. That was probably Next's hard-navigation fallback, still loading. `get --count` errors with "no sightmap components matched the page", and the observer treats any error as fatal.
 - **Follow-ups:** the observer could hand the shopper an empty or broken page instead of failing the run. `get --count` could return zeros instead of an error when the corpus loaded fine.
+
+#### 2026-12-17T16:43:11Z
+
+*delta:Doppelganger*
+
+Released in sightmap v0.42.0 (#625 --human, #626 /input, #627 navigate bound; Version Packages #623).
