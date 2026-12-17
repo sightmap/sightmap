@@ -160,7 +160,10 @@ function __smLocateForClick(sel, force) {
 // scrolling ancestor of el, for __smScrollRestore. The walk is the one
 // scrollIntoView takes: a slotted node's parent is the slot it is assigned to
 // (which can sit inside a scrolling box in the host's shadow tree), and a
-// shadow root's is its host.
+// shadow root's is its host. A scrolling box inside a closed shadow root cannot
+// be reached from page script (assignedSlot answers null for a slot in one), so
+// a target slotted into such a box is the exception to the "page left where it
+// was" guarantee: its box stays at the last alignment tried.
 function __smScrollSnapshot(el) {
   const boxes = [];
   const up = (n) =>
