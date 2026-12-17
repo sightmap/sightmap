@@ -220,6 +220,19 @@ function __smControlAt(x, y) {
     : null;
 }
 
+// __smAimOK says whether a human-like pointer may land at (x, y) for the target
+// sel: the point is on screen and the element top-most there is the target or
+// inside it. The locate hit-tests only the target's center; a point jittered off
+// the center can fall on an overlay, outside a clipping ancestor, or off screen
+// for a target that is only partly visible.
+function __smAimOK(sel, x, y) {
+  if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight)
+    return false;
+  const el = __smDeepQuery(document, sel);
+  const at = document.elementFromPoint(x, y);
+  return !!el && !!at && (at === el || el.contains(at));
+}
+
 function __smAimMark(x, y) {
   const c = __smControlAt(x, y);
   window.__smAim = c ? new WeakRef(c) : null;
@@ -240,7 +253,12 @@ function __smAimCheck(sel, x, y) {
     for (const fx of fracs) {
       const px = Math.floor(r.left + r.width * fx),
         py = Math.floor(r.top + r.height * fy);
-      if (px < 0 || py < 0 || px >= window.innerWidth || py >= window.innerHeight)
+      if (
+        px < 0 ||
+        py < 0 ||
+        px >= window.innerWidth ||
+        py >= window.innerHeight
+      )
         continue;
       if (__smControlAt(px, py) === want) return { ok: false, x: px, y: py };
     }

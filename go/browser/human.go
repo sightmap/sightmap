@@ -136,11 +136,15 @@ func (h *Human) segment(a, b Point, w float64) []Point {
 }
 
 // moveTo travels the pointer to a point inside the target (p is its centre, p.W x p.H its size) and
-// returns the point it ended on.
+// returns the point it ended on. The point is off the centre only for a target found by id in the
+// top document, and only when the target is what is top-most there (the locate checked only the
+// centre); otherwise it is the centre the locate verified.
 func (h *Human) moveTo(ctx context.Context, conn *CDPConn, p mousePoint) (mousePoint, error) {
 	dst := Point{X: float64(p.X), Y: float64(p.Y)}
-	if p.W > 0 && p.H > 0 {
-		dst = h.aim(dst.X, dst.Y, float64(p.W), float64(p.H))
+	if p.W > 0 && p.H > 0 && p.id != "" {
+		if a := h.aim(dst.X, dst.Y, float64(p.W), float64(p.H)); h.aimOK(ctx, conn, p.id, a) {
+			dst = a
+		}
 	}
 	var end mousePoint
 	tick := h.ticker()
@@ -155,6 +159,17 @@ func (h *Human) moveTo(ctx context.Context, conn *CDPConn, p mousePoint) (mouseP
 		}
 	}
 	return end, nil
+}
+
+// aimOK says whether the pointer may land at a for the target id (__smAimOK).
+func (h *Human) aimOK(ctx context.Context, conn *CDPConn, id string, a Point) bool {
+	raw, err := EvalJSON(ctx, conn, actionsJS+fmt.Sprintf("\n__smAimOK(%s, %d, %d)",
+		idSelectorJSON(id), int(math.Round(a.X)), int(math.Round(a.Y))))
+	if err != nil {
+		return false
+	}
+	var ok bool
+	return json.Unmarshal(raw, &ok) == nil && ok
 }
 
 // click travels to the target, settles for a moment, and presses and holds the button the way a
@@ -183,10 +198,18 @@ func (h *Human) click(ctx context.Context, conn *CDPConn, p mousePoint) (mousePo
 	if err := end.send(ctx, conn, map[string]interface{}{"type": "mousePressed", "button": "left", "clickCount": 1}); err != nil {
 		return end, fmt.Errorf("click: %w", err)
 	}
+	release := func(ctx context.Context) error {
+		return end.send(ctx, conn, map[string]interface{}{"type": "mouseReleased", "button": "left", "clickCount": 1})
+	}
 	if err := h.sleep(ctx, h.lognormal(85*time.Millisecond, 0.3)); err != nil {
+		// Canceled with the button down: let go anyway, so the browser is not left mid-press (a
+		// drag in the making) for the next command.
+		cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = release(cleanup)
 		return end, err
 	}
-	if err := end.send(ctx, conn, map[string]interface{}{"type": "mouseReleased", "button": "left", "clickCount": 1}); err != nil {
+	if err := release(ctx); err != nil {
 		return end, fmt.Errorf("click: %w", err)
 	}
 	return end, nil
