@@ -25,6 +25,29 @@ type Human struct {
 	known  bool
 	// sleep waits between input events; tests replace it.
 	sleep func(ctx context.Context, d time.Duration) error
+	// OnInput, when set, hears every input event as it is sent: each pointer position, press and
+	// release, scroll step and keystroke (never the text typed). A viewer draws the pointer from
+	// it, since a screenshot does not show a pointer that CDP moves.
+	OnInput func(InputEvent)
+}
+
+// InputEvent is one input a Human sent, at T (Unix milliseconds) and the pointer's position in
+// top-page viewport CSS pixels. Type is move, down, up, scroll (DY is the step, in pixels) or key.
+// A key event never says which key.
+type InputEvent struct {
+	T    int64   `json:"t"`
+	Type string  `json:"type"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	DY   float64 `json:"dy,omitempty"`
+}
+
+// emit reports an input event at the pointer's current position.
+func (h *Human) emit(typ string, dy float64) {
+	if h.OnInput == nil {
+		return
+	}
+	h.OnInput(InputEvent{T: time.Now().UnixMilli(), Type: typ, X: h.cursor.X, Y: h.cursor.Y, DY: dy})
 }
 
 // Point is a position in top-page viewport CSS pixels.
@@ -154,6 +177,7 @@ func (h *Human) moveTo(ctx context.Context, conn *CDPConn, p mousePoint) (mouseP
 			return end, err
 		}
 		h.cursor, h.known = Point{X: float64(end.X), Y: float64(end.Y)}, true
+		h.emit("move", 0)
 		if err := tick(ctx); err != nil {
 			return end, err
 		}
@@ -198,7 +222,9 @@ func (h *Human) click(ctx context.Context, conn *CDPConn, p mousePoint) (mousePo
 	if err := end.send(ctx, conn, map[string]interface{}{"type": "mousePressed", "button": "left", "clickCount": 1}); err != nil {
 		return end, fmt.Errorf("click: %w", err)
 	}
+	h.emit("down", 0)
 	release := func(ctx context.Context) error {
+		defer h.emit("up", 0)
 		return end.send(ctx, conn, map[string]interface{}{"type": "mouseReleased", "button": "left", "clickCount": 1})
 	}
 	if err := h.sleep(ctx, h.lognormal(85*time.Millisecond, 0.3)); err != nil {
@@ -282,6 +308,7 @@ func (h *Human) scrollBy(ctx context.Context, conn *CDPConn, delta float64) erro
 				if _, err := EvalJSON(ctx, conn, fmt.Sprintf("window.scrollBy({top: %d, behavior: 'instant'})", int(sign*step))); err != nil {
 					return err
 				}
+				h.emit("scroll", sign*step)
 			}
 			if err := tick(ctx); err != nil {
 				return err
