@@ -135,3 +135,14 @@ Run `s4001-20261217T020008`: A4-001, seed 4001, headed, `HUMAN=1`, captured loca
 *delta:Doppelganger*
 
 PR: sightmap/sightmap#625 (branch joel/human-input, with changeset browser-human.md, minor). Companion sightkick/sightkick#50. `go test ./...` clean before pushing.
+
+#### 2026-12-17T05:21:20Z
+
+*delta:Doppelganger*
+
+PR: sightmap/sightmap#627 (branch `joel/navigate-load-timeout`, off main): `navigate` waits at most 30 s for the load event (`--timeout-ms`). A parsed page is used as it is; a missing document is an error. Chrome e2e passes, with a new test.
+
+Demo batch Comparer A failure (A4-001.4001.a, attempt a2), diagnosed:
+- **The store failed, not sightmap or signals.** The page showed Meridian's "Something went wrong" error page at `/shop?category=Accessories`. A product click's RSC fetch failed with `TypeError: network error`. The store log has only Next image-optimizer 504s from GCS, and no render errors.
+- **The harness then ended the run.** After the failed click, the page matched no corpus components for longer than the observe's retries cover: 5 s ready wait plus 3 reads 500 ms apart. That was probably Next's hard-navigation fallback, still loading. `get --count` errors with "no sightmap components matched the page", and the observer treats any error as fatal.
+- **Follow-ups:** the observer could hand the shopper an empty or broken page instead of failing the run. `get --count` could return zeros instead of an error when the corpus loaded fine.
