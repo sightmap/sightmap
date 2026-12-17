@@ -156,6 +156,52 @@ function __smLocateForClick(sel, force) {
   return __smLocateElement(el, force);
 }
 
+// __smScrollSnapshot records the scroll position of the window and of every
+// scrolling ancestor of el, for __smScrollRestore. The walk is the one
+// scrollIntoView takes: a slotted node's parent is the slot it is assigned to
+// (which can sit inside a scrolling box in the host's shadow tree), and a
+// shadow root's is its host. A scrolling box inside a closed shadow root cannot
+// be reached from page script (assignedSlot answers null for a slot in one), so
+// a target slotted into such a box is the exception to the "page left where it
+// was" guarantee: its box stays at the last alignment tried.
+function __smScrollSnapshot(el) {
+  const boxes = [];
+  const up = (n) =>
+    n.assignedSlot ||
+    n.parentNode ||
+    (typeof ShadowRoot !== "undefined" && n instanceof ShadowRoot
+      ? n.host
+      : null);
+  for (let n = up(el); n; n = up(n)) {
+    if (
+      n instanceof Element &&
+      (n.scrollHeight > n.clientHeight || n.scrollWidth > n.clientWidth)
+    ) {
+      boxes.push({ n, left: n.scrollLeft, top: n.scrollTop });
+    }
+  }
+  return { x: window.scrollX, y: window.scrollY, boxes };
+}
+
+// __smScrollRestore puts back what __smScrollSnapshot recorded, touching only
+// the positions that have moved. It scrolls instantly: assigning scrollTop
+// follows the scroller's CSS scroll-behavior, and a smooth one would still be
+// on its way back when the caller measures again.
+function __smScrollRestore(saved) {
+  for (const b of saved.boxes) {
+    if (b.n.scrollLeft === b.left && b.n.scrollTop === b.top) continue;
+    if (typeof b.n.scrollTo === "function") {
+      b.n.scrollTo({ left: b.left, top: b.top, behavior: "instant" });
+    } else {
+      b.n.scrollLeft = b.left;
+      b.n.scrollTop = b.top;
+    }
+  }
+  if (window.scrollX !== saved.x || window.scrollY !== saved.y) {
+    window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
+  }
+}
+
 function __smLocateElement(el, force) {
   const hits = (r) => {
     const x = Math.floor(r.left + r.width / 2),
@@ -180,11 +226,27 @@ function __smLocateElement(el, force) {
   // clears a bar on one edge; if that is not enough (bars on both edges, a tall
   // element), try each edge in turn, at most three scrolls in all. An element
   // that no scroll uncovers (an overlay, a modal) stays reported as covered.
-  if (force || !__smFullyVisible(el) || !hits(r)) {
+  // When the target was fully visible to begin with, the scrolls that found
+  // nothing are undone, so the failed click leaves the page where it was (as it
+  // did before the retries existed); any other target is left centered.
+  const wasVisible = __smFullyVisible(el);
+  if (force || !wasVisible || !hits(r)) {
+    const saved = wasVisible && !force ? __smScrollSnapshot(el) : null;
+    let found = false;
     for (const block of ["center", "end", "start"]) {
       el.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
       r = el.getBoundingClientRect();
-      if (hits(r)) break;
+      if ((found = hits(r))) break;
+    }
+    if (!found) {
+      if (saved) __smScrollRestore(saved);
+      else
+        el.scrollIntoView({
+          block: "center",
+          inline: "nearest",
+          behavior: "instant",
+        });
+      r = el.getBoundingClientRect();
     }
   }
   const cx = Math.floor(r.left + r.width / 2),
