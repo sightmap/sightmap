@@ -165,7 +165,7 @@ func privacyWithholds(privacy string, e Extract, selectors []string) string {
 		}
 	case FromDOMAttr:
 		// SEP-0009 retains the interactive-state attributes under mask.
-		if privacy == "block" || (privacy == "mask" && !containsString(StateNames, e.Path)) {
+		if privacy == "block" || (privacy == "mask" && !containsString(StateAttrNames, e.Path)) {
 			return hint
 		}
 	case FromDOMState, FromDOMHas:

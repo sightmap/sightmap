@@ -154,10 +154,11 @@ type ComponentNode struct {
 	Properties map[string]string `json:"properties,omitempty"`
 
 	// State is the control's current interactive state under the SEP-0013 names
-	// (checked, selected, disabled, expanded), as "true"/"false" ("mixed" for an
-	// indeterminate checkbox). `from: dom.state` reads it. It is kept apart from
-	// Element.Attrs because a DOM attribute such as `checked` is the initial
-	// state, and selectors must keep matching what the DOM carries.
+	// (checked, selected, disabled, expanded) and focused (SEP-0028), as
+	// "true"/"false" ("mixed" for an indeterminate checkbox). `from: dom.state`
+	// reads it. It is kept apart from Element.Attrs because a DOM attribute such
+	// as `checked` is the initial state, and selectors must keep matching what the
+	// DOM carries.
 	State map[string]string `json:"state,omitempty"`
 
 	// Element is the observed identity of the underlying DOM element — its

@@ -372,22 +372,42 @@ func TestResolveDOMStatePrefersState(t *testing.T) {
 			{Name: "on", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "checked"}},
 			{Name: "off", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "disabled"}},
 			{Name: "open", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "expanded"}},
+			{Name: "focus", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "focused"}},
 		},
 	}}
 	box := &sightmap.ComponentNode{
 		Id:         "box",
-		State:      map[string]string{"checked": "false", "disabled": "true"},
+		State:      map[string]string{"checked": "false", "disabled": "true", "focused": "false"},
 		Properties: map[string]string{"checked": "true"},
 		Element:    &sightmap.Element{Tag: "input", Attrs: map[string]string{"type": "checkbox", "checked": "", "disabled": ""}},
 	}
 	res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(box, "")
-	for name, want := range map[string]string{"on": "false", "off": "true"} {
+	for name, want := range map[string]string{"on": "false", "off": "true", "focus": "false"} {
 		if v, ok := propVal(res[box], name); !ok || v != want {
 			t.Errorf("%s = %q, %v; want %q", name, v, ok, want)
 		}
 	}
 	if v, ok := propVal(res[box], "open"); ok {
 		t.Errorf("open = %q; want omitted (the node has no expanded state)", v)
+	}
+}
+
+// A node the probe did not report `focused` on (it cannot take focus) does not
+// read it from the accessibility layer's own focus flag either.
+func TestResolveDOMStateFocusedNotFromAX(t *testing.T) {
+	defs := []sightmap.ComponentDef{{
+		Name:       "Pane",
+		Selectors:  []string{"div"},
+		Properties: []sightmap.ComponentPropertyDef{{Name: "focus", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "focused"}}},
+	}}
+	pane := &sightmap.ComponentNode{
+		Id:         "pane",
+		Properties: map[string]string{"focused": "true"},
+		Element:    &sightmap.Element{Tag: "div"},
+	}
+	res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(pane, "")
+	if v, ok := propVal(res[pane], "focus"); ok {
+		t.Errorf("focus = %q; want omitted", v)
 	}
 }
 

@@ -39,8 +39,15 @@ var ComponentExtractSources = []string{
 	FromDOMText, FromDOMRawText, FromDOMAttr, FromDOMHas, FromDOMState, FromComponent, FromComponentExists,
 }
 
-// StateNames are the interactive-state names `from: dom.state` accepts (SEP-0013).
-var StateNames = []string{"checked", "selected", "disabled", "expanded"}
+// StateNames are the interactive-state names `from: dom.state` accepts: the four
+// of SEP-0013 and `focused` (SEP-0028, draft).
+var StateNames = []string{"checked", "selected", "disabled", "expanded", "focused"}
+
+// StateAttrNames are the interactive-state attributes SEP-0009 lets `mask`
+// retain when read with `from: dom.attr`: the four names of SEP-0013. `focused`
+// is not among them: it is state (`from: dom.state`) only, and an attribute that
+// happens to be called focused is as private as any other.
+var StateAttrNames = StateNames[:4]
 
 // Extract is a property's extraction directive (SEP-0017): a source, the value
 // within it, and optional refinements. A string form in the corpus is lowered to

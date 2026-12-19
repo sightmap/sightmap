@@ -139,7 +139,10 @@ func walkDOMNode(
 // nodeState merges the probe's native-property state with the accessibility
 // tree's, the AX value winning: it reflects ARIA overrides and custom widgets
 // the probe's tag rules do not know. Empty values are dropped so dom.state
-// never surfaces "" for a state the node does not report.
+// never surfaces "" for a state the node does not report. `focused` is the
+// probe's alone: it is defined as the element being its document's active
+// element and carried only on a node that can take focus, a rule the AX tree's
+// own focus flag does not follow.
 func nodeState(probe, ax map[string]string) map[string]string {
 	var out map[string]string
 	set := func(name, v string) {
@@ -153,7 +156,9 @@ func nodeState(probe, ax map[string]string) map[string]string {
 	}
 	for _, name := range sightmap.StateNames {
 		set(name, probe[name])
-		set(name, ax[name])
+		if name != "focused" {
+			set(name, ax[name])
+		}
 	}
 	return out
 }

@@ -400,6 +400,11 @@ func TestWithholds(t *testing.T) {
 		{"block", ex(sightmap.FromDOMAttr, "checked"), true},
 		{"mask", ex(sightmap.FromDOMState, "expanded"), false},
 		{"block", ex(sightmap.FromDOMState, "expanded"), true},
+		{"mask", ex(sightmap.FromDOMState, "focused"), false},
+		{"block", ex(sightmap.FromDOMState, "focused"), true},
+		// focused is state, not one of the four attributes mask retains.
+		{"mask", ex(sightmap.FromDOMAttr, "focused"), true},
+		{"mask", ex(sightmap.FromDOMAttr, "expanded"), false},
 		{"block", ex(sightmap.FromComponent, "Price.text"), false},
 	} {
 		if got := match.Withholds(tc.privacy, tc.e); got != tc.want {

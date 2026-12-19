@@ -155,7 +155,8 @@ function computeCompProps(isLogicalRoot, useScrollOffset, idPrefix, maxNodes) {
      * Matches the existing isInteractiveElement() function in cdp_components.go
      */
     // computeState carries a control's CURRENT interactive state under the four
-    // SEP-0013 names, as "true"/"false" ("mixed" for an indeterminate checkbox).
+    // SEP-0013 names and `focused` (SEP-0028), as "true"/"false" ("mixed" for an
+    // indeterminate checkbox).
     // It reads native properties, not attributes: the checked attribute is the
     // initial state, and a valueless <button disabled> attribute is the empty
     // string. A name is present only when the element can have that state.
@@ -191,7 +192,31 @@ function computeCompProps(isLogicalRoot, useScrollOffset, idPrefix, maxNodes) {
             const v = aria('aria-expanded', ['true', 'false']);
             if (v) state.expanded = v;
         }
+        if (canTakeFocus(element, tag, type)) {
+            // The active element of the element's own document or shadow root
+            // (inside an iframe, that frame's document), whether or not the
+            // page or window is the one in the foreground.
+            const root = element.getRootNode && element.getRootNode();
+            state.focused = String(!!root && root.activeElement === element);
+        }
         return state;
+    }
+
+    // canTakeFocus: whether `focused` is carried on the element. A natively
+    // focusable element has tabIndex >= 0 (a, area, button, iframe, input,
+    // select, summary, textarea, ...), and one with a tabindex attribute can be
+    // focused by script even at -1. A contenteditable host is focusable; the
+    // attribute check keeps the editable region's non-focusable descendants
+    // (which are isContentEditable too) out. An input of type=hidden and a link
+    // without href never take focus; a disabled control is carried and reads
+    // "false".
+    function canTakeFocus(element, tag, type) {
+        if (element.hasAttribute('tabindex')) return true;
+        if (tag === 'input' && type === 'hidden') return false;
+        // tabIndex reads 0 on an <a> or <area> with no href, which cannot be focused.
+        if ((tag === 'a' || tag === 'area') && !element.hasAttribute('href')) return false;
+        if (typeof element.tabIndex === 'number' && element.tabIndex >= 0) return true;
+        return element.hasAttribute('contenteditable') && !!element.isContentEditable;
     }
 
     function computeInteractivity(element) {

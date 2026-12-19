@@ -472,3 +472,17 @@ func TestNodeStateAXWins(t *testing.T) {
 		t.Error("nodeState() with no state names should be nil")
 	}
 }
+
+// `focused` is the probe's alone: the AX tree's focus flag does not follow the
+// document-active-element rule, so it never adds or overrides the state.
+func TestNodeStateFocusedIsProbeOnly(t *testing.T) {
+	if got := nodeState(map[string]string{"focused": "false"}, map[string]string{"focused": "true"}); got["focused"] != "false" {
+		t.Errorf("probe false, AX true: focused = %q, want the probe's \"false\"", got["focused"])
+	}
+	if got := nodeState(map[string]string{"focused": "true"}, nil); got["focused"] != "true" {
+		t.Errorf("probe true: focused = %q, want \"true\"", got["focused"])
+	}
+	if got := nodeState(nil, map[string]string{"focused": "true"}); got != nil {
+		t.Errorf("AX alone must not add focused to a node the probe does not report it on, got %v", got)
+	}
+}
