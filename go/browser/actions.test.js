@@ -982,7 +982,9 @@ describe("__smBlurBySelector and __smBlurActive", () => {
         expect(__smBlurActive()).toBe(true);
         expect(document.activeElement).toBe(document.body);
         el.focus();
-        expect(__smBlurBySelector(el === document.body ? "body" : "html")).toBe("blurred");
+        expect(__smBlurBySelector(el === document.body ? "body" : "html")).toBe(
+          "blurred",
+        );
       } finally {
         el.removeAttribute("tabindex");
       }
