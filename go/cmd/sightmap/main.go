@@ -123,6 +123,7 @@ Commands:
   browser start [--headless] [--port N] [--url URL]   start Chrome session + sightmap server
   browser stop / status / navigate / eval             session management
   browser click / fill / hover / keypress / scroll     interact with page elements
+  browser focus / blur                                 move keyboard focus to / off an element
   browser drag / wait-for / dialog                     more interactions
   browser tabs list/new/close/resize                   tab management
 

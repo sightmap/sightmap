@@ -134,7 +134,7 @@ sightmap browser expect --url /my-issues/assigned
 
 ### `browser focus` and `browser blur`
 
-`focus` gives one element keyboard focus without a click or a key, in whichever frame holds it, scrolling it into view first. Afterwards it is its document's `document.activeElement`, so `expect --focused` reads it. It takes an ID or a component query and echoes `focused TARGET` to stderr.
+`focus` gives one element keyboard focus without a click or a key, in whichever frame holds it, scrolling it into view first. Afterwards it is its document's `document.activeElement`, so `expect --focused` reads it. It takes an ID or a component query and echoes `focused TARGET` to stderr. When focus did not land (the element has no `tabindex`, is disabled, or is hidden), it says `TARGET could not take focus` and exits non-zero. `keypress` and `keys --focus` stay lenient: they focus the element as a convenience and send the keys either way.
 
 `blur` takes focus away. With a target, it blurs that element only if it is the focused element of its own document (or shadow root); otherwise it does nothing, says `TARGET does not have focus: nothing to blur` on stderr and exits `0`, so it cannot disturb the element that does hold focus. With no target it blurs whatever element of the top document is focused (an iframe that holds focus counts as that element). Afterwards the document's active element is its `body`.
 

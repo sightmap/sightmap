@@ -466,14 +466,18 @@ function __smScrollIntoViewBySelector(sel) {
   } catch (_) {}
 }
 
-// __smFocusBySelector gives the element keyboard focus (and reports whether it
-// exists), for a keypress that should land on it without a click.
+// __smFocusBySelector gives the element keyboard focus, for a keypress that
+// should land on it without a click. It reports "focused" when the element is
+// its own document's or shadow root's active element afterwards, "not-focused"
+// when focus() did nothing (no tabindex, disabled, hidden) and "missing" when
+// no element matches.
 function __smFocusBySelector(sel) {
   const el = __smDeepQuery(document, sel);
-  if (!el) return false;
+  if (!el) return "missing";
   el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   if (typeof el.focus === "function") el.focus();
-  return true;
+  const root = el.getRootNode();
+  return root && root.activeElement === el ? "focused" : "not-focused";
 }
 
 // __smBlurDeep blurs el, or the element deep inside its open shadow roots that

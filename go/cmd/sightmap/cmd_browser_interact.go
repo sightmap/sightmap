@@ -281,10 +281,14 @@ func runFocus(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := browser.Focus(ctx, conn, node); err != nil {
+	landed, err := browser.FocusLanded(ctx, conn, node)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "focused %s\n", fs.Arg(0))
+	if !landed {
+		return fmt.Errorf("%s could not take focus", actionLabel(fs.Arg(0), node))
+	}
+	fmt.Fprintf(os.Stderr, "focused %s\n", actionLabel(fs.Arg(0), node))
 	return settleAfter(ctx, conn, *settle)
 }
 
@@ -335,9 +339,9 @@ func runBlur(args []string) error {
 		return err
 	}
 	if blurred {
-		fmt.Fprintf(os.Stderr, "blurred %s\n", fs.Arg(0))
+		fmt.Fprintf(os.Stderr, "blurred %s\n", actionLabel(fs.Arg(0), node))
 	} else {
-		fmt.Fprintf(os.Stderr, "%s does not have focus: nothing to blur\n", fs.Arg(0))
+		fmt.Fprintf(os.Stderr, "%s does not have focus: nothing to blur\n", actionLabel(fs.Arg(0), node))
 	}
 	return settleAfter(ctx, conn, *settle)
 }

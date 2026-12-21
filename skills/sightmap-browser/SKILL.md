@@ -171,7 +171,7 @@ probe ID from snapshot output **or** a component query (see below):
 | `sightmap browser click 'ComponentQuery'` | Click element by sightmap identity (preferred on dynamic pages) |
 | `sightmap browser fill [--clear] <id-or-query> "text"` | Replace an input's value by typing (date/time/color/range inputs are set, not typed). Errors if the value doesn't stick or the old text was kept — retry with `--clear` (see gotchas). |
 | `sightmap browser hover <id-or-query>` | Move the pointer over an element, reaching it the way `click` does (scrolled into view, hit-tested): for controls that show only on `:hover` |
-| `sightmap browser focus <id-or-query>` | Give an element keyboard focus without a click or a key (in whichever frame holds it); it is then `document.activeElement` |
+| `sightmap browser focus <id-or-query>` | Give an element keyboard focus without a click or a key (in whichever frame holds it); it is then `document.activeElement`. Exits non-zero (`TARGET could not take focus`) when focus did not land: no `tabindex`, disabled, hidden |
 | `sightmap browser blur [<id-or-query>]` | Take focus off the element if it has it (otherwise do nothing, exit 0, say so); with no target, off whatever is focused. The body holds focus afterwards |
 | `sightmap browser keypress Enter [<id-or-query>]` | Press a key, or a Playwright-style chord (see [Keyboard](#keyboard)); with a target, focus it first (in whichever frame holds it) |
 | `sightmap browser keys g m` | Press a sequence of keys or chords in one call; `--type TEXT` (repeatable) types text at its place among the keys: `keys f --type Labels Enter --type Bug Enter`; `--focus QUERY` focuses a component first |

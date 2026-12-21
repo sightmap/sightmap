@@ -42,12 +42,13 @@ const focusSite = `<!doctype html><title>focus</title><body>
 <input data-component="Note" id="note">
 <input data-component="Title" id="title">
 <button data-component="Save" id="save">Save</button>
+<button data-component="Off" id="off" disabled>Off</button>
 </body>`
 
 // Real Chrome: focus puts focus on the element, blur takes it off only when it
 // has it, and with no target blurs whatever is focused.
 func TestFocusAndBlur(t *testing.T) {
-	s := newE2ESession(t, staticSite(focusSite), corpusOf("Note", "Title", "Save"))
+	s := newE2ESession(t, staticSite(focusSite), corpusOf("Note", "Title", "Save", "Off"))
 	active := func() string {
 		return strings.Trim(s.eval(`document.activeElement.id || document.activeElement.tagName`), `"`)
 	}
@@ -105,6 +106,18 @@ func TestFocusAndBlur(t *testing.T) {
 	}
 	if got := active(); got != "BODY" {
 		t.Errorf("after blur with no target: active element = %q, want BODY", got)
+	}
+
+	// A target that cannot take focus (disabled) is an error too, and focus
+	// stays where it was; the internal Focus used by keypress stays lenient.
+	if _, _, err := s.run(runFocus, "Title"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.run(runFocus, "Off"); err == nil || !strings.Contains(err.Error(), "Off") || !strings.Contains(err.Error(), "could not take focus") {
+		t.Errorf("focus of a disabled button: err=%v, want %q", err, "Off ... could not take focus")
+	}
+	if got := active(); got != "title" {
+		t.Errorf("after a focus that did not land: active element = %q, want title", got)
 	}
 
 	// A target the page lacks is an error.

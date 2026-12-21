@@ -96,6 +96,60 @@ func TestFocusAndBlurActions_Chrome(t *testing.T) {
 	}
 }
 
+// TestFocusLanded_Chrome: FocusLanded reports whether the element took focus,
+// where Focus stays quiet about an element that cannot.
+func TestFocusLanded_Chrome(t *testing.T) {
+	ctx, conn, _, _ := loadFrameFixture(t)
+	root, _ := extractFixture(t, ctx, conn)
+	top, same, nested := byDOMID(root, "top-btn"), byDOMID(root, "same-btn"), byDOMID(root, "nested-in")
+	html := func() *sightmap.ComponentNode {
+		var found *sightmap.ComponentNode
+		sightmap.Walk(root, func(n *sightmap.ComponentNode, _ int) bool {
+			if n.Element != nil && n.Element.Tag == "html" && found == nil {
+				found = n
+			}
+			return found == nil
+		})
+		return found
+	}()
+	if html == nil {
+		t.Fatal("the extraction has no <html> node")
+	}
+	topActive := func() string {
+		return evalString(t, ctx, conn, `document.activeElement.id || document.activeElement.tagName`)
+	}
+
+	// Controls in the page, a same-origin frame and a cross-origin nested frame.
+	for name, n := range map[string]*sightmap.ComponentNode{"top-btn": top, "same-btn": same, "nested-in": nested} {
+		if landed, err := FocusLanded(ctx, conn, n); err != nil || !landed {
+			t.Errorf("FocusLanded(%s) = %v, %v; want true, nil", name, landed, err)
+		}
+	}
+
+	// A disabled button exists but cannot take focus: not landed, no error, and
+	// the lenient Focus says nothing either.
+	evalString(t, ctx, conn, `(document.getElementById("top-btn").disabled = true, "")`)
+	if err := Focus(ctx, conn, top); err != nil {
+		t.Errorf("Focus of a disabled button = %v; want nil (lenient)", err)
+	}
+	if landed, err := FocusLanded(ctx, conn, top); err != nil || landed {
+		t.Errorf("FocusLanded(disabled top-btn) = %v, %v; want false, nil", landed, err)
+	}
+	// <html> has no tabindex, so focus() leaves the body as the active element.
+	if landed, err := FocusLanded(ctx, conn, html); err != nil || landed {
+		t.Errorf("FocusLanded(<html>) = %v, %v; want false, nil (active = %s)", landed, err, topActive())
+	}
+
+	// Once enabled it lands again.
+	evalString(t, ctx, conn, `(document.getElementById("top-btn").disabled = false, "")`)
+	if landed, err := FocusLanded(ctx, conn, top); err != nil || !landed {
+		t.Errorf("FocusLanded(re-enabled top-btn) = %v, %v; want true, nil", landed, err)
+	}
+	if got := topActive(); got != "top-btn" {
+		t.Errorf("active = %q, want top-btn", got)
+	}
+}
+
 // TestBlurBodyAndRoot_Chrome: the body is document.activeElement when nothing
 // is focused, but a page can also focus <body> or <html> itself (with a
 // tabindex), and Chrome then fires focus and blur events for it. Blur and

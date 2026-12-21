@@ -923,17 +923,35 @@ describe("__smFocusBySelector", () => {
     document.body.innerHTML = "";
   });
 
-  test("scrolls to and focuses the element, reporting that it exists", () => {
+  test("scrolls to and focuses the element, reporting that focus landed", () => {
     document.body.innerHTML = '<input id="in">';
     const el = document.getElementById("in");
     el.scrollIntoView = jest.fn();
-    expect(__smFocusBySelector("#in")).toBe(true);
+    expect(__smFocusBySelector("#in")).toBe("focused");
     expect(el.scrollIntoView).toHaveBeenCalled();
     expect(document.activeElement).toBe(el);
   });
 
-  test("returns false when nothing matches", () => {
-    expect(__smFocusBySelector("#missing")).toBe(false);
+  test("says not-focused when focus() did nothing", () => {
+    document.body.innerHTML = '<div id="plain"></div><input id="off" disabled>';
+    for (const id of ["plain", "off"]) {
+      document.getElementById(id).scrollIntoView = jest.fn();
+      expect(__smFocusBySelector("#" + id)).toBe("not-focused");
+    }
+  });
+
+  test("judges an element in a shadow root against that root", () => {
+    document.body.innerHTML = '<div id="host"></div>';
+    const root = document.getElementById("host").attachShadow({ mode: "open" });
+    root.innerHTML = '<button id="inner">x</button>';
+    const inner = root.getElementById("inner");
+    inner.scrollIntoView = jest.fn();
+    expect(__smFocusBySelector("#inner")).toBe("focused");
+    expect(root.activeElement).toBe(inner);
+  });
+
+  test("returns missing when nothing matches", () => {
+    expect(__smFocusBySelector("#missing")).toBe("missing");
   });
 });
 
