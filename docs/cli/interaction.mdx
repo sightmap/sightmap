@@ -545,7 +545,6 @@ When several rules match one request, the newest wins, so a check can layer a fa
 ```bash
 sightmap browser intercept add AddTodo --status 500
 sightmap browser intercept add ListTodos --delay 2000 --times 3
-sightmap browser intercept add AddTodo --status 500 --skip 1 --times 1
 sightmap browser intercept add --url '/api/search*' --method GET --body '{"results":[]}'
 sightmap browser intercept list
 ```
@@ -553,8 +552,19 @@ sightmap browser intercept list
 ```text
 icpt-1  AddTodo       POST /api/todos: answer 500 (33-byte body)      hits 0
 icpt-2  ListTodos     GET /api/todos: delay 2000ms, times 3 (3 left)  hits 0
-icpt-3  AddTodo       POST /api/todos: answer 500 (33-byte body), skip 1 (1 left), times 1 (1 left)  hits 0
-icpt-4  /api/search*  GET /api/search*: answer 200 (14-byte body)     hits 0
+icpt-3  /api/search*  GET /api/search*: answer 200 (14-byte body)     hits 0
+```
+
+To fail only the second `AddTodo`, clear the standing rule first: an older rule for the same request would otherwise fail the first one too.
+
+```bash
+sightmap browser intercept clear
+sightmap browser intercept add AddTodo --status 500 --skip 1 --times 1
+sightmap browser intercept list
+```
+
+```text
+icpt-4  AddTodo       POST /api/todos: answer 500 (33-byte body), skip 1 (1 left), times 1 (1 left)  hits 0
 ```
 
 `add` prints the id alone on stdout, so a script can keep it: `ID=$(sightmap browser intercept add AddTodo --abort)`. A name the corpus lacks is refused with the names it has:
