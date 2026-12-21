@@ -29,13 +29,18 @@
 //	Row[count>=2]                         // numeric: 10 >= 2
 //	Row[due<2026-01-01]                   // not numeric: compared as strings
 //
-// The ordering operators compare as numbers (strconv.ParseFloat after trimming
-// white space) when both the property value and the operand parse as numbers,
-// and as strings otherwise (so ISO dates order correctly); `i` lower-cases both
-// sides of a string comparison. A property the component does not carry never
-// satisfies an ordering, nor `=`, `^=` or `*=`. Only `!=` treats it as present
-// but empty: sightmap omits a property whose value is empty, so `[note!=""]`
-// is false for a row without `note` and `[note!=x]` is true for it.
+// The ordering operators compare as numbers when both the property value and
+// the operand (after trimming white space) are plain decimal numbers: an
+// integer or a decimal fraction, with an optional sign and exponent. Two
+// integers compare exactly (strconv.ParseInt, so integers above 2^53 stay
+// distinct); any other pair of numbers compares as floats (strconv.ParseFloat).
+// Anything else is a string, including "Inf", "NaN" and hex ("0x10", or the
+// hex float "0x1p4" that ParseFloat would read). Strings compare in string
+// order (so ISO dates order correctly); `i` lower-cases both sides of a string
+// comparison. A property the component does not carry never satisfies an
+// ordering, nor `=`, `^=` or `*=`. Only `!=` treats it as present but empty:
+// sightmap omits a property whose value is empty, so `[note!=""]` is false for
+// a row without `note` and `[note!=x]` is true for it.
 package compquery
 
 import (
@@ -43,6 +48,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sightmap/sightmap/go/sightmap"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -66,15 +72,15 @@ type Part struct {
 // Predicate is a single property constraint on a component.
 type Predicate struct {
 	Prop string
-	Op   string // one of Ops
+	Op   string // one of ops
 	Val  string
 	CI   bool // case-insensitive comparison
 }
 
-// Ops lists the predicate operators. The parser tries them in this order, so a
+// ops lists the predicate operators. The parser tries them in this order, so a
 // two-character operator is never read as its one-character prefix (">=" is not
 // ">" then "=").
-var Ops = []string{"^=", "*=", "!=", ">=", "<=", "=", ">", "<"}
+var ops = []string{"^=", "*=", "!=", ">=", "<=", "=", ">", "<"}
 
 // Match reports whether props satisfies the predicate. A missing property
 // matches nothing except `!=`, which reads it as the empty string (sightmap
@@ -106,10 +112,10 @@ func (pr Predicate) Match(props map[string]string) bool {
 }
 
 // ordered applies an ordering operator: as numbers when the raw property value
-// and operand both parse as numbers, otherwise as strings (a, b are the
-// already case-folded forms, used only for the string comparison). Two integers
-// compare exactly, since a float64 cannot tell apart integers above 2^53;
-// anything else numeric compares as floats.
+// and operand both are plain decimal numbers (see decimal), otherwise as
+// strings (a, b are the already case-folded forms, used only for the string
+// comparison). Two integers compare exactly, since a float64 cannot tell apart
+// integers above 2^53; anything else numeric compares as floats.
 func ordered(op, v, val, a, b string) bool {
 	var c int
 	v, val = strings.TrimSpace(v), strings.TrimSpace(val)
@@ -118,9 +124,9 @@ func ordered(op, v, val, a, b string) bool {
 			return orderHolds(op, cmp.Compare(m, n))
 		}
 	}
-	x, errx := strconv.ParseFloat(v, 64)
-	y, erry := strconv.ParseFloat(val, 64)
-	if errx == nil && erry == nil {
+	x, okx := parseDecimal(v)
+	y, oky := parseDecimal(val)
+	if okx && oky {
 		switch {
 		case x < y:
 			c = -1
@@ -133,6 +139,21 @@ func ordered(op, v, val, a, b string) bool {
 		c = strings.Compare(a, b)
 	}
 	return orderHolds(op, c)
+}
+
+// decimal matches a plain decimal number: an integer or a decimal fraction,
+// with an optional sign and exponent. strconv.ParseFloat alone is wider ("inf",
+// "nan", hex floats, underscores), and those must read as strings.
+var decimal = regexp.MustCompile(`^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
+
+// parseDecimal parses s as a plain decimal number. A value too large for a
+// float64 is not a number either.
+func parseDecimal(s string) (float64, bool) {
+	if !decimal.MatchString(s) {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	return f, err == nil
 }
 
 // orderHolds reports whether a comparison result c satisfies the ordering op.

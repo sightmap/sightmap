@@ -264,7 +264,7 @@ so nothing goes stale. Prefer queries on dynamic pages.
   properties** (not raw DOM attributes). Operators: `=` exact, `^=` prefix,
   `*=` substring, `!=` differs, and `>=` `<=` `>` `<` ordering, with an optional
   trailing ` i` for case-insensitive. Ordering is numeric when both sides are
-  numbers (`Row[count>=2]`) and string order otherwise (`Row[due<2026-01-01]`).
+  plain decimal numbers (`Row[count>=2]`; `Inf`, `NaN` and hex are not numbers) and string order otherwise (`Row[due<2026-01-01]`).
   An absent property satisfies none of them except `!=`, which reads it as empty:
   `Row[state_type!=canceled]` includes rows without `state_type`, and
   `Row[note!=""]` means "has a non-empty note".
@@ -354,6 +354,9 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
   only what the page copied.
 - `--prop NAME=` (nothing after `=`) says no match has `NAME`, and `NAME!=` that every match
   has it: a count badge that must not be shown is `--prop count=`.
+- `--prop NAME>=N` (and `<=`, `>`, `<`) is numeric-only: a value that is not a number
+  fails the condition. The orderings in a query (`Row[due<2026-01-01]`) fall back to
+  string order when a side is not a number.
 - `--prop` takes `=`, `^=`, `*=` (as in queries) and `!=`. `--url` compares the path only (no
   origin or query string; `*` globs), so fixture parameters like `?latency=0` don't matter;
   check a parameter that does matter with `--query NAME=VALUE` (`NAME=` absent, `!=` differs).

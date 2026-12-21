@@ -111,15 +111,15 @@ func (p *parser) parsePredicate() (Predicate, error) {
 }
 
 func (p *parser) parseOp() (string, error) {
-	// Ops lists the two-character operators before the one-character ones, so
+	// ops lists the two-character operators before the one-character ones, so
 	// the first that matches is the longest.
-	for _, op := range Ops {
+	for _, op := range ops {
 		if strings.HasPrefix(p.s[p.i:], op) {
 			p.i += len(op)
 			return op, nil
 		}
 	}
-	return "", fmt.Errorf("expected operator (%s) at position %d", strings.Join(Ops, ", "), p.i)
+	return "", fmt.Errorf("expected operator (%s) at position %d", strings.Join(ops, ", "), p.i)
 }
 
 func (p *parser) parseValue() (string, error) {

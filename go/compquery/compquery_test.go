@@ -182,15 +182,9 @@ func TestParseQuery_OpErrorListsOps(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	msg := err.Error()
-	list := msg[strings.Index(msg, "(")+1 : strings.Index(msg, ")")]
-	listed := map[string]bool{}
-	for _, op := range strings.Split(list, ", ") {
-		listed[op] = true
-	}
 	for _, op := range []string{"=", "^=", "*=", "!=", ">=", "<=", ">", "<"} {
-		if !listed[op] {
-			t.Errorf("error lists %q, missing %q: %v", list, op, err)
+		if !strings.Contains(err.Error(), op) {
+			t.Errorf("error does not list %q: %v", op, err)
 		}
 	}
 }
@@ -201,6 +195,8 @@ func TestPredicateOps(t *testing.T) {
 	props := map[string]string{
 		"state": "Done", "count": "10", "due": "2026-03-04", "name": "Bob",
 		"padded": " 7 ", "empty": "", "big": "9007199254740993",
+		"label": "Delivery", "sku": "12345",
+		"inf": "Inf", "-inf": "-Inf", "hex": "0x10", "hexfloat": "0x1p4", "nan": "NaN", "exp": "1e3", "frac": ".5",
 	}
 	p := func(prop, op, val string, ci bool) Predicate { return Predicate{Prop: prop, Op: op, Val: val, CI: ci} }
 	tests := []struct {
@@ -208,6 +204,16 @@ func TestPredicateOps(t *testing.T) {
 		pred Predicate
 		want bool
 	}{
+		// =, ^= and *= with the case flag
+		{"eq", p("label", "=", "Delivery", false), true},
+		{"eq case matters", p("label", "=", "delivery", false), false},
+		{"eq case folded", p("label", "=", "delivery", true), true},
+		{"prefix", p("label", "^=", "Del", false), true},
+		{"prefix case matters", p("label", "^=", "del", false), false},
+		{"prefix case folded", p("label", "^=", "del", true), true},
+		{"substring", p("label", "*=", "live", false), true},
+		{"eq number", p("sku", "=", "12345", false), true},
+		{"eq absent", p("missing", "=", "", false), false},
 		// !=
 		{"ne differs", p("state", "!=", "canceled", false), true},
 		{"ne same", p("state", "!=", "Done", false), false},
@@ -218,7 +224,7 @@ func TestPredicateOps(t *testing.T) {
 		{"ne present vs empty", p("state", "!=", "", false), true},
 		{"ne empty-valued vs empty", p("empty", "!=", "", false), false},
 		// numeric ordering: both sides parse
-		{"num ge", p("count", ">=", "2", false), true}, // as strings "10" < "2"
+		{"num ge", p("count", ">=", "2", false), true}, // numerically 10 >= 2; as strings "10" < "2" would be false
 		{"num ge equal", p("count", ">=", "10", false), true},
 		{"num ge float", p("count", ">=", "10.5", false), false},
 		{"num le", p("count", "<=", "9", false), false},
@@ -238,6 +244,19 @@ func TestPredicateOps(t *testing.T) {
 		{"int big lt", p("big", "<", "9007199254740993", false), false},
 		{"int big lt next", p("big", "<", "9007199254740994", false), true},
 		{"int big vs float falls back", p("big", ">", "9007199254740992.0", false), false},
+		// a number is a plain decimal: exponents and fractions count, Inf, NaN and hex do not
+		{"num exponent", p("exp", ">", "999", false), true},
+		{"num leading dot", p("frac", "<", "1", false), true},
+		{"num signed operand", p("count", ">=", "+10", false), true},
+		// Inf, NaN and hex are strings, though strconv.ParseFloat reads them as numbers.
+		// Each case names the answer string order gives and the one a float would.
+		{"Inf is a string", p("inf", ">=", "5", false), true},
+		{"-Inf is a string", p("-inf", ">", "-5", false), true}, // "-Inf" > "-5"; as floats false
+		{"NaN is a string", p("nan", ">", "5", false), true},    // "NaN" > "5"; as floats, NaN orders nothing
+		{"NaN equals itself as a string", p("nan", ">=", "NaN", false), true},
+		{"hex is a string", p("hex", "<", "5", false), true},            // "0x10" < "5"; as floats 16 < 5 is false
+		{"hex float is a string", p("hexfloat", "<", "5", false), true}, // "0x1p4" < "5"; ParseFloat reads it as 16
+		{"hex is a string, not 16", p("hex", ">", "1", false), false},   // "0x10" > "1" is false; as floats 16 > 1
 		// string ordering: one side is not a number
 		{"str lt date", p("due", "<", "2026-04-01", false), true},
 		{"str lt date false", p("due", "<", "2026-03-04", false), false},
@@ -269,29 +288,6 @@ func TestPredicateOps(t *testing.T) {
 				t.Errorf("%+v.Match = %v, want %v", tt.pred, got, tt.want)
 			}
 		})
-	}
-}
-
-func TestPredicateMatch(t *testing.T) {
-	props := map[string]string{"label": "Delivery", "sku": "12345"}
-	tests := []struct {
-		pred Predicate
-		want bool
-	}{
-		{Predicate{Prop: "label", Op: "=", Val: "Delivery"}, true},
-		{Predicate{Prop: "label", Op: "=", Val: "delivery"}, false},
-		{Predicate{Prop: "label", Op: "=", Val: "delivery", CI: true}, true},
-		{Predicate{Prop: "label", Op: "^=", Val: "Del"}, true},
-		{Predicate{Prop: "label", Op: "^=", Val: "del"}, false},
-		{Predicate{Prop: "label", Op: "^=", Val: "del", CI: true}, true},
-		{Predicate{Prop: "label", Op: "*=", Val: "live"}, true},
-		{Predicate{Prop: "sku", Op: "=", Val: "12345"}, true},
-		{Predicate{Prop: "missing", Op: "=", Val: ""}, false},
-	}
-	for _, tt := range tests {
-		if got := tt.pred.Match(props); got != tt.want {
-			t.Errorf("%+v.Match(%v) = %v, want %v", tt.pred, props, got, tt.want)
-		}
 	}
 }
 
