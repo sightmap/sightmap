@@ -504,10 +504,17 @@ without a hook inside the app, make the request misbehave from the driver:
 sightmap browser intercept add AddTodo --status 500          # answer 500; the server never sees it
 sightmap browser intercept add ListTodos --delay 2000        # hold 2 s, then let the real request through
 sightmap browser intercept add AddTodo --abort --times 1     # fail the next one at the network level
-sightmap browser intercept add ArchiveTodo --status 500 --skip 1 --times 1   # let the first call through, fail only the 2nd
 sightmap browser intercept add --url '/api/search*' --body '{"results":[]}'   # a route the corpus doesn't name
 sightmap browser intercept list      # rules, matches left, hits
 sightmap browser intercept clear     # all rules, or `clear ICPT-ID`
+```
+
+To fail only the second `AddTodo`, clear the standing rule first: an older rule
+for the same request would otherwise fail the first one too.
+
+```bash
+sightmap browser intercept clear
+sightmap browser intercept add AddTodo --status 500 --skip 1 --times 1   # let the first call through, fail only the 2nd
 ```
 
 `REQUEST` is a `requests:` name from the corpus; the rule applies to the traffic
@@ -516,7 +523,7 @@ that request matches (its route **and** method, so `AddTodo` does not touch
 navigation and new tabs, and last until `intercept clear`, the end of the
 session, or the `--times N` count runs out (counted after any `--skip N`, which lets
 the first N matches through untouched; an older rule for the same request still
-sees those). They apply to requests made *after*
+sees those, and an older rule's own skip is spent only by requests that reach it). They apply to requests made *after*
 `add` returns, so add the rule, then trigger the action. All three verbs are
 `browser run` steps, and `add` prints just the rule id on stdout.
 

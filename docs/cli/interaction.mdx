@@ -540,7 +540,7 @@ Effect flags for `add`. Give at least one:
 | `--times N` | Apply to the next N matching requests only, then stop (default: every one) |
 | `--skip N` | Let the first N matching requests through untouched, then apply the rule, with `--times M` to the following M. `--skip 1 --times 1` fails only the second call, as when an action and its undo are the same request |
 
-When several rules match one request, the newest wins, so a check can layer a fault over a standing delay and clear it again. A request a rule is skipping is handled as though that rule did not name it, so an older rule for the same request can still act on it. A CORS preflight is never intercepted.
+When several rules match one request, the newest wins, so a check can layer a fault over a standing delay and clear it again. A request a rule is skipping is handled as though that rule did not name it, so an older rule for the same request can still act on it. The reverse holds too: an older rule's skip is used up only by requests that reach it, so when a newer rule acts on a request, the older rule's skip is not spent on it. A CORS preflight is never intercepted.
 
 ```bash
 sightmap browser intercept add AddTodo --status 500
