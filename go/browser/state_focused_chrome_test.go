@@ -12,19 +12,21 @@ import (
 	"time"
 )
 
-const focusFixtureTop = `<!doctype html><html><body>
+const focusFixtureTop = `<!doctype html><html><body id="page">
 <button id="btn">Go</button>
 <button id="dis" disabled>Off</button>
 <input id="txt" type="text">
 <input id="hid" type="hidden" value="x">
+<input id="hidtab" type="hidden" tabindex="0" value="x">
 <a id="link" href="#x">link</a>
 <a id="nohref">no href</a>
 <div id="plain">plain</div>
 <div id="tab" tabindex="-1">tab</div>
-<div id="edit" contenteditable="true">edit <b id="edit-child">child</b></div>
+<div id="edit" contenteditable="true">edit <b id="edit-child">child</b> <div id="edit-nested" contenteditable="true">nested</div></div>
 <div id="noedit" contenteditable="false">not editable</div>
 <details><summary id="sum">more</summary>body</details>
 <div id="host"></div>
+<svg width="60" height="20"><a id="svglink" xlink:href="#x"><text y="10">s</text></a><a id="svgnone"><text y="18">n</text></a></svg>
 <iframe id="frame" src="/frame" width="300" height="80"></iframe>
 <script>
 const root = document.getElementById('host').attachShadow({mode: 'open'});
@@ -78,13 +80,20 @@ func TestFocusedState_Chrome(t *testing.T) {
 			}
 		}
 	}
-	all := []string{"btn", "dis", "txt", "hid", "link", "nohref", "plain", "tab", "edit", "edit-child", "noedit", "sum", "frame", "inner", "fin", "fbtn"}
+	all := []string{"btn", "dis", "txt", "hid", "link", "nohref", "plain", "tab", "edit", "edit-child", "noedit", "sum", "frame", "inner", "fin", "fbtn",
+		"host", "page", "hidtab", "edit-nested", "svglink", "svgnone"}
 
 	// Nothing focused: every focusable node carries "false", the rest carry nothing.
 	check("nothing focused", focused(all...), map[string]string{
 		"btn": "false", "dis": "false", "txt": "false", "link": "false", "tab": "false",
 		"edit": "false", "sum": "false", "frame": "false", "inner": "false", "fin": "false", "fbtn": "false",
 		"hid": "", "nohref": "", "plain": "", "edit-child": "", "noedit": "",
+		// A shadow host that holds no focus, and the body that is only the
+		// document's fallback active element, carry nothing; an input of
+		// type=hidden carries nothing even with a tabindex; a contenteditable
+		// inside an editing host is not a host; an SVG link is focusable with
+		// xlink:href alone, like an HTML one with href, and not without.
+		"host": "", "page": "", "hidtab": "", "edit-nested": "", "svglink": "false", "svgnone": "",
 	})
 
 	focus := func(expr string) {
@@ -105,10 +114,15 @@ func TestFocusedState_Chrome(t *testing.T) {
 	focus(`document.getElementById('dis').focus()`) // a disabled control cannot take focus
 	check("disabled", focused(all...), map[string]string{"dis": "false", "edit": "true"})
 
+	// An SVG link with xlink:href takes focus, so the probe must carry it.
+	focus(`document.getElementById('svglink').focus()`)
+	check("svg link focused", focused(all...), map[string]string{"svglink": "true", "edit": "false", "svgnone": ""})
+
 	// Focus inside a shadow root: the host is the document's active element, the
-	// button the shadow root's.
+	// button the shadow root's. The host could not take focus itself, but it is
+	// the active element, so it carries the state.
 	focus(`document.getElementById('host').shadowRoot.getElementById('inner').focus()`)
-	check("shadow", focused(all...), map[string]string{"inner": "true", "edit": "false"})
+	check("shadow", focused(all...), map[string]string{"host": "true", "inner": "true", "edit": "false", "svglink": "false"})
 
 	// Focus inside the frame: the input is its own document's active element, and
 	// the iframe element is the top document's.
@@ -117,7 +131,7 @@ func TestFocusedState_Chrome(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check("frame", focused(all...), map[string]string{"fin": "true", "fbtn": "false", "frame": "true", "inner": "false"})
+	check("frame", focused(all...), map[string]string{"fin": "true", "fbtn": "false", "frame": "true", "inner": "false", "host": ""})
 
 	// Back to nothing: focus leaves the frame and the page.
 	focus(`document.getElementById('frame').blur(); document.activeElement && document.activeElement.blur()`)

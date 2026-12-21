@@ -48,7 +48,7 @@ components:
 ### Semantics
 
 - **Meaning.** `focused` is `"true"` when the node is its document's (or shadow root's) active element, that is `element.getRootNode().activeElement === element`, and `"false"` otherwise. For an element in an iframe the reference is the iframe's own document, so a control that is focused inside its frame reads `"true"` whichever frame holds the page's focus. A shadow host whose descendant holds focus reads `"true"` for the host in its own tree and the descendant reads `"true"` in the shadow tree, as `activeElement` reports them.
-- **Which nodes carry it.** Only a node that can take focus: a natively focusable element (`button`, `a[href]`, `input` other than `type=hidden`, `select`, `textarea`, `summary`, `iframe`, and so on), an element with a `tabindex` attribute (including `-1`), or an element that is `contenteditable`. Any other node omits `focused`, as a node that cannot be checked omits `checked`. A disabled control can take no focus and reads `"false"`.
+- **Which nodes carry it.** Only a node that can take focus: a natively focusable element (`button`, `a[href]`, `input` other than `type=hidden`, `select`, `textarea`, `summary`, `iframe`, and so on), an element with a `tabindex` attribute (including `-1`), or an element that is `contenteditable`; and a shadow host whose descendant holds focus, which is its own tree's active element. Any other node omits `focused`, as a node that cannot be checked omits `checked`. The document's `body` and root element, which `activeElement` reports when nothing is focused, are such a node unless they can take focus themselves (a `tabindex`). A disabled control can take no focus and reads `"false"`.
 - **Current, not initial.** It reflects the focus at the moment of capture. It says nothing about `autofocus` markup or about whether the page or window is active: a document that is not in the foreground still has an active element.
 - **Same rules as the other names.** The value is `"true"` or `"false"`, an empty value is omitted, and `focused` is read only with `from: dom.state`, never merged into the node's attributes. It is withheld under `privacy: block` and retained under `mask`, as the other state names are.
 - **Offline.** A node captured without focus information omits `focused`; an offline consumer does not infer it.
@@ -57,8 +57,8 @@ components:
 
 A conforming SDK that observes a live page:
 
-- MUST carry `focused` on a node that can take focus, as defined above.
-- MUST NOT carry it on a node that cannot.
+- MUST carry `focused` on a node that can take focus or is its tree's active element (a shadow host), as defined above.
+- MUST NOT carry it on any other node.
 - MUST give `from: dom.state` with `path: focused` the carried value, and omit the property when the node does not carry it.
 
 A consumer that cannot observe focus (a static export, a platform without the concept) MAY omit `focused` everywhere. A validator MUST accept `focused` as a `dom.state` path.

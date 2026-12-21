@@ -40,6 +40,52 @@ describe("state.focused", () => {
     expect(f.t).toBe("true");
     expect(f.i).toBe("false");
   });
+
+  // A shadow host is its own tree's active element while a descendant holds
+  // focus, though it could not take focus itself: it carries the state then, and
+  // nothing otherwise.
+  test("carried on a shadow host that holds a descendant's focus", () => {
+    document.body.innerHTML =
+      '<div id="host"></div><button id="out">o</button>';
+    const root = document.getElementById("host").attachShadow({ mode: "open" });
+    root.innerHTML = '<button id="inner">in</button>';
+    let f = focusedOf();
+    expect(f.host).toBeUndefined();
+    expect(f.out).toBe("false");
+    root.getElementById("inner").focus();
+    f = focusedOf();
+    expect(f.host).toBe("true");
+    expect(f.inner).toBe("true");
+    expect(f.out).toBe("false");
+  });
+
+  test("the fallback body carries nothing, an explicitly focused one does", () => {
+    document.body.id = "page";
+    document.body.innerHTML = '<button id="b">x</button>';
+    expect(focusedOf().page).toBeUndefined();
+    document.body.setAttribute("tabindex", "-1");
+    document.body.focus();
+    expect(focusedOf().page).toBe("true");
+    document.body.removeAttribute("tabindex");
+    document.body.removeAttribute("id");
+  });
+
+  test("an input of type=hidden never carries it, even with a tabindex", () => {
+    document.body.innerHTML =
+      '<input id="h1" type="hidden" tabindex="0"><input id="h2" type="hidden">';
+    const f = focusedOf();
+    expect(f.h1).toBeUndefined();
+    expect(f.h2).toBeUndefined();
+  });
+
+  test("an SVG link with only xlink:href carries it", () => {
+    document.body.innerHTML =
+      '<svg xmlns:xlink="http://www.w3.org/1999/xlink">' +
+      '<a id="xl" xlink:href="#x"></a><a id="none"></a></svg>';
+    const f = focusedOf();
+    expect(f.xl).toBe("false");
+    expect(f.none).toBeUndefined();
+  });
 });
 
 describe("computeCompProps node cap", () => {
