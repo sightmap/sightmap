@@ -198,9 +198,10 @@ func (r *propResolver) resolveExtract(node *sightmap.ComponentNode, e sightmap.E
 		if v := node.State[e.Path]; v != "" {
 			return found(refine(e, v))
 		}
-		if e.Path == "focused" {
-			// New with SEP-0028, so no older tree holds it, and the accessibility
-			// layer's focus flag is not the same fact (see extract.nodeState).
+		if e.Path == sightmap.StateFocused {
+			// The accessibility layer's focus flag is a different fact from the
+			// probe's (see extract.nodeState), so an absent probe value stays
+			// absent instead of falling back to it.
 			return unresolved
 		}
 		return found(refine(e, node.Properties[e.Path]))

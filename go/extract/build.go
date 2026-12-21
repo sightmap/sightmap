@@ -156,7 +156,7 @@ func nodeState(probe, ax map[string]string) map[string]string {
 	}
 	for _, name := range sightmap.StateNames {
 		set(name, probe[name])
-		if name != "focused" {
+		if name != sightmap.StateFocused {
 			set(name, ax[name])
 		}
 	}
