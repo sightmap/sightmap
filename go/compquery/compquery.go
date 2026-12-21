@@ -39,6 +39,7 @@
 package compquery
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"github.com/sightmap/sightmap/go/sightmap"
@@ -106,11 +107,19 @@ func (pr Predicate) Match(props map[string]string) bool {
 
 // ordered applies an ordering operator: as numbers when the raw property value
 // and operand both parse as numbers, otherwise as strings (a, b are the
-// already case-folded forms, used only for the string comparison).
+// already case-folded forms, used only for the string comparison). Two integers
+// compare exactly, since a float64 cannot tell apart integers above 2^53;
+// anything else numeric compares as floats.
 func ordered(op, v, val, a, b string) bool {
 	var c int
-	x, errx := strconv.ParseFloat(strings.TrimSpace(v), 64)
-	y, erry := strconv.ParseFloat(strings.TrimSpace(val), 64)
+	v, val = strings.TrimSpace(v), strings.TrimSpace(val)
+	if m, errm := strconv.ParseInt(v, 10, 64); errm == nil {
+		if n, errn := strconv.ParseInt(val, 10, 64); errn == nil {
+			return orderHolds(op, cmp.Compare(m, n))
+		}
+	}
+	x, errx := strconv.ParseFloat(v, 64)
+	y, erry := strconv.ParseFloat(val, 64)
 	if errx == nil && erry == nil {
 		switch {
 		case x < y:
@@ -123,6 +132,11 @@ func ordered(op, v, val, a, b string) bool {
 	} else {
 		c = strings.Compare(a, b)
 	}
+	return orderHolds(op, c)
+}
+
+// orderHolds reports whether a comparison result c satisfies the ordering op.
+func orderHolds(op string, c int) bool {
 	switch op {
 	case ">=":
 		return c >= 0

@@ -200,7 +200,7 @@ func TestParseQuery_OpErrorListsOps(t *testing.T) {
 func TestPredicateOps(t *testing.T) {
 	props := map[string]string{
 		"state": "Done", "count": "10", "due": "2026-03-04", "name": "Bob",
-		"padded": " 7 ", "empty": "",
+		"padded": " 7 ", "empty": "", "big": "9007199254740993",
 	}
 	p := func(prop, op, val string, ci bool) Predicate { return Predicate{Prop: prop, Op: op, Val: val, CI: ci} }
 	tests := []struct {
@@ -231,6 +231,13 @@ func TestPredicateOps(t *testing.T) {
 		{"num trims the operand", p("count", "<=", " 10 ", false), true},
 		{"num negative operand", p("count", ">", "-3", false), true},
 		{"num ignores i", p("count", ">=", "2", true), true},
+		// integers compare exactly: a float64 cannot tell these apart (2^53 + 1)
+		{"int big gt", p("big", ">", "9007199254740992", false), true},
+		{"int big le", p("big", "<=", "9007199254740992", false), false},
+		{"int big ge", p("big", ">=", "9007199254740993", false), true},
+		{"int big lt", p("big", "<", "9007199254740993", false), false},
+		{"int big lt next", p("big", "<", "9007199254740994", false), true},
+		{"int big vs float falls back", p("big", ">", "9007199254740992.0", false), false},
 		// string ordering: one side is not a number
 		{"str lt date", p("due", "<", "2026-04-01", false), true},
 		{"str lt date false", p("due", "<", "2026-03-04", false), false},
