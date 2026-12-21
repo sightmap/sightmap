@@ -304,7 +304,7 @@ func runGet(args []string) error {
 	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir")
-	propsFlag := fs.String("props", "", "Comma-separated properties to print (default: all, with text cut to 80 characters; 'text', 'visible', 'focused', 'value', 'style:CSS-PROPERTY' and the box work too)")
+	propsFlag := fs.String("props", "", "Comma-separated properties to print (default: all, with text cut to 80 characters; 'text', 'visible', 'focused', 'value', 'style:CSS-PROPERTY' and the box work too; 'Component.property', like 'Row.group', reads the nearest enclosing component of that name)")
 	countFlag := fs.Bool("count", false, "Print only how many components match")
 	limitFlag := fs.Int("limit", 25, "Print at most N matches (0 = all); the rest are counted")
 	asFlag := fs.String("as", "", "In a `run` script: keep the value as $NAME for later steps (needs --count, or one match and one --props field; for `get clipboard`, the clipboard text)")
@@ -570,7 +570,7 @@ func runExpect(args []string) error {
 	forMs := fs.Int("for", 0, "The conditions hold at once and keep holding for this many ms (a state that must not change yet)")
 	notBeforeMs := fs.Int("not-before", 0, "The conditions must not hold until this many ms have passed, then hold by --timeout-ms (a delay)")
 	var propConds, textConds, noTextConds, queryConds multiFlag
-	fs.Var(&propConds, "prop", "NAME=VALUE (also NAME^=prefix, NAME*=substring, NAME!=value; NAME= absent, NAME!= present; numbers: NAME>=N, NAME<N, NAME=N~T): every match's property, box (left, top, width, height, right, bottom) or computed style (style:CSS-PROPERTY; = and != compare colours, numbers and font weights by meaning) (repeatable)")
+	fs.Var(&propConds, "prop", "NAME=VALUE (also NAME^=prefix, NAME*=substring, NAME!=value; NAME= absent, NAME!= present; numbers: NAME>=N, NAME<N, NAME=N~T): every match's property, box (left, top, width, height, right, bottom) or computed style (style:CSS-PROPERTY; = and != compare colours, numbers and font weights by meaning), or a property of the nearest enclosing component (Row.group) (repeatable)")
 	fs.Var(&textConds, "text", "Substring of the component's text (repeatable)")
 	fs.Var(&noTextConds, "no-text", "A substring no match's text contains (repeatable)")
 	fs.Var(&queryConds, "query", "NAME=VALUE: the page URL's query parameter equals VALUE; NAME= means absent, NAME!=VALUE differs (repeatable)")

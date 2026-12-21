@@ -354,7 +354,10 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
   only what the page copied.
 - `Component.property` (`--props Row.group`, `--prop Row.group=todo`) reads a property of the nearest enclosing
   component of that name, so one query can sample a deeper component together with its row; an ancestor that is
-  missing, or lacks the property, reads as absent.
+  missing, or lacks the property, reads as absent. `Row.group` on a `Row` itself reads absent: only ancestors
+  count, not the match. It is the *nearest* `Row`, whereas a query's ancestor part (`Row[group=x] Icon`) matches
+  any enclosing `Row`: with nested same-name components, a query on an ancestor can match a row that sits
+  inside another row.
 - `--prop NAME=` (nothing after `=`) says no match has `NAME`, and `NAME!=` that every match
   has it: a count badge that must not be shown is `--prop count=`.
 - `--prop NAME>=N` (and `<=`, `>`, `<`) is numeric-only: a value that is not a number

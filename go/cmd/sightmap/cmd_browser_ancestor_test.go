@@ -79,10 +79,18 @@ func TestAncestorFields(t *testing.T) {
 	if want := map[string]string{"Row.group": "done", "Row.id": "r2"}; !reflect.DeepEqual(row, want) {
 		t.Errorf("watch row = %v", row)
 	}
-	// A query's own ancestor part and the field agree on which row a match is in.
+	// A query's own ancestor part and the field agree on which row a match is in,
+	// for rows that are not nested.
 	q2, _ := compquery.ParseQuery("Row[group=done] Icon")
 	if n := ex.state(q2).Nodes; len(n) != 1 || got(n[0], "Row.id") != "r2" {
 		t.Errorf("Row[group=done] Icon: %+v", n)
+	}
+	// With nested rows they differ, by design: the field is the nearest Row, the
+	// query's ancestor part matches any enclosing Row. The icon in `inner` reads
+	// Row.group = inner and is also matched by Row[group=outer] Icon.
+	q3, _ := compquery.ParseQuery("Row[group=outer] Icon")
+	if n := ex.state(q3).Nodes; len(n) != 1 || got(n[0], "Row.group") != "inner" {
+		t.Errorf("Row[group=outer] Icon: %+v", n)
 	}
 }
 
@@ -136,5 +144,45 @@ func TestAncestorsStopAtAFrame(t *testing.T) {
 	}
 	if !reflect.DeepEqual(names, []string{"FrameDoc"}) {
 		t.Errorf("ancestors = %v, want only the frame's document", names)
+	}
+}
+
+// `expect --prop Component.property=VALUE` judges every match by the property
+// of its nearest enclosing component of that name, through the same predicates
+// as any other --prop: an absent ancestor or property reads as absent.
+func TestPropConditionAncestorField(t *testing.T) {
+	icon := componentState{
+		Component: "Icon",
+		Ancestors: []ancestorState{
+			{Component: "Row", Props: map[string]string{"group": "todo", "rank": "3"}},
+			{Component: "row_item", Props: map[string]string{"kind": "plain"}},
+		},
+	}
+	st := &pageState{Nodes: []componentState{icon}}
+	for _, tc := range []struct {
+		spec string
+		want bool
+	}{
+		{"Row.group=todo", true},
+		{"Row.group=done", false},
+		{"Row.group!=done", true},
+		{"Row.group^=to", true},
+		{"Row.rank>=3", true},
+		{"Row.rank>3", false},
+		{"Row.nope=", true},   // absent
+		{"Row.group!=", true}, // present
+		{"Missing.group=todo", false},
+		{"Missing.group!=todo", true},
+		{"row_item.kind=plain", true},
+	} {
+		t.Run(tc.spec, func(t *testing.T) {
+			cond, err := propCondition("Icon", tc.spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cond.ok(st); got != tc.want {
+				t.Errorf("--prop %s = %v, want %v", tc.spec, got, tc.want)
+			}
+		})
 	}
 }

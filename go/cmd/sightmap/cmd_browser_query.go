@@ -165,12 +165,11 @@ func (p *matchedPage) ancestorsOf(n *sightmap.ComponentNode) []ancestorState {
 		}
 		walk(p.root)
 	}
+	if n.IsFrameRoot() {
+		return nil
+	}
 	var out []ancestorState
-	for cur := n; cur != nil && !cur.IsFrameRoot(); {
-		cur = p.parents[cur]
-		if cur == nil {
-			break
-		}
+	for cur := p.parents[n]; cur != nil; cur = p.parents[cur] {
 		if m := p.matches[cur]; m != nil {
 			out = append(out, ancestorState{Component: m.Name, Props: p.props[cur.Id]})
 		}
