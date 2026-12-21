@@ -973,6 +973,29 @@ describe("__smBlurBySelector and __smBlurActive", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  test("blurs a body or root element the page focused explicitly", () => {
+    for (const el of [document.body, document.documentElement]) {
+      el.setAttribute("tabindex", "0");
+      try {
+        el.focus();
+        expect(document.activeElement).toBe(el);
+        expect(__smBlurActive()).toBe(true);
+        expect(document.activeElement).toBe(document.body);
+        el.focus();
+        expect(__smBlurBySelector(el === document.body ? "body" : "html")).toBe("blurred");
+      } finally {
+        el.removeAttribute("tabindex");
+      }
+    }
+  });
+
+  test("the body as the activeElement fallback is not a focused element", () => {
+    document.body.innerHTML = '<input id="a">';
+    expect(document.activeElement).toBe(document.body);
+    expect(__smBlurBySelector("body")).toBe("not-focused");
+    expect(__smBlurActive()).toBe(false);
+  });
+
   test("__smBlurActive blurs whatever is focused, and says when nothing was", () => {
     document.body.innerHTML = '<input id="a">';
     expect(__smBlurActive()).toBe(false);

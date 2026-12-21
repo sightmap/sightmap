@@ -3,7 +3,12 @@ package browser
 // Real-Chrome test of the Focus, Blur and BlurActive actions.
 // Opt-in: SIGHTMAP_CHROME_E2E=1 (uses FindChrome, or SIGHTMAP_CHROME).
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+
+	"github.com/sightmap/sightmap/go/sightmap"
+)
 
 // TestFocusAndBlurActions_Chrome: Focus makes the element its document's active
 // element in whichever frame holds it, Blur takes it off only when it is the
@@ -88,5 +93,92 @@ func TestFocusAndBlurActions_Chrome(t *testing.T) {
 	}
 	if got := topActive(); got != "BODY" {
 		t.Errorf("after BlurActive: active = %q, want BODY", got)
+	}
+}
+
+// TestBlurBodyAndRoot_Chrome: the body is document.activeElement when nothing
+// is focused, but a page can also focus <body> or <html> itself (with a
+// tabindex), and Chrome then fires focus and blur events for it. Blur and
+// BlurActive take focus off the element that was explicitly focused, and say
+// nothing was focused when the body is only the fallback.
+func TestBlurBodyAndRoot_Chrome(t *testing.T) {
+	ctx, conn, _, _ := loadFrameFixture(t)
+	// A session emulates page focus (the collector does the same); without it a
+	// headless page is unfocused and focusing the body is a no-op.
+	if _, err := conn.call(ctx, "Emulation.setFocusEmulationEnabled", map[string]interface{}{"enabled": true}); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := extractFixture(t, ctx, conn)
+	byTag := func(tag string) *sightmap.ComponentNode {
+		var found *sightmap.ComponentNode
+		sightmap.Walk(root, func(n *sightmap.ComponentNode, _ int) bool {
+			if n.Element != nil && n.Element.Tag == tag && found == nil {
+				found = n
+			}
+			return found == nil
+		})
+		if found == nil {
+			t.Fatalf("the extraction has no <%s> node", tag)
+		}
+		return found
+	}
+	eval := func(expr string) string { return evalString(t, ctx, conn, expr) }
+	active := func() string { return eval(`document.activeElement.tagName`) }
+	// Count the focus and blur events each of the two elements gets.
+	eval(`(window.__ev = {}, ["body", "documentElement"].forEach(function (k) {
+		var el = document[k];
+		["focus", "blur"].forEach(function (type) {
+			el.addEventListener(type, function () { window.__ev[k + ":" + type] = (window.__ev[k + ":" + type] || 0) + 1 });
+		});
+	}), "")`)
+	events := func() string { return eval(`JSON.stringify(window.__ev)`) }
+	body, html := byTag("body"), byTag("html")
+
+	// Nothing focused: the body is only the fallback, so there is nothing to blur.
+	if got := active(); got != "BODY" {
+		t.Fatalf("before any focus: active = %q, want BODY", got)
+	}
+	if blurred, err := Blur(ctx, conn, body); err != nil || blurred {
+		t.Errorf("Blur(body) as the fallback = %v, %v; want false, nil", blurred, err)
+	}
+	if blurred, err := BlurActive(ctx, conn); err != nil || blurred {
+		t.Errorf("BlurActive with only the fallback body = %v, %v; want false, nil", blurred, err)
+	}
+	if got := events(); got != "{}" {
+		t.Errorf("blurring the fallback body fired events: %s", got)
+	}
+
+	for _, c := range []struct {
+		name, tag, key string
+		node           *sightmap.ComponentNode
+		viaActive      bool
+	}{
+		{"body", "BODY", "body", body, false},
+		{"body, no target", "BODY", "body", body, true},
+		{"html", "HTML", "documentElement", html, false},
+		{"html, no target", "HTML", "documentElement", html, true},
+	} {
+		el := "document." + c.key
+		eval(fmt.Sprintf(`(%s.setAttribute("tabindex", "0"), %s.focus(), window.__ev = {}, "")`, el, el))
+		if got := active(); got != c.tag {
+			t.Fatalf("%s: after focusing it, active = %q, want %s", c.name, got, c.tag)
+		}
+		var blurred bool
+		var err error
+		if c.viaActive {
+			blurred, err = BlurActive(ctx, conn)
+		} else {
+			blurred, err = Blur(ctx, conn, c.node)
+		}
+		if err != nil || !blurred {
+			t.Errorf("%s: blur of the explicitly focused element = %v, %v; want true, nil", c.name, blurred, err)
+		}
+		if got, want := events(), fmt.Sprintf(`{"%s:blur":1}`, c.key); got != want {
+			t.Errorf("%s: events after the blur = %s, want %s", c.name, got, want)
+		}
+		if got := active(); got != "BODY" {
+			t.Errorf("%s: after the blur, active = %q, want the BODY fallback", c.name, got)
+		}
+		eval(fmt.Sprintf(`(%s.removeAttribute("tabindex"), "")`, el))
 	}
 }

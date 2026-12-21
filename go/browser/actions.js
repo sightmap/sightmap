@@ -477,12 +477,29 @@ function __smFocusBySelector(sel) {
 }
 
 // __smBlurDeep blurs el, or the element deep inside its open shadow roots that
-// holds the focus when el is only the host the document reports.
+// holds the focus when el is only the host the document reports, and reports
+// whether anything was blurred. The body is also what document.activeElement
+// answers when nothing is focused, and blurring it then does nothing, so for
+// the body and the root element the answer is whether a blur event fired: it
+// does when the page explicitly focused one (a tabindex on it), not otherwise.
 function __smBlurDeep(el) {
   while (el.shadowRoot && el.shadowRoot.activeElement) {
     el = el.shadowRoot.activeElement;
   }
-  if (typeof el.blur === "function") el.blur();
+  if (typeof el.blur !== "function") return false;
+  const doc = el.ownerDocument;
+  if (el !== doc.body && el !== doc.documentElement) {
+    el.blur();
+    return true;
+  }
+  let fired = false;
+  const onBlur = () => {
+    fired = true;
+  };
+  el.addEventListener("blur", onBlur);
+  el.blur();
+  el.removeEventListener("blur", onBlur);
+  return fired;
 }
 
 // __smBlurBySelector moves focus off the element, but only when it is the
@@ -493,18 +510,14 @@ function __smBlurBySelector(sel) {
   if (!el) return "missing";
   const root = el.getRootNode();
   if (!root || root.activeElement !== el) return "not-focused";
-  __smBlurDeep(el);
-  return "blurred";
+  return __smBlurDeep(el) ? "blurred" : "not-focused";
 }
 
 // __smBlurActive blurs whatever element of this document is focused, and
-// reports whether there was one (the body is what holds focus otherwise).
+// reports whether there was one (the body holds focus otherwise).
 function __smBlurActive() {
   const el = document.activeElement;
-  if (!el || el === document.body || el === document.documentElement)
-    return false;
-  __smBlurDeep(el);
-  return true;
+  return el ? __smBlurDeep(el) : false;
 }
 
 function __smSelectorExists(sel) {
