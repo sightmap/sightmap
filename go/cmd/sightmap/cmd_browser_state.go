@@ -505,17 +505,12 @@ func field(n componentState, name string) (string, bool) {
 	return "", false
 }
 
-// ancestorField splits `Component.property`: a component name (capitalised, as
-// corpus components are) and a property of it.
+// ancestorField splits `Component.property`: a component name, by the rules a
+// component query uses (so a lowercase corpus name works), and a property of it.
 func ancestorField(name string) (comp, prop string, ok bool) {
 	comp, prop, ok = strings.Cut(name, ".")
-	if !ok || prop == "" || comp == "" || comp[0] < 'A' || comp[0] > 'Z' {
+	if !ok || prop == "" || !compquery.IsName(comp) {
 		return "", "", false
-	}
-	for _, r := range comp {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_') {
-			return "", "", false
-		}
 	}
 	return comp, prop, true
 }

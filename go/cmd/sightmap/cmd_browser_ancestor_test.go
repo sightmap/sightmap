@@ -66,8 +66,8 @@ func TestAncestorFields(t *testing.T) {
 		t.Errorf("the nearest row answers: %q", g)
 	}
 	// An ancestor that isn't there, a property it doesn't have and a name that
-	// isn't a component are absent, not empty.
-	for _, f := range []string{"Chip.group", "Missing.group", "Row.nope", "text.x"} {
+	// isn't a component name are absent, not empty.
+	for _, f := range []string{"Chip.group", "Missing.group", "Row.nope", "text.x", "style:color.x", ".group", "Row."} {
 		if g := got(st.Nodes[0], f); g != "(absent)" {
 			t.Errorf("%s = %q, want absent", f, g)
 		}
@@ -83,6 +83,38 @@ func TestAncestorFields(t *testing.T) {
 	q2, _ := compquery.ParseQuery("Row[group=done] Icon")
 	if n := ex.state(q2).Nodes; len(n) != 1 || got(n[0], "Row.id") != "r2" {
 		t.Errorf("Row[group=done] Icon: %+v", n)
+	}
+}
+
+// The corpus allows lowercase component names, and a query matches them
+// (`row Icon`), so `row.group` is an ancestor field too, not an absent field.
+func TestAncestorFieldsLowercaseNames(t *testing.T) {
+	icon := &sightmap.ComponentNode{Id: "11", IsVisible: true}
+	row := &sightmap.ComponentNode{Id: "10", Children: []*sightmap.ComponentNode{icon}}
+	root := &sightmap.ComponentNode{Id: "1", Children: []*sightmap.ComponentNode{row}}
+	ex := &extraction{page: &matchedPage{
+		root: root,
+		matches: map[*sightmap.ComponentNode]*sightmap.ComponentMatch{
+			row: {Name: "row"}, icon: {Name: "icon"},
+		},
+		props: map[string]map[string]string{"10": {"group": "todo"}},
+	}}
+	q, err := compquery.ParseQuery("row icon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := ex.state(q).Nodes
+	if len(nodes) != 1 {
+		t.Fatalf("row icon matched %d", len(nodes))
+	}
+	if v, ok := field(nodes[0], "row.group"); !ok || v != "todo" {
+		t.Errorf("row.group = %q, %v", v, ok)
+	}
+	if v, ok := field(nodes[0], "Row.group"); ok {
+		t.Errorf("Row.group = %q, but component names are case-sensitive", v)
+	}
+	if row := watchRow(nodes[0], []string{"row.group"}); !reflect.DeepEqual(row, map[string]string{"row.group": "todo"}) {
+		t.Errorf("watch row = %v", row)
 	}
 }
 

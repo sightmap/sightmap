@@ -202,6 +202,20 @@ func isSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f'
 }
 
+// IsName reports whether s is a component name as a query writes one: letters,
+// digits and underscore, with no case rule (the corpus allows lowercase names).
+func IsName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !isIdentChar(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 func isIdentChar(c byte) bool {
 	return c == '_' ||
 		(c >= 'a' && c <= 'z') ||
