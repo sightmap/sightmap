@@ -466,14 +466,62 @@ function __smScrollIntoViewBySelector(sel) {
   } catch (_) {}
 }
 
-// __smFocusBySelector gives the element keyboard focus (and reports whether it
-// exists), for a keypress that should land on it without a click.
+// __smFocusBySelector gives the element keyboard focus, for a keypress that
+// should land on it without a click. It reports "focused" when the element is
+// its own document's or shadow root's active element afterwards, "not-focused"
+// when focus() did nothing (no tabindex, disabled, hidden) and "missing" when
+// no element matches.
 function __smFocusBySelector(sel) {
   const el = __smDeepQuery(document, sel);
-  if (!el) return false;
+  if (!el) return "missing";
   el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   if (typeof el.focus === "function") el.focus();
-  return true;
+  const root = el.getRootNode();
+  return root && root.activeElement === el ? "focused" : "not-focused";
+}
+
+// __smBlurDeep blurs el, or the element deep inside its open shadow roots that
+// holds the focus when el is only the host the document reports, and reports
+// whether anything was blurred. The body is also what document.activeElement
+// answers when nothing is focused, and blurring it then does nothing, so for
+// the body and the root element the answer is whether a blur event fired: it
+// does when the page explicitly focused one (a tabindex on it), not otherwise.
+function __smBlurDeep(el) {
+  while (el.shadowRoot && el.shadowRoot.activeElement) {
+    el = el.shadowRoot.activeElement;
+  }
+  if (typeof el.blur !== "function") return false;
+  const doc = el.ownerDocument;
+  if (el !== doc.body && el !== doc.documentElement) {
+    el.blur();
+    return true;
+  }
+  let fired = false;
+  const onBlur = () => {
+    fired = true;
+  };
+  el.addEventListener("blur", onBlur);
+  el.blur();
+  el.removeEventListener("blur", onBlur);
+  return fired;
+}
+
+// __smBlurBySelector moves focus off the element, but only when it is the
+// focused element of its own document or shadow root: it reports "blurred",
+// "not-focused" (and does nothing) or "missing".
+function __smBlurBySelector(sel) {
+  const el = __smDeepQuery(document, sel);
+  if (!el) return "missing";
+  const root = el.getRootNode();
+  if (!root || root.activeElement !== el) return "not-focused";
+  return __smBlurDeep(el) ? "blurred" : "not-focused";
+}
+
+// __smBlurActive blurs whatever element of this document is focused, and
+// reports whether there was one (the body holds focus otherwise).
+function __smBlurActive() {
+  const el = document.activeElement;
+  return el ? __smBlurDeep(el) : false;
 }
 
 function __smSelectorExists(sel) {

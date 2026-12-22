@@ -134,7 +134,7 @@ The command surface splits cleanly along the two agent skills:
 
 - **Browser-use** (`sightmap-browser` skill — the drive → observe → act loop,
   no corpus authoring): `navigate`, `snapshot`, `screenshot`, `click` / `fill` /
-  `hover` / `scroll` / `keypress` / `drag` / `wait-for` / `dialog`, `eval`, and
+  `hover` / `scroll` / `keypress` / `focus` / `blur` / `drag` / `wait-for` / `dialog`, `eval`, and
   (planned) `console` / `network`. **`snapshot` is a browser-use tool** — it is
   the default page-observation primitive and yields the component ids the
   interaction commands act on.

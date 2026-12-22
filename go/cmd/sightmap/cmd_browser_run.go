@@ -29,7 +29,7 @@ import (
 // page. Session management (start, stop, tabs) stays outside a script.
 var runSteps = map[string]func([]string) error{
 	"navigate": runNavigate, "back": runBack, "forward": runForward, "click": runClick, "fill": runFill, "hover": runHover,
-	"keypress": runKeyPress, "keys": runKeys, "scroll": runScroll, "drag": runDrag,
+	"focus": runFocus, "blur": runBlur, "keypress": runKeyPress, "keys": runKeys, "scroll": runScroll, "drag": runDrag,
 	"wait-for": runWaitFor, "get": runGet, "storage": runStorage, "expect": runExpect, "eval": runEval,
 	"screenshot": runScreenshot, "dialog": runDialog, "intercept": runIntercept,
 }

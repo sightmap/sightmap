@@ -135,18 +135,77 @@ func frameSelectorExists(ctx context.Context, conn *CDPConn, selector string) bo
 // Focus gives the element node names keyboard focus, in whichever frame holds
 // it, without clicking it. Key events are sent to the top page and reach the
 // focused element of the focused frame, so a keypress after Focus lands there.
+// It is lenient, for `keypress` and `keys --focus`: an element that cannot take
+// focus is not an error, and the keys go to whatever has focus. FocusLanded
+// says whether focus landed.
 func Focus(ctx context.Context, conn *CDPConn, node *sightmap.ComponentNode) error {
+	_, err := FocusLanded(ctx, conn, node)
+	return err
+}
+
+// FocusLanded is Focus that also reports whether the element took focus: it is
+// the active element of its own document or shadow root afterwards. An element
+// that exists but cannot take focus (no tabindex, disabled, hidden) reports
+// false with no error; one that is not in the live DOM is an error.
+func FocusLanded(ctx context.Context, conn *CDPConn, node *sightmap.ComponentNode) (landed bool, err error) {
 	id := node.Id
 	if id == "" {
-		return fmt.Errorf("focus: node has no id")
+		return false, fmt.Errorf("focus: node has no id")
 	}
 	raw, _, err := evalForID(ctx, conn, id, actionsJS+fmt.Sprintf("\n__smFocusBySelector(%s)", idSelectorJSON(id)))
 	if err != nil {
-		return err
+		return false, err
 	}
-	var ok bool
-	if json.Unmarshal(raw, &ok) != nil || !ok {
-		return fmt.Errorf("focus: %q not found in the live DOM (re-run sightmap snapshot)", id)
+	var outcome string
+	if err := json.Unmarshal(raw, &outcome); err != nil {
+		return false, fmt.Errorf("focus: unreadable result %s: %w", raw, err)
 	}
-	return nil
+	switch outcome {
+	case "focused":
+		return true, nil
+	case "not-focused":
+		return false, nil
+	}
+	return false, fmt.Errorf("focus: %q not found in the live DOM (re-run sightmap snapshot)", id)
+}
+
+// Blur moves focus off the element node names, in whichever frame holds it. It
+// does so only when the element is the focused element of its own document (or
+// shadow root); otherwise it does nothing and reports false, so blurring an
+// element that never had focus is not an error and cannot disturb the one that
+// does.
+func Blur(ctx context.Context, conn *CDPConn, node *sightmap.ComponentNode) (blurred bool, err error) {
+	id := node.Id
+	if id == "" {
+		return false, fmt.Errorf("blur: node has no id")
+	}
+	raw, _, err := evalForID(ctx, conn, id, actionsJS+fmt.Sprintf("\n__smBlurBySelector(%s)", idSelectorJSON(id)))
+	if err != nil {
+		return false, err
+	}
+	var outcome string
+	if err := json.Unmarshal(raw, &outcome); err != nil {
+		return false, fmt.Errorf("blur: unreadable result %s: %w", raw, err)
+	}
+	switch outcome {
+	case "blurred":
+		return true, nil
+	case "not-focused":
+		return false, nil
+	}
+	return false, fmt.Errorf("blur: %q not found in the live DOM (re-run sightmap snapshot)", id)
+}
+
+// BlurActive blurs whatever element of the top document is focused and reports
+// whether there was one. After it the top document's active element is the body.
+func BlurActive(ctx context.Context, conn *CDPConn) (bool, error) {
+	raw, err := EvalJSON(ctx, conn, actionsJS+"\n__smBlurActive()")
+	if err != nil {
+		return false, err
+	}
+	var blurred bool
+	if err := json.Unmarshal(raw, &blurred); err != nil {
+		return false, fmt.Errorf("blur: unreadable result %s: %w", raw, err)
+	}
+	return blurred, nil
 }
