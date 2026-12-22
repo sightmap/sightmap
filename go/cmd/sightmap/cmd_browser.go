@@ -142,6 +142,7 @@ Interaction (component queries like 'IssueRow[identifier=WEB-143]', or IDs from 
 
 State (component queries against the corpus; use these instead of eval):
   get     QUERY... [--props a,b] [--count]     each match's corpus properties and text as JSON lines; 'page' = url + title
+                                               --props Row.group reads a property of the nearest enclosing Row
   expect  [QUERY] [--prop k=v] [--text S] [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--title T] [--timeout-ms N]
                                                wait until every condition holds (default 5 s); on timeout print what was seen, exit 1
                                                e.g. expect Toast --text 'Reverted.'   expect 'Row[id=7]' --prop text*=Done

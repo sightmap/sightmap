@@ -56,6 +56,9 @@ type componentState struct {
 	// Box is the viewport bounding box in CSS pixels, nil when the tree carried
 	// none. It feeds the built-in x, y, width, height, right and bottom.
 	Box *sightmap.Bounds `json:"-"`
+	// Ancestors are the matched components above this one, outermost first. They
+	// feed the `Component.property` fields (see field).
+	Ancestors []ancestorState `json:"-"`
 }
 
 // pageState is the live page as the state commands see it: the URL, the title,
@@ -190,6 +193,7 @@ func (ex *extraction) state(q *compquery.Query) *pageState {
 			cs.Component = m.Name
 			cs.DeclaresValue = slices.Contains(m.Declared, "value")
 		}
+		cs.Ancestors = ex.page.ancestorsOf(n)
 		cs.Value, cs.HasValue = readValue(n, ex.page.privacyOf)
 		cs.Focused = ex.FocusID != "" && containsID(n, ex.FocusID)
 		st.Nodes = append(st.Nodes, cs)
@@ -300,7 +304,7 @@ func runGet(args []string) error {
 	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir")
-	propsFlag := fs.String("props", "", "Comma-separated properties to print (default: all, with text cut to 80 characters; 'text', 'visible', 'focused', 'value', 'style:CSS-PROPERTY' and the box work too)")
+	propsFlag := fs.String("props", "", "Comma-separated properties to print (default: all, with text cut to 80 characters; 'text', 'visible', 'focused', 'value', 'style:CSS-PROPERTY' and the box work too; 'Component.property', like 'Row.group', reads the nearest enclosing component of that name)")
 	countFlag := fs.Bool("count", false, "Print only how many components match")
 	limitFlag := fs.Int("limit", 25, "Print at most N matches (0 = all); the rest are counted")
 	asFlag := fs.String("as", "", "In a `run` script: keep the value as $NAME for later steps (needs --count, or one match and one --props field; for `get clipboard`, the clipboard text)")
@@ -447,10 +451,22 @@ func singleValue(st *pageState, count bool, fields []string) (string, error) {
 // built-ins text, visible, focused, value, style:CSS-PROPERTY (computed style)
 // and the box (x or left, y or top, width, height, right, bottom: viewport CSS
 // pixels). The corpus wins: an app whose rows carry their own `focused` (a
-// data-focused hook) keeps its meaning.
+// data-focused hook) keeps its meaning. `Component.property` reads a corpus
+// property of the nearest enclosing component of that name (`Row.group`
+// of an Icon is the group of the row it is in), so the rows of a deeper
+// component can be told apart by what encloses them.
 func field(n componentState, name string) (string, bool) {
 	if v, ok := n.Props[name]; ok {
 		return v, true
+	}
+	if comp, prop, ok := ancestorField(name); ok {
+		for i := len(n.Ancestors) - 1; i >= 0; i-- {
+			if a := n.Ancestors[i]; a.Component == comp {
+				v, has := a.Props[prop]
+				return v, has
+			}
+		}
+		return "", false
 	}
 	switch name {
 	case "text":
@@ -487,6 +503,16 @@ func field(n componentState, name string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// ancestorField splits `Component.property`: a component name, by the rules a
+// component query uses (so a lowercase corpus name works), and a property of it.
+func ancestorField(name string) (comp, prop string, ok bool) {
+	comp, prop, ok = strings.Cut(name, ".")
+	if !ok || prop == "" || !compquery.IsName(comp) {
+		return "", "", false
+	}
+	return comp, prop, true
 }
 
 // nearMiss says what the page has instead, for a query that matched nothing:
@@ -544,7 +570,7 @@ func runExpect(args []string) error {
 	forMs := fs.Int("for", 0, "The conditions hold at once and keep holding for this many ms (a state that must not change yet)")
 	notBeforeMs := fs.Int("not-before", 0, "The conditions must not hold until this many ms have passed, then hold by --timeout-ms (a delay)")
 	var propConds, textConds, noTextConds, queryConds multiFlag
-	fs.Var(&propConds, "prop", "NAME=VALUE (also NAME^=prefix, NAME*=substring, NAME!=value; NAME= absent, NAME!= present; numbers: NAME>=N, NAME<N, NAME=N~T): every match's property, box (left, top, width, height, right, bottom) or computed style (style:CSS-PROPERTY; = and != compare colours, numbers and font weights by meaning) (repeatable)")
+	fs.Var(&propConds, "prop", "NAME=VALUE (also NAME^=prefix, NAME*=substring, NAME!=value; NAME= absent, NAME!= present; numbers: NAME>=N, NAME<N, NAME=N~T): every match's property, box (left, top, width, height, right, bottom) or computed style (style:CSS-PROPERTY; = and != compare colours, numbers and font weights by meaning), or a property of the nearest enclosing component (Row.group) (repeatable)")
 	fs.Var(&textConds, "text", "Substring of the component's text (repeatable)")
 	fs.Var(&noTextConds, "no-text", "A substring no match's text contains (repeatable)")
 	fs.Var(&queryConds, "query", "NAME=VALUE: the page URL's query parameter equals VALUE; NAME= means absent, NAME!=VALUE differs (repeatable)")

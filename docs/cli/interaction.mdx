@@ -188,9 +188,11 @@ Prints what the corpus says about the live page, so a check needs no `eval`. Eac
 | `--addr` | `localhost:7892` | CDP address |
 | `--count` | off | Print only how many components match |
 | `--limit` | `25` | Print at most N matches (0 for all); the rest are counted on stderr |
-| `--props` | all | Comma-separated properties to print (`text`, `visible`, `focused`, `value`, `style:CSS-PROPERTY` and the box work too) |
+| `--props` | all | Comma-separated properties to print (`text`, `visible`, `focused`, `value`, `style:CSS-PROPERTY` and the box work too; `Component.property`, such as `Row.group`, is a property of the nearest enclosing component of that name) |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
 | `--tab` | the lone content tab | Target tab ID |
+
+`Component.property` reads the *nearest* enclosing component of that name: `Row.group` of an `Icon` is the group of the closest `Row` above it. Only ancestors count, so `Row.group` on a `Row` itself reads absent. A query's own ancestor part is wider: `Row[group=x] Icon` matches an `Icon` under *any* enclosing `Row` whose group is `x`. With nested same-name components, a query on an ancestor can therefore match a row that sits inside another row, while that row's `Row.group` is the inner row's own.
 
 ```bash
 sightmap browser get 'IssueRow[identifier=WEB-143]' --props status,priority
@@ -215,7 +217,7 @@ Waits until every condition holds, then exits `0`. On timeout it exits `1` and p
 | `--count` | none | How many components match: `N`, `>=N` or `<=N`; with `--request` or `--console`, how many requests or messages (passes as soon as it holds; `--for MS` keeps checking) |
 | `--focused` | off | The single match holds keyboard focus |
 | `--gone` | off | No component matches |
-| `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. `NAME` may be `style:CSS-PROPERTY`, where `=` and `!=` compare colours, numbers and font weights by meaning. Repeatable |
+| `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. `NAME` may be `style:CSS-PROPERTY`, where `=` and `!=` compare colours, numbers and font weights by meaning, or `Component.property` (`--prop Row.group=todo`), a property of the nearest enclosing component of that name; a match with no such ancestor reads as absent. Repeatable |
 | `--request` | none | `METHOD /path/*`: the page sent a matching request (`*` matches any run). Waits for at least one, or for `--count` |
 | `--since` | `navigate` | With `--request` or `--console`, the window: `navigate` (the tab's last page load), `step` (the last action in a `run` script), `run` (the start of the script) or `start` (this command) |
 | `--session` | off | With `--storage` and `--storage-absent`: read `sessionStorage` instead of `localStorage` |
@@ -266,7 +268,7 @@ Every sample of a batch that follows a discontinuity (the very first read, the f
 
 `last` on a `gap` and on `end` is the midpoint of the last successful read of all the queries, the time up to which the printed samples are known to describe the page. End a coverage interval there, not at the failed read or the stop signal: the page may have changed in between. It is left out when no read had succeeded. All the samples of one read carry the same `at` (one extraction serves every query), and after a gap the recovery batch, one sample per query, shares one `at` and starts the next interval.
 
-`text`, `value` (what is typed into a form control; masked and blocked components omit it), `visible` and `focused` work in `--props` as in `get`; a corpus property of the same name wins.
+`text`, `value` (what is typed into a form control; masked and blocked components omit it), `visible` and `focused` work in `--props` as in `get`; a corpus property of the same name wins. So does `Component.property` (`--props Row.group`), a property of the nearest enclosing component of that name; a row leaves it out when it has no such ancestor.
 
 **How it reads.** The page runs a persistent observer (a `MutationObserver` on the document and open shadow roots, plus capture-phase `input`, `change`, `focus`, `blur`, `click`, `keydown`, `keyup`, `transitionend`, `animationend`, `popstate` and `hashchange` listeners, since an input's `.value` changes without a mutation record). After a change `watch` waits for about 15 ms of calm (never more than 100 ms of continuous churn), extracts the components once, answers every query from that one extraction, and checks that the page did not change during the read; if it did, it reads again (up to 5 times). So every state that lasts longer than one read is sampled, and a state shorter than a read (tens of milliseconds on a large page) can be missed. A change that no mutation or event shows, such as a computed style, is caught by a re-read after `--heartbeat` with no change.
 

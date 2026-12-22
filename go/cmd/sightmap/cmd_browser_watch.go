@@ -237,7 +237,7 @@ func runWatch(args []string) error {
 	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir")
-	propsFlag := fs.String("props", "", "Comma-separated properties to report for every query (default: the component, all its properties and text; 'text', 'value', 'visible' and 'focused' work too)")
+	propsFlag := fs.String("props", "", "Comma-separated properties to report for every query (default: the component, all its properties and text; 'text', 'value', 'visible' and 'focused' work too; 'Component.property', like 'Row.group', reads the nearest enclosing component of that name)")
 	var propsFor multiFlag
 	fs.Var(&propsFor, "props-for", "QUERY=a,b,c: properties for that query too, on top of --props (repeatable; QUERY exactly as given)")
 	forFlag := fs.Duration("for", 0, "Stop after this long (default: run until SIGINT or SIGTERM)")
