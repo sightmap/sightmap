@@ -8,6 +8,7 @@ created: '2026-12-22T21:52:10Z'
 tags:
 - browser
 - cli
+needs: human
 ---
 
 sightmap's browser CLI and sightkick's signals both grew a way to script a journey and judge it. Proposal: sightmap keeps live primitives over one session (act, read, shape, record, and one wait), and sightkick owns everything that relates two moments (sequences, timing between events, carried values, judgements). Full write-up: the sightkick farm's dok `sightkick/doks/sightmap-boundary.md`.
@@ -24,3 +25,15 @@ sightmap's browser CLI and sightkick's signals both grew a way to script a journ
 - fix either way: [sightmap-f7ab](/sightmap/yaks/f7/sightmap-f7ab.md) (`run`'s help promises relative-path resolution nothing implements)
 - consistent with it: [sightmap-dbdb](/sightmap/yaks/db/sightmap-dbdb.md) becomes "device gets `get` and the same wait"
 - unaffected primitives: [sightmap-97d1](/sightmap/yaks/97/sightmap-97d1.md), [sightmap-4d89](/sightmap/yaks/4d/sightmap-4d89.md), [sightmap-020b](/sightmap/yaks/02/sightmap-020b.md), [sightmap-92b7](/sightmap/yaks/92/sightmap-92b7.md), [sightmap-fcfc](/sightmap/yaks/fc/sightmap-fcfc.md), [sightmap-6832](/sightmap/yaks/68/sightmap-6832.md)
+
+#### 2026-12-22T21:53:27Z
+
+*yak-tidy-2212 · kind: ask · needs: human*
+
+asked: needs human
+
+Three decisions, each with my lean:
+
+1. **Retire `browser run`?** Deprecate for one release with a warning pointing at `sightkick signals check`, then remove (and `get --as`). Lean: yes. sightkick never calls it, and the retired evaluation harness was its only user. The cost is downstream: the `sightmap-browser` skill teaches it, and it ships to other tools.
+2. **Shrink `expect` to one wait and fold `wait-for` into it?** Keep a query plus `--gone`, `--count`, `--for`, `--not-before`, `--timeout-ms`, `--url`; drop the request, console, storage, clipboard, title, query, session, text and list flags. Lean: yes. Alternative: leave `expect` as an ad-hoc convenience for agents and only stop growing it. That is cheaper now, but the two predicate languages keep drifting.
+3. **Record navigations in the daemon** (a log beside network and console) so sightkick can drop its injected history watcher? Lean: yes. It closes sightkick-fc49, -c2b6 and -5e7a.
