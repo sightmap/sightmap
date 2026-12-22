@@ -1,7 +1,7 @@
 ---
 id: sightmap-530e
 title: browser usability gaps from a scripted agent run
-status: hairy
+status: shaving
 type: task
 priority: 2
 created: '2026-11-15T01:00:44Z'
@@ -41,3 +41,9 @@ Next: file 1, 3 and 7 as their own yaks and shear this umbrella.
 *yak-tidy-2212*
 
 Split: items 1, 3 and 7 are now their own yaks under [sightmap-cd4b](/sightmap/yaks/cd/sightmap-cd4b.md); 4 and 6 were already folded into 10de and f903. Items 2 (a loading tab) and 5 (stale frame ids) were never reproduced and are dropped; refile with a repro if they recur.
+
+#### 2026-12-22T22:18:30Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
