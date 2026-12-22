@@ -17,7 +17,7 @@ wait-for --url is currently a plain substring match on the full URL (strings.Con
 
 *yak-tidy-2212*
 
-Obviated: `expect --url` already globs the path. Where `wait-for` and `expect` settle is decided on [sightmap-6f0a-pending](sightmap-6f0a-pending).
+Obviated: `expect --url` already globs the path. Where `wait-for` and `expect` settle is decided on [sightmap-afb5](/sightmap/yaks/af/sightmap-afb5.md).
 
 #### 2026-12-22T21:50:58Z
 
