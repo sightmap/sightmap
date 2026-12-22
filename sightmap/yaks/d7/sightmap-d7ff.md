@@ -1,7 +1,7 @@
 ---
 id: sightmap-d7ff
 title: 'browser drag: scroll the target into view and use live geometry, like click'
-status: shaving
+status: shorn
 type: bug
 priority: 3
 created: '2026-11-14T13:16:42Z'
@@ -36,3 +36,15 @@ Already fixed upstream: 3b81dbe3 (#554): drag scrolls into view and moves in ste
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-22T21:50:36Z
+
+*yak-tidy-2212 · kind: move · from: shaving · to: shorn · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-22T21:50:36Z
+
+*yak-tidy-2212 · kind: change · section: none*
+
+No user-facing change.
