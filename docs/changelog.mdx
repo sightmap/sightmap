@@ -8,6 +8,26 @@ rss: true
     Add an entry in changelog/entries/, then run: node scripts/build-changelog.mjs
     Docs: changelog/README.md */}
 
+<Update label="sightmap 0.43.0" description="Released December 22, 2026" tags={["cli"]}>
+
+`sightmap browser get`, `expect` and `watch` read a property of the component _above_ a match:
+`--props Row.group` (and `--prop Row.group=todo`) is the `group` of the nearest enclosing `Row`.
+A recorder can then sample every `Icon` once, with the row each is in, and pick the icons
+under whichever row a later step binds, instead of needing that row's value before it can read.
+An ancestor that isn't there, or doesn't carry the property, reads as absent. With nested
+components of the same name, the field is the nearest one, while a query's own ancestor part
+(`Row[group=x] Icon`) matches any enclosing one.
+
+`sightmap browser focus (COMPONENT-ID | 'ComponentQuery')` gives an element keyboard focus without a click or a key press, in whichever frame holds it (it fails with `TARGET could not take focus` when focus did not land, as on a disabled control), and `sightmap browser blur ['ComponentQuery']` takes it off: with a target, only if that element is the focused element of its document (otherwise it does nothing, says so and exits 0); with no target, whatever element of the top document is focused. Both take `--settle` and are `run` steps. With `expect --focused`, a check can say that focus returns to where it was.
+
+`sightmap browser intercept add REQUEST --skip N` lets the first N matching requests through untouched and then applies the rule, with `--times M` to the following M: `--skip 1 --times 1` fails only the second call, for an action and its undo that are the same request. A skipped request is handled as if the rule did not name it (an older rule for the same request can still take it) and is not a hit. `intercept list` shows `skip 1 (0 left)` beside the times count, and a negative `--skip` is refused.
+
+Component queries take `!=` and the orderings `>=`, `<=`, `>`, `<`: `Row[state_type!=canceled]`, `Row[count>=2]`, `Row[due<2026-01-01]`, each with the optional ` i` flag. An ordering compares as numbers when the property and the operand are both plain decimal numbers (an integer or decimal fraction, with an optional sign and exponent; two integers compare exactly, even above 2^53), and as strings otherwise, `Inf`, `NaN` and hex included (so ISO dates order correctly); a component without the property never satisfies one. `!=` reads a missing property as empty, because sightmap omits a property whose value is empty: `[note!=""]` means "has a non-empty note". `=`, `^=` and `*=` are unchanged.
+
+`from: dom.state` accepts a fifth name, `focused`: `"true"` on the node that is its document's (or shadow root's) active element, `"false"` on any other node that can take focus (a natively focusable element, one with a `tabindex` attribute, or a `contenteditable` host), and absent elsewhere. A shadow host whose descendant holds focus is its own tree's active element, so it reads `"true"` though it could not take focus itself. A property such as `extract: { from: dom.state, path: focused }` lets a query or an `expect` say where focus is, and where it returns to. Under `mask` it resolves like the other state names; an attribute called `focused` is still withheld. This extends the closed set of four in SEP-0013, so it ships with SEP-0028. The iOS device helper and the browser extension do not carry it yet.
+
+</Update>
+
 <Update label="sightmap 0.42.0" description="Released December 17, 2026" tags={["cli"]}>
 
 `sightmap browser back` and `forward` step through the tab's history and settle like `navigate`: they return once the page has arrived (the requested history entry is the current one and the document is complete), for full-page entries and same-document `pushState` ones alike, so `expect --url` can follow. Two entries at the same URL are told apart, a page that redirects on arrival (an auth guard sending Back to `/login`) still arrives and the command prints where it is, and a timeout says what it waited for and where the page was. They fail, rather than wait, when there is no entry that way. Both are `run` steps, take `--settle`, and start a `--since step` window for `expect --request`. Checks of URL-replace versus push and of Back behaviour no longer need `history.back()` in an `eval`.
