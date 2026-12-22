@@ -5,7 +5,7 @@ status: hairy
 type: task
 priority: 3
 created: '2026-12-09T22:58:44Z'
-parent: sightmap-cd4b
+parent: sightmap-5e6c
 tags:
 - device
 - agent-pilot
