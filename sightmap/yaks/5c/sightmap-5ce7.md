@@ -1,7 +1,7 @@
 ---
 id: sightmap-5ce7
 title: Add 'sightmap init' to scaffold a schema-correct .sightmap/
-status: shaving
+status: shorn
 type: feature
 priority: 2
 created: '2026-08-01T18:23:36Z'
@@ -22,3 +22,15 @@ Already fixed upstream: 5b5c0191 (#120) added `sightmap init`. Found in a triage
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-22T21:50:38Z
+
+*yak-tidy-2212 · kind: move · from: shaving · to: shorn · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-22T21:50:38Z
+
+*yak-tidy-2212 · kind: change · section: none*
+
+No user-facing change.
