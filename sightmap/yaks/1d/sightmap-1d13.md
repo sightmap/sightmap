@@ -1,7 +1,7 @@
 ---
 id: sightmap-1d13
 title: browser start --port 0 / --cdp-port 0 auto-allocate is broken
-status: hairy
+status: shaving
 type: bug
 priority: 1
 created: '2026-07-27T03:29:56Z'
@@ -31,3 +31,9 @@ Correction after reading the source (go/browser/launcher.go, go/cmd/sightmap/cmd
 *yak-tidy-2212*
 
 Already fixed upstream: c80799d1 (#434): port 0 takes an ephemeral port (`FindFreePortExcluding`). GitHub #448 can be closed. Found in a triage of open browser yaks against v0.43.0 (code inspection).
+
+#### 2026-12-22T21:50:25Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
