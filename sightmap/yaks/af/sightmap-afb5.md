@@ -1,0 +1,26 @@
+---
+id: sightmap-afb5
+title: 'Narrow the browser surface to primitives: retire run, shrink expect to one wait, record navigations'
+status: hairy
+type: task
+priority: 2
+created: '2026-12-22T21:52:10Z'
+tags:
+- browser
+- cli
+---
+
+sightmap's browser CLI and sightkick's signals both grew a way to script a journey and judge it. Proposal: sightmap keeps live primitives over one session (act, read, shape, record, and one wait), and sightkick owns everything that relates two moments (sequences, timing between events, carried values, judgements). Full write-up: the sightkick farm's dok `sightkick/doks/sightmap-boundary.md`.
+
+## What changes here
+
+1. **Retire `browser run`.** Deprecate for a release with a warning that points at `sightkick signals check`, then remove; `get --as` goes with it. sightkick never calls `run`. The `sightmap-browser` skill stops teaching it (it ships downstream).
+2. **Shrink `expect` to one wait** ("until QUERY holds / is gone / has N matches, optionally for D, within T"), predicates in the query (compquery has comparisons since #630). Keep `--gone`, `--count`, `--for`, `--not-before`, `--timeout-ms`, `--url` and the want/saw message. Drop `--request`/`--body-has`/`--since`, `--console`, `--storage`, `--clipboard`, `--title`, `--query`, `--session`, the list flags and `--text`. Fold `wait-for` into it. sightkick's backend uses only the kept slice.
+3. **Record navigations in the daemon**, as a log beside network and console (URL plus pushed / replaced / traversed / reloaded / loaded, `--since`), so sightkick can drop its injected history watcher (closes three sightkick yaks).
+
+## Open yaks that follow the decision
+
+- obviated if 1 and 2 land: [sightmap-d402](/sightmap/yaks/d4/sightmap-d402.md) (`get --as` one field), [sightmap-2298](/sightmap/yaks/22/sightmap-2298.md) (`expect --not-before` origin, sightkick times it), [sightmap-33b3](/sightmap/yaks/33/sightmap-33b3.md) (navigate/expect by view: sightkick's `at:` already builds view URLs), [sightmap-0894](/sightmap/yaks/08/sightmap-0894.md) (`wait-for` message)
+- fix either way: [sightmap-f7ab](/sightmap/yaks/f7/sightmap-f7ab.md) (`run`'s help promises relative-path resolution nothing implements)
+- consistent with it: [sightmap-dbdb](/sightmap/yaks/db/sightmap-dbdb.md) becomes "device gets `get` and the same wait"
+- unaffected primitives: [sightmap-97d1](/sightmap/yaks/97/sightmap-97d1.md), [sightmap-4d89](/sightmap/yaks/4d/sightmap-4d89.md), [sightmap-020b](/sightmap/yaks/02/sightmap-020b.md), [sightmap-92b7](/sightmap/yaks/92/sightmap-92b7.md), [sightmap-fcfc](/sightmap/yaks/fc/sightmap-fcfc.md), [sightmap-6832](/sightmap/yaks/68/sightmap-6832.md)
