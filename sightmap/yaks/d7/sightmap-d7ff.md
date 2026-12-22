@@ -1,7 +1,7 @@
 ---
 id: sightmap-d7ff
 title: 'browser drag: scroll the target into view and use live geometry, like click'
-status: hairy
+status: shaving
 type: bug
 priority: 3
 created: '2026-11-14T13:16:42Z'
@@ -30,3 +30,9 @@ PR #556 now c420853: clicks/hover/drag into a cross-process frame dispatch on th
 *yak-tidy-2212*
 
 Already fixed upstream: 3b81dbe3 (#554): drag scrolls into view and moves in steps; #624 waits for the target to stop moving. Found in a triage of open browser yaks against v0.43.0 (code inspection).
+
+#### 2026-12-22T21:50:35Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
