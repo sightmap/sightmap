@@ -1,7 +1,7 @@
 ---
 id: sightmap-09f0
 title: Browser collector drops boot traffic on chunk-heavy SPAs
-status: shaving
+status: shorn
 type: bug
 priority: 3
 created: '2026-11-10T01:13:07Z'
@@ -27,3 +27,15 @@ Already fixed upstream: the static-request ring (#558) keeps chunk downloads out
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-22T21:50:43Z
+
+*yak-tidy-2212 · kind: move · from: shaving · to: shorn · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-22T21:50:43Z
+
+*yak-tidy-2212 · kind: change · section: none*
+
+No user-facing change.
