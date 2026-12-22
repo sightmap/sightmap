@@ -1,7 +1,7 @@
 ---
 id: sightmap-3a5f
 title: 'Step-boundary primitives: wait-for --component and act --expect-view (postconditions)'
-status: hairy
+status: dead
 type: feature
 priority: 2
 created: '2026-07-26T15:37:02Z'
@@ -19,3 +19,9 @@ Chip's Plane test suite (.sightmap/tests/) had to hand-roll 'wait until content 
 *yak-tidy-2212*
 
 Obviated: `wait-for --component` exists (#84) and `expect` covers waiting on a postcondition (#560). An action that carries its own postcondition is a sightkick procedure step (a caused event followed by an observed state with `within:`), not a sightmap primitive. GitHub #48 can be closed.
+
+#### 2026-12-22T21:50:57Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: dead · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> dead
