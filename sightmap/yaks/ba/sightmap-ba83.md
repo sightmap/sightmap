@@ -1,7 +1,7 @@
 ---
 id: sightmap-ba83
 title: browser start --attach silently ignores --detach (attached daemon runs foreground)
-status: hairy
+status: shaving
 type: bug
 priority: 2
 created: '2026-09-11T17:58:39Z'
@@ -19,3 +19,9 @@ start dispatches --attach before the --detach branch in cmd/sightmap/cmd_browser
 *yak-tidy-2212*
 
 Already fixed upstream: 51b0becc (#539): the detach branch runs before attach. GitHub #450 can be closed. Found in a triage of open browser yaks against v0.43.0 (code inspection).
+
+#### 2026-12-22T21:50:27Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
