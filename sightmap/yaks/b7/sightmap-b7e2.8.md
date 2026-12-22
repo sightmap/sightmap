@@ -1,7 +1,7 @@
 ---
 id: sightmap-b7e2.8
 title: 'Message defs can''t carry tags: — SEP-0004 + library gap'
-status: shaving
+status: shorn
 type: feature
 priority: 2
 created: '2026-08-13T21:38:35Z'
@@ -32,3 +32,15 @@ Already fixed upstream: SEP-0016 (#473) and its implementation (#479): messages 
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-22T21:50:41Z
+
+*yak-tidy-2212 · kind: move · from: shaving · to: shorn · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-22T21:50:41Z
+
+*yak-tidy-2212 · kind: change · section: none*
+
+No user-facing change.
