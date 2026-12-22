@@ -27,3 +27,9 @@ Minor follow-ons:
 
 Context: surfaced while reviewing the 225 stack. Not blocking those PRs, but
 the tests are currently unenforced.
+
+#### 2026-12-22T21:50:33Z
+
+*yak-tidy-2212*
+
+Already fixed upstream: the go.yml js job runs `npm run fmt:check` and `npm test`. Found in a triage of open browser yaks against v0.43.0 (code inspection).
