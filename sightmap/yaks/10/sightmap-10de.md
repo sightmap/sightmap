@@ -16,3 +16,9 @@ tags:
 *agent*
 
 'CommentCard#3 Reaction' is rejected: an occurrence index ends the query. Needed to address a part inside the Nth of several identical components; checks fell back to eval. Want: #N allowed mid-query, applying to the compound before the combinator.
+
+#### 2026-12-22T21:53:11Z
+
+*yak-tidy-2212*
+
+Also item 4 of [sightmap-530e](/sightmap/yaks/53/sightmap-530e.md); this is the surviving yak for `#N` followed by a descendant.
