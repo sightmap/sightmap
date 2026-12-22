@@ -2,6 +2,22 @@
 
 # @sightmap/sightmap
 
+## 0.43.0
+
+### Minor Changes
+
+- 0152f8d: `sightmap browser get`, `expect` and `watch` read a property of the component _above_ a match:
+  `--props Row.group` (and `--prop Row.group=todo`) is the `group` of the nearest enclosing `Row`.
+  A recorder can then sample every `Icon` once, with the row each is in, and pick the icons
+  under whichever row a later step binds, instead of needing that row's value before it can read.
+  An ancestor that isn't there, or doesn't carry the property, reads as absent. With nested
+  components of the same name, the field is the nearest one, while a query's own ancestor part
+  (`Row[group=x] Icon`) matches any enclosing one.
+- 56374fd: `sightmap browser focus (COMPONENT-ID | 'ComponentQuery')` gives an element keyboard focus without a click or a key press, in whichever frame holds it (it fails with `TARGET could not take focus` when focus did not land, as on a disabled control), and `sightmap browser blur ['ComponentQuery']` takes it off: with a target, only if that element is the focused element of its document (otherwise it does nothing, says so and exits 0); with no target, whatever element of the top document is focused. Both take `--settle` and are `run` steps. With `expect --focused`, a check can say that focus returns to where it was.
+- f604330: `sightmap browser intercept add REQUEST --skip N` lets the first N matching requests through untouched and then applies the rule, with `--times M` to the following M: `--skip 1 --times 1` fails only the second call, for an action and its undo that are the same request. A skipped request is handled as if the rule did not name it (an older rule for the same request can still take it) and is not a hit. `intercept list` shows `skip 1 (0 left)` beside the times count, and a negative `--skip` is refused.
+- baeb577: Component queries take `!=` and the orderings `>=`, `<=`, `>`, `<`: `Row[state_type!=canceled]`, `Row[count>=2]`, `Row[due<2026-01-01]`, each with the optional ` i` flag. An ordering compares as numbers when the property and the operand are both plain decimal numbers (an integer or decimal fraction, with an optional sign and exponent; two integers compare exactly, even above 2^53), and as strings otherwise, `Inf`, `NaN` and hex included (so ISO dates order correctly); a component without the property never satisfies one. `!=` reads a missing property as empty, because sightmap omits a property whose value is empty: `[note!=""]` means "has a non-empty note". `=`, `^=` and `*=` are unchanged.
+- 6e6373d: `from: dom.state` accepts a fifth name, `focused`: `"true"` on the node that is its document's (or shadow root's) active element, `"false"` on any other node that can take focus (a natively focusable element, one with a `tabindex` attribute, or a `contenteditable` host), and absent elsewhere. A shadow host whose descendant holds focus is its own tree's active element, so it reads `"true"` though it could not take focus itself. A property such as `extract: { from: dom.state, path: focused }` lets a query or an `expect` say where focus is, and where it returns to. Under `mask` it resolves like the other state names; an attribute called `focused` is still withheld. This extends the closed set of four in SEP-0013, so it ships with SEP-0028. The iOS device helper and the browser extension do not carry it yet.
+
 ## 0.42.0
 
 ### Minor Changes
