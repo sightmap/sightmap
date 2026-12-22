@@ -5,7 +5,7 @@ status: hairy
 type: bug
 priority: 2
 created: '2026-09-02T12:59:17Z'
-parent: sightmap-5a89
+parent: sightmap-a11e
 tags:
 - browser
 - dx
