@@ -5,7 +5,6 @@ status: hairy
 type: feature
 priority: 3
 created: '2026-11-18T01:28:03Z'
-parent: sightmap-cd4b
 tags:
 - coverage
 - agent-pilot
