@@ -18,3 +18,9 @@ Fix: pass the object; if the surface rejects it as unparseable (the older native
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-22T22:54:12Z
+
+*yak-tidy-2212*
+
+Fixed on branch `browser-mcp-object-args` (two commits, changeset included; not pushed): arguments go as an object, retrying with the JSON string only on a parse refusal; a tool with its own `execute()` is called through it; the absent-WebMCP hint and `docs/cli/browser.mdx` now name `--enable-features=WebMCP` (Chrome 159 ignores `WebMCPTesting`). Verified against Chrome 159 with a page registering two native tools: list, call, a tool-level error message, all as expected. `go test ./...` passes.
