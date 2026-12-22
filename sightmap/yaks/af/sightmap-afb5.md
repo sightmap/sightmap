@@ -8,7 +8,7 @@ created: '2026-12-22T21:52:10Z'
 tags:
 - browser
 - cli
-needs: human
+needs: agent
 ---
 
 sightmap's browser CLI and sightkick's signals both grew a way to script a journey and judge it. Proposal: sightmap keeps live primitives over one session (act, read, shape, record, and one wait), and sightkick owns everything that relates two moments (sequences, timing between events, carried values, judgements). Full write-up: the sightkick farm's dok `sightkick/doks/sightmap-boundary.md`.
@@ -37,3 +37,11 @@ Three decisions, each with my lean:
 1. **Retire `browser run`?** Deprecate for one release with a warning pointing at `sightkick signals check`, then remove (and `get --as`). Lean: yes. sightkick never calls it, and the retired evaluation harness was its only user. The cost is downstream: the `sightmap-browser` skill teaches it, and it ships to other tools.
 2. **Shrink `expect` to one wait and fold `wait-for` into it?** Keep a query plus `--gone`, `--count`, `--for`, `--not-before`, `--timeout-ms`, `--url`; drop the request, console, storage, clipboard, title, query, session, text and list flags. Lean: yes. Alternative: leave `expect` as an ad-hoc convenience for agents and only stop growing it. That is cheaper now, but the two predicate languages keep drifting.
 3. **Record navigations in the daemon** (a log beside network and console) so sightkick can drop its injected history watcher? Lean: yes. It closes sightkick-fc49, -c2b6 and -5e7a.
+
+#### 2026-12-22T22:03:03Z
+
+*Joel Webber · kind: answer · needs: agent*
+
+1. SGTM. It was only ever in the public repo fairly briefly, and I'm pretty sure no one's used it. We should pull it from the skill as well.
+2. Agreed -- `expect` still seems useful, as we wouldn't want to force polling. We should just ensure that there's a single predicate syntax, preferably with any parser/implementation in one place, and shared as necessary.
+3. Yup, that definitely seems like it pays its freight.
