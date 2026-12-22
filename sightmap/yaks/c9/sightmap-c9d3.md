@@ -1,7 +1,7 @@
 ---
 id: sightmap-c9d3
 title: Extension click-paths don't resolve on parameterized routes (/items/:id)
-status: hairy
+status: shaving
 type: task
 priority: 2
 created: '2026-09-21T18:34:31Z'
@@ -20,3 +20,9 @@ Triage against v0.43.0 says likely fixed by code inspection (59ee: `status`, `co
 *yak-tidy-2212*
 
 Shearing as fixed (Joel: shear what looks fixed and regrow if it recurs). #510 (43a63ded) made the overlay select views the way the CLI does; its route matcher previously knew only `*` and `**`, so `:param` routes never resolved. Not reproduced live.
+
+#### 2026-12-22T22:18:24Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
