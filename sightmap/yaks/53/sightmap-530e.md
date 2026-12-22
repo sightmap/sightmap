@@ -19,3 +19,19 @@ From a scripted agent review run, using sightmap #552+#556.
 5. Stale ids from frames that went away remain in the page tree after widgets are superseded.
 6. Console/network buffers overflow at ~1000 entries on a 4-min run: make the cap configurable or stream to a file. 
 7. 'covered by another element' when a full-pane overlay (expanded widget) is up is correct, but the error could name the covering element so a script can dismiss it.
+
+#### 2026-12-22T21:53:13Z
+
+*yak-tidy-2212*
+
+Triage of the inline list against v0.43.0:
+
+1. `tabs new` has no `--addr`: still open
+2. a loading tab: unclear
+3. role/name in component queries: still open
+4. `#N` then a descendant: duplicate of [sightmap-10de](/sightmap/yaks/10/sightmap-10de.md)
+5. stale frame ids: unclear
+6. small, unreset buffers: folded into [sightmap-f903](/sightmap/yaks/f9/sightmap-f903.md)
+7. "covered" errors don't name the covering element (`actions.go`): still open
+
+Next: file 1, 3 and 7 as their own yaks and shear this umbrella.
