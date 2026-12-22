@@ -10,3 +10,9 @@ tags:
 - dx
 source: https://github.com/sightmap/sightmap/issues/120
 ---
+
+#### 2026-12-22T21:50:37Z
+
+*yak-tidy-2212*
+
+Already fixed upstream: 5b5c0191 (#120) added `sightmap init`. Found in a triage of open browser yaks against v0.43.0 (code inspection).
