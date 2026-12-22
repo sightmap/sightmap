@@ -1,7 +1,7 @@
 ---
 id: sightmap-ba83
 title: browser start --attach silently ignores --detach (attached daemon runs foreground)
-status: shaving
+status: shorn
 type: bug
 priority: 2
 created: '2026-09-11T17:58:39Z'
@@ -25,3 +25,15 @@ Already fixed upstream: 51b0becc (#539): the detach branch runs before attach. G
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-22T21:50:28Z
+
+*yak-tidy-2212 · kind: move · from: shaving · to: shorn · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-22T21:50:28Z
+
+*yak-tidy-2212 · kind: change · section: none*
+
+No user-facing change.
