@@ -1,6 +1,6 @@
 ---
 id: sightmap-66f6
-title: '''Network collector gaps: WS traffic invisible; response headers + body not'
+title: 'Network collector: WebSocket traffic is invisible'
 status: hairy
 type: bug
 priority: 2
@@ -62,3 +62,8 @@ captured req/rsp headers. So the HTTP header/body story is complete across
 #211 (capture) + #212 (eager retain) + #229 (serve retained + surface). This yak
 (source #226) is effectively shorn once #229 lands. WebSocket visibility (#130)
 remains the only residual — keep hairy for WS.
+
+---
+▸ 2026-12-22T21:53:08Z [yak-tidy-2212]
+
+Narrowed: response headers and bodies are done (#211, #212, #229; GitHub #226 closed). Only WebSocket visibility remains.
