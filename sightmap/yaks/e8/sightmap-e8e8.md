@@ -1,7 +1,7 @@
 ---
 id: sightmap-e8e8
 title: Window and session model
-status: hairy
+status: dead
 type: task
 priority: 2
 created: '2026-08-21T22:07:40Z'
@@ -20,3 +20,9 @@ Completion trigger = first of {terminal binding, until binding, within-window cl
 #### 2026-08-22T15:54:28Z
 
 Need lifecycle predicates in where: elapsed/closed (and maybe session.ended) — required for bounded absence (EX6: elapsed and not exists success) and final-count (EX5: elapsed and count>=3). Without elapsed, absence misfires at t0. Confirmed: minted span logical when = span-end not completion instant (EX4: 9 not 12).
+
+#### 2026-12-22T21:45:09Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: dead · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> dead

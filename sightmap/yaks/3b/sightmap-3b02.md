@@ -1,7 +1,7 @@
 ---
 id: sightmap-3b02
 title: Predicate language (regular-over-events)
-status: hairy
+status: dead
 type: task
 priority: 1
 created: '2026-08-21T22:07:40Z'
@@ -20,3 +20,9 @@ match: is an ORDERED binding sequence (confirm). Need: exists/some unary over a 
 #### 2026-08-22T15:54:28Z
 
 Grammar sketch drafted in .yaks/scratch/signals-grammar.md: rule = name/within/match(bindings)/until/where/emit; two pred scopes (binding vs rule); expression language with per-type operator table (needs d1a8 vocabulary to typecheck); aggregates count/first/last/sum/min/max/avg; exists unary; lifecycle preds elapsed/closed/session.ended. Point signals = degenerate single-binding case = SEP-0007 with filter->where. Checked against EX1-6. Open: ordered vs unordered match (lean unordered+.when), glob vs RE2, until-needs-where?, quantified-binding scalar refs require aggregate.
+
+#### 2026-12-22T21:45:09Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: dead · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> dead

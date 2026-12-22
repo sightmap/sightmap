@@ -1,7 +1,7 @@
 ---
 id: sightmap-9a91
 title: Emission and triggering shapes
-status: hairy
+status: dead
 type: task
 priority: 1
 created: '2026-08-21T22:07:40Z'
@@ -20,3 +20,9 @@ REVISION: spans are admissible after all, IF closed by an explicit positive deli
 #### 2026-08-22T15:54:28Z
 
 MODEL SUPERSEDED: 'complete-then-eval' replaced by CONTINUOUS-EVAL + EMIT-ONCE. Evaluate where after every consumed input (+ synthetic tick at within-expiry/session-end); emit first time where is true, then close. No privileged terminal binding: 'fire when X' = where exists X; 'fire at window' = where elapsed. until = abort+segment only. See scratch/signals-examples.md model section.
+
+#### 2026-12-22T21:45:09Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: dead · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> dead
