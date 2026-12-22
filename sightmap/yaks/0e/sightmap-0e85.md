@@ -1,7 +1,7 @@
 ---
 id: sightmap-0e85
 title: console list has no --json, so a caller parses a formatted line
-status: hairy
+status: dead
 type: task
 priority: 3
 created: '2026-12-09T05:33:56Z'
@@ -17,3 +17,9 @@ Found building a gallery decomposition check for a Potemkin app (potemkin-9fd9).
 *yak-tidy-2212*
 
 Folded into [sightmap-f903](/sightmap/yaks/f9/sightmap-f903.md), which now carries the `console list --json` / `--since` ask.
+
+#### 2026-12-22T21:51:04Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: dead · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> dead
