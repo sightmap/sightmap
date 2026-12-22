@@ -1,7 +1,7 @@
 ---
 id: sightmap-7eb0
 title: Session-file keying breaks the recommended bootstrap order (start without .sightmap,
-status: hairy
+status: shaving
 type: bug
 priority: 2
 created: '2026-07-27T03:30:38Z'
@@ -16,3 +16,9 @@ Plane 0.15.5 eval C18/P5-7. Recommended bootstrap: start session (writes /tmp/si
 *yak-tidy-2212*
 
 Already fixed upstream: c15da219 (#312): `start` creates the corpus dir before touching the session file. Found in a triage of open browser yaks against v0.43.0 (code inspection).
+
+#### 2026-12-22T21:50:31Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
