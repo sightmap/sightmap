@@ -8,6 +8,7 @@ created: '2026-12-22T21:45:25Z'
 tags:
 - spec
 - sep
+needs: human
 ---
 
 v1 carries a small slice of SEP-0007: a corpus-root `signals:` entry (`name`, `ref` to one component or view, `tags`) that names the boolean of that entity's current state (`spec/v1/schema.md`, "Signal"; SEP-0016 added tags). The rest of SEP-0007 (request and message refs, filters, evaluation) never shipped, and the design work to generalize it ([sightmap-ba02](/sightmap/yaks/ba/sightmap-ba02.md)) is now obviated: behavioural signals live in sightkick, over the corpus, and the sightmap describes the site's structure only.
@@ -21,3 +22,11 @@ An SEP that deprecates `signals:` (warn on load, keep parsing through v1), marks
 ## Before starting
 
 Confirm no downstream consumer reads `signals:` from a corpus (the capture side included).
+
+#### 2026-12-22T21:53:28Z
+
+*yak-tidy-2212 · kind: ask · needs: human*
+
+asked: needs human
+
+Before an SEP: does anything downstream read `signals:` from a corpus (Fullstory capture or review, Subtext)? Nothing in this repo evaluates it. Lean: deprecate (warn on load, keep parsing through v1), mark SEP-0007 Withdrawn pointing at sightkick, remove at v2.
