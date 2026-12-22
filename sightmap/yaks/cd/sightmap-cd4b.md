@@ -1,7 +1,7 @@
 ---
 id: sightmap-cd4b
 title: 'sightmap browser: open gaps in the primitive commands'
-status: shaving
+status: hairy
 type: task
 priority: 2
 created: '2026-11-16T21:48:47Z'
@@ -157,3 +157,9 @@ moved: hairy -> shaving
 *yak-tidy-2212*
 
 Regrouped 2026-12-22: device gaps moved to [sightmap-5e6c](/sightmap/yaks/5e/sightmap-5e6c.md), library exports to [sightmap-2acd](/sightmap/yaks/2a/sightmap-2acd.md), spec/authoring items to the top level. What stays here is the browser commands themselves. d402, 2298 and 33b3 go away if [sightmap-afb5](/sightmap/yaks/af/sightmap-afb5.md) retires `run` and shrinks `expect`.
+
+#### 2026-12-22T22:19:56Z
+
+*Joel Webber · kind: move · from: shaving · to: hairy*
+
+moved: shaving -> hairy
