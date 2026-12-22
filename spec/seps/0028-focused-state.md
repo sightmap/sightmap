@@ -2,9 +2,9 @@
 sep: "0028"  # keep the quotes: unquoted, YAML reads 0021 as octal 17
 title: Focused interactive state
 author: Joel Webber (@joelgwebber)
-status: Draft
+status: Accepted
 created: 2026-12-15
-updated: 2026-12-19
+updated: 2026-12-22
 spec-version-target: 1
 related-issues: []
 related-discussions: []
