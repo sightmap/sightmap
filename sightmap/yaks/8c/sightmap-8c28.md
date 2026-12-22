@@ -1,7 +1,7 @@
 ---
 id: sightmap-8c28
 title: No tree-closed way to surface a same-element state modifier as a boolean
-status: shaving
+status: shorn
 type: task
 priority: 3
 created: '2026-09-01T22:44:45Z'
@@ -21,3 +21,15 @@ Already fixed upstream: the SEP-0017 extract object reads `{from: dom.attr, path
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-22T21:50:23Z
+
+*yak-tidy-2212 · kind: move · from: shaving · to: shorn · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-22T21:50:23Z
+
+*yak-tidy-2212 · kind: change · section: none*
+
+No user-facing change.
