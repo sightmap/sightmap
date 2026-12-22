@@ -17,3 +17,9 @@ Test-pilot light run s-1 (2026-11-17): to restructure its corpus (move component
 *Joel Webber*
 
 This is an interesting one -- I had broadly assumed we had covered most of these yaml editing cases. But apparently not -- so let's use this opportunity to do a comprehensive review of the surgical editing tools, and work carefully to avoid gaps that cause this kind of nasty workaround.
+
+#### 2026-12-22T21:52:36Z
+
+*yak-tidy-2212*
+
+Moved out of [sightmap-cd4b](/sightmap/yaks/cd/sightmap-cd4b.md) (browser gaps): this is a spec/authoring/coverage concern.
