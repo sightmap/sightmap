@@ -1,6 +1,6 @@
 ---
 id: sightmap-a11e
-title: Authoring toolset bugs & ergonomics (surfaced across SFDC dogfooding)
+title: 'sightmap authoring toolset: bugs and ergonomics'
 status: hairy
 type: feature
 priority: 3
@@ -74,3 +74,8 @@ corpus SnapBasename). Three PRs now open for this herd: #255 (a11e.3 + a11e.10),
 Joel: a11e.6 (#247, devtools get/list --tab + get/list index parity) and a11e.8
 (#249, over-general catch-all route signal / component-set divergence heuristic).
 Once those land, shear this umbrella.
+
+---
+▸ 2026-12-22T22:18:26Z [yak-tidy-2212]
+
+Renamed 2026-12-22: now the one umbrella for authoring-toolset findings from any dogfooding run (SFDC first; [sightmap-5a89](/sightmap/yaks/5a/sightmap-5a89.md), from jetblue.com, merged in). The description below is the original SFDC provenance.
