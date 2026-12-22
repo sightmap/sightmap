@@ -5,7 +5,7 @@ status: hairy
 type: task
 priority: 3
 created: '2026-12-07T22:09:39Z'
-parent: sightmap-cd4b
+parent: sightmap-2acd
 tags:
 - plumb-pilot
 ---
