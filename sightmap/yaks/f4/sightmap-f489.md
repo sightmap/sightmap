@@ -1,7 +1,7 @@
 ---
 id: sightmap-f489
 title: 'browser mcp call fails on current Chrome: executeTool now takes an object, not a JSON string'
-status: hairy
+status: shaving
 type: bug
 priority: 2
 created: '2026-12-22T22:49:52Z'
@@ -12,3 +12,9 @@ tags:
 Against Chrome 159 with the `WebMCP` feature on, `sightmap browser mcp call` fails for every tool: `Failed to execute 'executeTool' on 'ModelContext': parameter 2 is not of type 'object'`. The call script sends a JSON string to any native surface (#364, written for an earlier Chrome that wanted one); current Chrome wants the arguments object.
 
 Fix: pass the object; if the surface rejects it as unparseable (the older native behaviour), retry once with the JSON string. Also call `tool.execute(args)` when the tool object has one, which is what the WebMCP explainer now specifies (no browser ships it yet).
+
+#### 2026-12-22T22:49:57Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
