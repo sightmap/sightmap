@@ -14,3 +14,9 @@ On /items/:id the extension emits bare 'click' events with no component path, wh
 *yak-tidy-2212*
 
 Triage against v0.43.0 says likely fixed by code inspection (59ee: `status`, `console`, `network` all take `--sightmap-dir`; c9d3: the extension resolver matches `:param`, #510). Rerun the repro, then shear.
+
+#### 2026-12-22T22:18:23Z
+
+*yak-tidy-2212*
+
+Shearing as fixed (Joel: shear what looks fixed and regrow if it recurs). #510 (43a63ded) made the overlay select views the way the CLI does; its route matcher previously knew only `*` and `**`, so `:param` routes never resolved. Not reproduced live.
