@@ -1,7 +1,7 @@
 ---
 id: sightmap-59ee
 title: Sightmap session discovery issues
-status: hairy
+status: shaving
 type: bug
 priority: 1
 created: '2026-07-27T16:49:53Z'
@@ -33,3 +33,9 @@ Triage against v0.43.0 says likely fixed by code inspection (59ee: `status`, `co
 *yak-tidy-2212*
 
 Shearing as fixed (Joel: shear what looks fixed and regrow if it recurs). `browser status`, `console list`, `network list` and the other devtools commands all take `--sightmap-dir`, which keys the session lookup (`cmd_devtools.go`). A live repro was not possible here: Chrome would not launch inside the agent sandbox. GitHub #125 closed with it.
+
+#### 2026-12-22T22:18:22Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
