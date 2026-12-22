@@ -25,3 +25,9 @@ Filed upstream as sightmap/sightmap#448. Broadened scope: beyond --cdp-port/--po
 *Joel Webber*
 
 Correction after reading the source (go/browser/launcher.go, go/cmd/sightmap/cmd_browser_start.go): my earlier note was wrong about default ports colliding. FindFreePort(start) free-slides upward from start, and the default path already slides off a busy default to the next free port -- so concurrent default starts do NOT collide. The ONLY real bug is the explicit-0 path: 0 goes straight to FindFreePort(0), which scans ports 0-99 (all privileged) and fails, instead of remapping 0 to the default base as the comment and --help claim. Narrowed issue #448 to just that. Scope is smaller than first reported (defaults are fine, easy workaround) -- p1 may now be too high, left at p1 per original request pending your call.
+
+#### 2026-12-22T21:50:24Z
+
+*yak-tidy-2212*
+
+Already fixed upstream: c80799d1 (#434): port 0 takes an ephemeral port (`FindFreePortExcluding`). GitHub #448 can be closed. Found in a triage of open browser yaks against v0.43.0 (code inspection).
