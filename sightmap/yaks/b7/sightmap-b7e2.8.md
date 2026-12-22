@@ -20,3 +20,9 @@ Two moves:
   2. Library: MessageDef.Tags + MessageMatch.Tags, plus loader / validate / unknownfields wiring (mirror the request-tags plumbing).
 
 Additive and open-vocabulary. Downstream consumers then union message tags into their signal tags symmetric with requests/components (until this lands, messages contribute names only).
+
+#### 2026-12-22T21:50:39Z
+
+*yak-tidy-2212*
+
+Already fixed upstream: SEP-0016 (#473) and its implementation (#479): messages carry tags, unioned per record. Found in a triage of open browser yaks against v0.43.0 (code inspection).
