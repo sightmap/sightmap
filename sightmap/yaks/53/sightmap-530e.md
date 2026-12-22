@@ -35,3 +35,9 @@ Triage of the inline list against v0.43.0:
 7. "covered" errors don't name the covering element (`actions.go`): still open
 
 Next: file 1, 3 and 7 as their own yaks and shear this umbrella.
+
+#### 2026-12-22T22:18:29Z
+
+*yak-tidy-2212*
+
+Split: items 1, 3 and 7 are now their own yaks under [sightmap-cd4b](/sightmap/yaks/cd/sightmap-cd4b.md); 4 and 6 were already folded into 10de and f903. Items 2 (a loading tab) and 5 (stale frame ids) were never reproduced and are dropped; refile with a repro if they recur.
