@@ -1,7 +1,7 @@
 ---
 id: sightmap-73f0
 title: browser screenshot --full-page hung past 120s on a gallery page, and the session stayed wedged until stop + new profile
-status: hairy
+status: dead
 type: bug
 priority: 2
 created: '2026-11-18T01:28:01Z'
@@ -18,3 +18,9 @@ Test-pilot light run s-1 (2026-11-17, 28 min in): `sightmap browser navigate 'ht
 *yak-tidy-2212*
 
 Duplicate of [sightmap-ba27](/sightmap/yaks/ba/sightmap-ba27.md) (GitHub #133): the screenshot call has a 15 s timeout per attempt plus a JPEG retry, yet hung for 120 s, so the hang is outside the bounded call. Repro moved there.
+
+#### 2026-12-22T21:51:01Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: dead · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> dead
