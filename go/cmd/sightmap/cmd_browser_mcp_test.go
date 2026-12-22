@@ -56,8 +56,10 @@ func TestMCPCallScript(t *testing.T) {
 	s := mcpCallScript("search", `{"query":"ATL to LHR"}`)
 	for _, want := range []string{
 		"getTools", "executeTool", `const name = "search"`, `const args = {"query":"ATL to LHR"}`,
-		// Native surfaces need args as a JSON string; the script must branch on it.
-		"nativeSurface", "JSON.stringify(args)",
+		// The tool's own execute() when it has one (the explainer's shape).
+		"tool.execute(a)",
+		// Args go as an object; only an older native surface's parse refusal retries with the JSON string.
+		"await run(args)", "parse input arguments", "run(JSON.stringify(args))",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("mcpCallScript missing %q in:\n%s", want, s)

@@ -147,31 +147,35 @@ func runMCPList(args []string) error {
 
 // ── call ────────────────────────────────────────────────────────────────────
 
-// mcpCallScript resolves a tool by name and invokes it via executeTool(tool,
-// args). It reports absent / not-found (with the available names) / a thrown
-// error distinctly, so the CLI can fail loudly rather than returning a bare {}.
+// mcpCallScript resolves a tool by name and invokes it: through the tool's own
+// execute(args) when it has one (what the WebMCP explainer now specifies), else
+// through document.modelContext.executeTool(tool, args) (what browsers ship). It
+// reports absent / not-found (with the available names) / a thrown error
+// distinctly, so the CLI can fail loudly rather than returning a bare {}.
 func mcpCallScript(name, argsJSON string) string {
 	nameLit, _ := json.Marshal(name) // safe JS string literal
 	return fmt.Sprintf(`(async () => {
   const mc = document.modelContext;
-  if (!mc || typeof mc.getTools !== 'function' || typeof mc.executeTool !== 'function') return { present: false };
+  if (!mc || typeof mc.getTools !== 'function') return { present: false };
   const tools = (await mc.getTools()) || [];
   const name = %s;
   const tool = tools.find(t => t && t.name === name);
   if (!tool) return { present: true, found: false, names: tools.map(t => t && t.name).filter(Boolean) };
   const args = %s;
-  // Native document.modelContext wants arguments as a JSON string and hands the
-  // CallToolResult back as a JSON string; a JS polyfill takes/returns objects. A
-  // built-in method reads as "[native code]", so shape the payload to the surface
-  // (native rejects a bare object with "Failed to parse input arguments").
-  // Sniff BOTH methods: on a framework-patched page (e.g. Angular's Zone.js) one
-  // method can be wrapped in a JS shim that hides "[native code]" while the other
-  // stays native, so treating either as native avoids mis-shaping the payload.
-  const isNative = f => /\[native code\]/.test(Function.prototype.toString.call(f));
-  const nativeSurface = isNative(mc.executeTool) || isNative(mc.getTools);
+  // Arguments are an object everywhere now. An earlier native executeTool wanted
+  // a JSON string and refused an object ("Failed to parse input arguments"), so a
+  // refusal of that kind is retried once with the string; any other error is the
+  // tool's own and is reported as it is.
+  const run = a => typeof tool.execute === 'function' ? tool.execute(a) : mc.executeTool(tool, a);
   try {
-    let result = await mc.executeTool(tool, nativeSurface ? JSON.stringify(args) : args);
-    // Normalize the native JSON-string result to an object so the CLI sees one shape.
+    let result;
+    try {
+      result = await run(args);
+    } catch (e) {
+      if (!/parse input arguments/i.test(String((e && e.message) || e))) throw e;
+      result = await run(JSON.stringify(args));
+    }
+    // Normalize a JSON-string result (native surfaces return one) to an object so the CLI sees one shape.
     if (typeof result === 'string') { try { result = JSON.parse(result); } catch (_) {} }
     return { present: true, found: true, result: result };
   } catch (e) {
