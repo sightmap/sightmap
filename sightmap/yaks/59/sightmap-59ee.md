@@ -21,3 +21,9 @@ sightmap console list                   # → real messages ✅
 ```
 
 **Root cause:** `start -sightmap-dir DIR` writes `DIR/.session`, but `status`/`console`/`network` read `./.sightmap/.session` (cwd default), and `console`/`network` don't accept `-sightmap-dir` at all. So any session started under a non-default `-sightmap-dir` is invisible to the query commands. Fix is presumably: resolve the session path from the same `-sightmap-dir` everywhere (and let `console`/`network` take the flag), or key sessions off the fixed port rather than a cwd file.
+
+#### 2026-12-22T21:53:11Z
+
+*yak-tidy-2212*
+
+Triage against v0.43.0 says likely fixed by code inspection (59ee: `status`, `console`, `network` all take `--sightmap-dir`; c9d3: the extension resolver matches `:param`, #510). Rerun the repro, then shear.
