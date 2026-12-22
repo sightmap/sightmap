@@ -15,3 +15,9 @@ Found probing a Vite SPA (Obvious.ai) with `sightmap browser` during a Statsig i
 - **`navigate` right after `start --detach`** failed once with "no content tab open at localhost:7892", although `status` a moment later showed a tab. A retry with `--tab <id>` worked. It may be a startup race, or the restored profile's tab may not count as a content tab until it is listed.
 
 Workaround used: `browser inject --persist` hooks that record what matters in the page, read back with `eval`.
+
+#### 2026-12-22T21:50:41Z
+
+*yak-tidy-2212*
+
+Already fixed upstream: the static-request ring (#558) keeps chunk downloads out of the XHR/fetch ring; the second bullet (readiness right after start) lives on [sightmap-a13e](/sightmap/yaks/a1/sightmap-a13e.md). Found in a triage of open browser yaks against v0.43.0 (code inspection).
