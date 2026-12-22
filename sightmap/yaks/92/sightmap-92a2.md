@@ -5,7 +5,7 @@ status: hairy
 type: idea
 priority: 4
 created: '2026-09-02T02:56:13Z'
-parent: sightmap-5a89
+parent: sightmap-a11e
 tags:
 - authoring
 ---
