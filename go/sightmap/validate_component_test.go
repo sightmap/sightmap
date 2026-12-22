@@ -123,6 +123,11 @@ func TestCheckComponentProperties_ObjectForm(t *testing.T) {
 		{name: "dom.raw_text with pattern", extract: Extract{From: FromDOMRawText, Pattern: `\$(\d+)`}},
 		{name: "dom.attr", extract: Extract{From: FromDOMAttr, Path: "href"}},
 		{name: "dom.state", extract: Extract{From: FromDOMState, Path: "checked"}},
+		{name: "dom.state focused", extract: Extract{From: FromDOMState, Path: "focused"}},
+		{name: "dom.state focused under mask", privacy: "mask", extract: Extract{From: FromDOMState, Path: "focused"}},
+		{name: "dom.state focused under block", privacy: "block", extract: Extract{From: FromDOMState, Path: "focused"}, want: "extract-privacy-withheld"},
+		// focused is state, not an attribute SEP-0009 lets mask retain.
+		{name: "focused attr under mask", privacy: "mask", extract: Extract{From: FromDOMAttr, Path: "focused"}, want: "extract-privacy-withheld"},
 		{name: "dom.has", extract: Extract{From: FromDOMHas, Path: "data-selected"}},
 		{name: "dom.has without path", extract: Extract{From: FromDOMHas}, want: "component-property-extract-invalid"},
 		{name: "dom.has with pattern", extract: Extract{From: FromDOMHas, Path: "data-x", Pattern: "x"}, want: "component-property-extract-invalid"},

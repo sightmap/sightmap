@@ -362,7 +362,7 @@
           "then": {
             "properties": {
               "path": {
-                "enum": ["checked", "selected", "disabled", "expanded"]
+                "enum": ["checked", "selected", "disabled", "expanded", "focused"]
               }
             }
           }

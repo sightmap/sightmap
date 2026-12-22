@@ -422,7 +422,7 @@ name + label discriminator beats a false-specific name.
 | `dom.raw_text` | — | the node's own text nodes only: the escape when the accessible name welds in extra text |
 | `dom.attr` | attribute name | the value of that attribute on the matched node, as the markup states it; an empty value (`data-selected=""`) is omitted. `id` and `class` read the element's id and classes wherever the consumer keeps them (on native trees, the platform identifier), as `[id=…]` does |
 | `dom.has` | attribute name | `"true"` if the node carries the attribute at all, even empty, else `"false"`: read a boolean attribute (`data-selected`, `data-unread`) this way |
-| `dom.state` | `checked` / `selected` / `disabled` / `expanded` | the control's *current* state, `"true"`/`"false"`; `dom.attr` with `checked` reads only the initial markup |
+| `dom.state` | `checked` / `selected` / `disabled` / `expanded` / `focused` | the control's *current* state, `"true"`/`"false"`; `focused` is carried only on a node that can take focus, and is `"true"` when it is its document's active element; `dom.attr` with `checked` reads only the initial markup |
 | `component` | `Child.prop` | the extracted `prop` of a descendant *component* `Child` |
 | `component.exists` | `Child` | `"true"` if descendant component `Child` matched, else omitted (a boolean flag) |
 

@@ -32,6 +32,8 @@ components:
     properties:
       - name: on
         extract: { from: dom.state, path: checked }
+      - name: focused
+        extract: { from: dom.state, path: focused }   # SEP-0028
 
 requests:
   - name: CheckoutPayment

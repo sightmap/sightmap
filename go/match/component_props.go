@@ -114,7 +114,7 @@ func Withholds(p string, e sightmap.Extract) bool {
 		return p == "block" || p == "mask"
 	case sightmap.FromDOMAttr:
 		// SEP-0009 retains the interactive-state attributes under mask.
-		return p == "block" || (p == "mask" && !slices.Contains(sightmap.StateNames, e.Path))
+		return p == "block" || (p == "mask" && !slices.Contains(sightmap.StateAttrNames, e.Path))
 	case sightmap.FromDOMState, sightmap.FromDOMHas:
 		return p == "block"
 	}
@@ -197,6 +197,12 @@ func (r *propResolver) resolveExtract(node *sightmap.ComponentNode, e sightmap.E
 		// existed still carries the accessibility layer's value in Properties.
 		if v := node.State[e.Path]; v != "" {
 			return found(refine(e, v))
+		}
+		if e.Path == sightmap.StateFocused {
+			// The accessibility layer's focus flag is a different fact from the
+			// probe's (see extract.nodeState), so an absent probe value stays
+			// absent instead of falling back to it.
+			return unresolved
 		}
 		return found(refine(e, node.Properties[e.Path]))
 
