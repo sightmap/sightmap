@@ -1,7 +1,7 @@
 ---
 id: sightmap-b7e2.8
 title: 'Message defs can''t carry tags: — SEP-0004 + library gap'
-status: hairy
+status: shaving
 type: feature
 priority: 2
 created: '2026-08-13T21:38:35Z'
@@ -26,3 +26,9 @@ Additive and open-vocabulary. Downstream consumers then union message tags into 
 *yak-tidy-2212*
 
 Already fixed upstream: SEP-0016 (#473) and its implementation (#479): messages carry tags, unioned per record. Found in a triage of open browser yaks against v0.43.0 (code inspection).
+
+#### 2026-12-22T21:50:40Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
