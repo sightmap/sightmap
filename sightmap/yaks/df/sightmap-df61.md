@@ -11,3 +11,9 @@ tags:
 - devtools
 source: https://github.com/sightmap/sightmap/issues/131
 ---
+
+#### 2026-12-22T21:50:28Z
+
+*yak-tidy-2212*
+
+Already fixed upstream: be65c683 (#302): eval awaits a returned promise (`awaitPromise`); GitHub #131 is closed. Found in a triage of open browser yaks against v0.43.0 (code inspection).
