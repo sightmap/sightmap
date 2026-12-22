@@ -209,16 +209,16 @@ Enumerate and call the [WebMCP](https://webmachinelearning.github.io/webmcp/) to
 
 `mcp list` distinguishes three states: **native** WebMCP (a browser-provided `document.modelContext`), a **polyfilled** one (provided by a page script), and **absent**. When absent it fails loudly with the Chrome flag that enables native WebMCP. One tool runs at a single point in time; WebMCP has no cross-navigation tool responses, so if a tool triggers a client-side navigation, re-run `mcp list` on the new view. Any guidance the tool returns (e.g. a hint toward the next tool) is part of its result.
 
-Google Chrome ships native WebMCP off, behind `chrome://flags/#enable-webmcp-testing`. Start the session with the equivalent switch (the managed Chrome for Testing from `browser install` has it on by default):
+Google Chrome ships native WebMCP off, behind `chrome://flags/#enable-webmcp-testing` or its origin trial. Start the session with the `WebMCP` feature switch (the managed Chrome for Testing from `browser install` has it on by default):
 
 ```bash
-sightmap browser start --chrome-flag=--enable-features=WebMCPTesting
+sightmap browser start --chrome-flag=--enable-features=WebMCP
 ```
 
 | Command | Flags | Description |
 |---------|-------|-------------|
 | `mcp list` | `--json` | Enumerate exposed tools (name, description, input schema). `--json` emits the full schemas. |
-| `mcp call <tool>` | `--args JSON`, `--param k=v`, `--json` | Invoke a tool via `executeTool` and print its result. Supply arguments as a JSON object (`--args`) and/or repeatable `--param key=value` pairs (each value parsed as JSON when possible, else a string) layered over `--args`. |
+| `mcp call <tool>` | `--args JSON`, `--param k=v`, `--json` | Invoke a tool (through its own `execute()` when it has one, else `executeTool`) and print its result. Supply arguments as a JSON object (`--args`) and/or repeatable `--param key=value` pairs (each value parsed as JSON when possible, else a string) layered over `--args`. |
 
 Tools return the standard WebMCP `CallToolResult` envelope (`{ content, isError }`). `mcp call` unwraps it — rendering the text/structured content (and any guidance the tool includes) as itself rather than a stringified blob — and **exits non-zero when the tool reports `isError`**, so it is scriptable. `--json` prints the raw envelope verbatim.
 

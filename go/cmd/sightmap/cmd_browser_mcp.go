@@ -56,15 +56,17 @@ type mcpCallResult struct {
 
 // mcpAbsentError is the loud, actionable message for a page with no WebMCP
 // surface — the "absent" arm of the native/polyfilled/absent detection. Google
-// Chrome ships native WebMCP off, behind chrome://flags/#enable-webmcp-testing
-// (the WebMCPTesting feature), so the message names that flag; Chrome for
+// Chrome ships native WebMCP off (chrome://flags/#enable-webmcp-testing, or the
+// origin trial). On the command line the switch is the WebMCP feature: Chrome 159
+// exposes document.modelContext with --enable-features=WebMCP and not with the
+// WebMCPTesting name upstream documents, so the message names WebMCP; Chrome for
 // Testing has it on by default via the field-trial testing config. A page can
 // also register tools via its own script.
 func mcpAbsentError() error {
 	return fmt.Errorf("no WebMCP tools here: document.modelContext is not available on this page.\n" +
 		"  Google Chrome ships native WebMCP off — start the session with:\n" +
-		"    sightmap browser start --chrome-flag=--enable-features=WebMCPTesting\n" +
-		"  (the same switch as chrome://flags/#enable-webmcp-testing).\n" +
+		"    sightmap browser start --chrome-flag=--enable-features=WebMCP\n" +
+		"  (what chrome://flags/#enable-webmcp-testing turns on).\n" +
 		"  A page can also register tools via its own script; if you expect tools here, confirm it ran.")
 }
 
