@@ -1,7 +1,7 @@
 ---
 id: sightmap-ecc9
 title: 'STRATEGIC: unify tests + macros on the corpus (learned, healing trajectories)'
-status: hairy
+status: dead
 type: feature
 priority: 3
 created: '2026-07-26T15:37:02Z'
@@ -24,3 +24,9 @@ Joel: the team is convinced macros are useful; time to START A SEP to flesh this
 *yak-tidy-2212*
 
 Obviated: "a macro with postconditions is a test" is what sightkick built. A signal read backwards in an environment that can cause it is a procedure, and a check is a procedure plus a judgement by recognition over its trace, all over the corpus. Nothing for the sightmap spec to take on.
+
+#### 2026-12-22T21:51:00Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: dead · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> dead
