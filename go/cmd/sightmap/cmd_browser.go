@@ -110,8 +110,9 @@ Session:
   inject --list | --remove ID                   list or remove persisted scripts
 
 Network faults (rules last for the session; they survive navigation and new tabs):
-  intercept add REQUEST|--url GLOB [--method M] [--status N] [--body JSON|--body-file F] [--delay MS] [--times N] [--abort]
-                                                fail, delay or stub a request named in the corpus (REQUEST is a requests: name); prints the rule id
+  intercept add REQUEST|--url GLOB [--method M] [--status N] [--body JSON|--body-file F] [--delay MS] [--skip N] [--times N] [--abort]
+                                                fail, delay or stub a request named in the corpus (REQUEST is a requests: name); prints the rule id;
+                                                --skip N lets the first N matches through, then the rule applies (to the next --times M)
   intercept list [--json]                       the rules, with how many matches each has left
   intercept clear [ID]                          remove one rule, or all of them
 

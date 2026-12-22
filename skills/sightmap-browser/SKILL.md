@@ -509,11 +509,21 @@ sightmap browser intercept list      # rules, matches left, hits
 sightmap browser intercept clear     # all rules, or `clear ICPT-ID`
 ```
 
+To fail only the second `AddTodo`, clear the standing rule first: an older rule
+for the same request would otherwise fail the first one too.
+
+```bash
+sightmap browser intercept clear
+sightmap browser intercept add AddTodo --status 500 --skip 1 --times 1   # let the first call through, fail only the 2nd
+```
+
 `REQUEST` is a `requests:` name from the corpus; the rule applies to the traffic
 that request matches (its route **and** method, so `AddTodo` does not touch
 `ListTodos` on the same path). Rules belong to the session: they survive
 navigation and new tabs, and last until `intercept clear`, the end of the
-session, or the `--times N` count runs out. They apply to requests made *after*
+session, or the `--times N` count runs out (counted after any `--skip N`, which lets
+the first N matches through untouched; an older rule for the same request still
+sees those, and an older rule's own skip is spent only by requests that reach it). They apply to requests made *after*
 `add` returns, so add the rule, then trigger the action. All three verbs are
 `browser run` steps, and `add` prints just the rule id on stdout.
 

@@ -25,7 +25,7 @@ import (
 )
 
 const interceptUsage = `usage: browser intercept <add|list|clear>
-  add REQUEST [--status N] [--body JSON | --body-file F] [--delay MS] [--times N] [--abort]
+  add REQUEST [--status N] [--body JSON | --body-file F] [--delay MS] [--skip N] [--times N] [--abort]
   add --url GLOB [--method M] [...same effect flags]
   list [--json]
   clear [ID]`
@@ -65,6 +65,7 @@ func runInterceptAdd(args []string) error {
 	bodyFile := fs.String("body-file", "", "Like --body, read from this file")
 	contentType := fs.String("content-type", "", "Content-Type of the body (default application/json)")
 	delay := fs.Int("delay", 0, "Hold the request this many milliseconds; alone it then passes through to the real server")
+	skip := fs.Int("skip", 0, "Let the first N matching requests through untouched, then apply the rule (with --times M, to the following M)")
 	times := fs.Int("times", 0, "Apply to the next N matching requests only (0 = every one)")
 	abort := fs.Bool("abort", false, "Fail the request at the network level, as a dropped connection does")
 	pos, err := parseFlagsAroundArgs(fs, args)
@@ -80,6 +81,7 @@ func runInterceptAdd(args []string) error {
 	}
 	spec.URL, spec.Method = *urlGlob, *method
 	spec.Status, spec.DelayMs, spec.Times, spec.Abort, spec.ContentType = *status, *delay, *times, *abort, *contentType
+	spec.Skip = *skip
 	var bodyGiven bool
 	fs.Visit(func(f *flag.Flag) { bodyGiven = bodyGiven || f.Name == "body" || f.Name == "body-file" })
 	if bodyGiven {
@@ -201,6 +203,9 @@ func describeRule(r browser.InterceptRule) string {
 	}
 	if len(parts) == 0 {
 		parts = append(parts, "pass through")
+	}
+	if r.Skip > 0 {
+		parts = append(parts, fmt.Sprintf("skip %d (%d left)", r.Skip, r.SkipLeft))
 	}
 	if r.Times > 0 {
 		parts = append(parts, fmt.Sprintf("times %d (%d left)", r.Times, r.Left))

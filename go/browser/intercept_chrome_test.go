@@ -247,6 +247,23 @@ func TestInterceptTimes_Chrome(t *testing.T) {
 	s.waitFor(func() bool { return s.call("GET", "/api/todos").Status == 200 }, "page works after the rule is spent")
 }
 
+// TestInterceptSkipThenTimes_Chrome: --skip 1 --times 1 fails the second
+// request only, the one a "do it, then undo it" action repeats.
+func TestInterceptSkipThenTimes_Chrome(t *testing.T) {
+	s := newIcptSession(t)
+	s.addRule(InterceptSpec{Request: "AddTodo", Status: 503, Skip: 1, Times: 1})
+
+	first := s.call("POST", "/api/todos")
+	second := s.call("POST", "/api/todos")
+	third := s.call("POST", "/api/todos")
+	if first.Status != 201 || second.Status != 503 || third.Status != 201 {
+		t.Errorf("page saw %+v, %+v, %+v; want 201, 503, 201", first, second, third)
+	}
+	if s.app.hits.Load() != 2 {
+		t.Errorf("server hits = %d, want 2 (only the second never arrived)", s.app.hits.Load())
+	}
+}
+
 // TestInterceptNetworkLog_Chrome: an intercepted request appears in the log with
 // the status the page saw, marked intercepted; an untouched one is not marked.
 func TestInterceptNetworkLog_Chrome(t *testing.T) {
