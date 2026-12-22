@@ -122,14 +122,7 @@ Decisions taken by the herd (flagged to Joel):
 
 *herd-cd4b-review*
 
-Batch spawned (all `claude-sonnet-5-5`, base: each PR's current head on origin):
-
-- stack-fb-1 — PRs 605–612 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALatJ5IBxBCA0aLJyrhJPreUvVwLftHG)
-- settle-fb-1 — PR 614 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALatlZIBxBCA0aLJyrhJPreUvVwLftHG)
-- collector-fb-1 — PR 616 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALauApIBxBCA0aLJyrhJPreUvVwLftHG)
-- stop-fb-1 — PR 618 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALaucJIBxBCA0aLJyrhJPreUvVwLftHG)
-- intercept-fb-1 — PR 620 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALau35IBxBCA0aLJyrhJPreUvVwLftHG)
-- watch-fb-1 — PR 622 — [thread](delta://thread/ksQQhHhhFO-CTzugGf4P7DJbOJLOALav4ZIBxBCA0aLJyrhJPreUvVwLftHG)
+Batch spawned (all `claude-sonnet-5-5`, base: each PR's current head on origin).
 
 Follow-ups filed: sightmap-81ac (intercept new-tab auto-attach), sightmap-3529 (/inject Origin check).
 
