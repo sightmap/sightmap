@@ -1,7 +1,7 @@
 ---
 id: sightmap-cd4b
 title: browser gaps from an agent-run test pilot
-status: hairy
+status: shaving
 type: task
 priority: 2
 created: '2026-11-16T21:48:47Z'
@@ -145,3 +145,9 @@ Still open under this umbrella: follow-ups sightmap-81ac and sightmap-3529 plus 
 *Joel Webber · kind: move · from: shaving · to: hairy*
 
 moved: shaving -> hairy
+
+#### 2026-12-22T21:50:19Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · child: sightmap-050f · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving

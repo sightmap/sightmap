@@ -1,7 +1,7 @@
 ---
 id: sightmap-050f
 title: Watch a component property over time (flicker / optimistic-update checks)
-status: hairy
+status: shaving
 type: feature
 priority: 2
 created: '2026-11-16T21:48:49Z'
@@ -18,3 +18,9 @@ To prove J10's optimistic update doesn't flicker at ?latency=1500, I hand-wrote 
 *yak-tidy-2212*
 
 Already fixed upstream: `browser watch` (#622) streams query and property changes as timed JSON lines. Found in a triage of open browser yaks against v0.43.0 (code inspection).
+
+#### 2026-12-22T21:50:19Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
