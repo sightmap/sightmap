@@ -24,3 +24,9 @@ In draft PR https://github.com/sightmap/sightmap/pull/556 (branch interact-fixes
 *agent*
 
 PR #556 now c420853: clicks/hover/drag into a cross-process frame dispatch on that frame's own CDP session (top-session dispatch could land nowhere: getNodeForLocation empty, never recovers); test harness port race fixed (--remote-debugging-port=0). Re-verified here: TestFrameInteraction_Chrome+TestFrameHover_Chrome -count=20 → 0 failures at load ~13–30 (was 5/20). Installed from c420853.
+
+#### 2026-12-22T21:50:35Z
+
+*yak-tidy-2212*
+
+Already fixed upstream: 3b81dbe3 (#554): drag scrolls into view and moves in steps; #624 waits for the target to stop moving. Found in a triage of open browser yaks against v0.43.0 (code inspection).
