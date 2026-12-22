@@ -1,7 +1,7 @@
 ---
 id: sightmap-09f0
 title: Browser collector drops boot traffic on chunk-heavy SPAs
-status: hairy
+status: shaving
 type: bug
 priority: 3
 created: '2026-11-10T01:13:07Z'
@@ -21,3 +21,9 @@ Workaround used: `browser inject --persist` hooks that record what matters in th
 *yak-tidy-2212*
 
 Already fixed upstream: the static-request ring (#558) keeps chunk downloads out of the XHR/fetch ring; the second bullet (readiness right after start) lives on [sightmap-a13e](/sightmap/yaks/a1/sightmap-a13e.md). Found in a triage of open browser yaks against v0.43.0 (code inspection).
+
+#### 2026-12-22T21:50:42Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
