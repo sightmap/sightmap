@@ -1,7 +1,7 @@
 ---
 id: sightmap-9929
 title: Show keyboard focus in snapshots (or a 'browser focus' query)
-status: shaving
+status: shorn
 type: feature
 priority: 3
 created: '2026-11-16T21:48:51Z'
@@ -24,3 +24,15 @@ Already fixed upstream: `get` reports `focused` and `get page` reports `focus`; 
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-22T21:50:21Z
+
+*yak-tidy-2212 · kind: move · from: shaving · to: shorn · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-22T21:50:21Z
+
+*yak-tidy-2212 · kind: change · section: none*
+
+No user-facing change.
