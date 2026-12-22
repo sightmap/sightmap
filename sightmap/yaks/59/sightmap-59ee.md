@@ -1,7 +1,7 @@
 ---
 id: sightmap-59ee
 title: Sightmap session discovery issues
-status: shaving
+status: shorn
 type: bug
 priority: 1
 created: '2026-07-27T16:49:53Z'
@@ -39,3 +39,15 @@ Shearing as fixed (Joel: shear what looks fixed and regrow if it recurs). `brows
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-22T22:18:22Z
+
+*yak-tidy-2212 · kind: move · from: shaving · to: shorn · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: shaving -> shorn
+
+#### 2026-12-22T22:18:22Z
+
+*yak-tidy-2212 · kind: change · section: none*
+
+No user-facing change.
