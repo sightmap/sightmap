@@ -1,7 +1,7 @@
 ---
 id: sightmap-308e
 title: 'wait-for --url: consider the view route-pattern language (or a --route flag)'
-status: hairy
+status: dead
 type: feature
 priority: 2
 created: '2026-07-28T14:50:32Z'
@@ -18,3 +18,9 @@ wait-for --url is currently a plain substring match on the full URL (strings.Con
 *yak-tidy-2212*
 
 Obviated: `expect --url` already globs the path. Where `wait-for` and `expect` settle is decided on [sightmap-6f0a-pending](sightmap-6f0a-pending).
+
+#### 2026-12-22T21:50:58Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: dead · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> dead
