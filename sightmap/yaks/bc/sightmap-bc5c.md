@@ -16,4 +16,4 @@ Signal patterns in sightkick write request and component filters as component qu
 
 *yak-tidy-2212*
 
-Narrowed: the comparison operators landed in #630 (baeb5771). Only the `*` wildcard component remains (`compquery/parse.go`). sightkick can now drop the comparison half of its query rewriting.
+Narrowed: the comparison operators landed in #630 ([baeb577](commit:baeb5771)). Only the `*` wildcard component remains (`compquery/parse.go`). sightkick can now drop the comparison half of its query rewriting.
