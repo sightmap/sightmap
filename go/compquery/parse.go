@@ -3,6 +3,7 @@ package compquery
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // ParseQuery parses a component-query string into a Query. See the package doc
@@ -110,24 +111,15 @@ func (p *parser) parsePredicate() (Predicate, error) {
 }
 
 func (p *parser) parseOp() (string, error) {
-	if p.i < len(p.s) {
-		switch p.s[p.i] {
-		case '^':
-			if p.i+1 < len(p.s) && p.s[p.i+1] == '=' {
-				p.i += 2
-				return "^=", nil
-			}
-		case '*':
-			if p.i+1 < len(p.s) && p.s[p.i+1] == '=' {
-				p.i += 2
-				return "*=", nil
-			}
-		case '=':
-			p.i++
-			return "=", nil
+	// ops lists the two-character operators before the one-character ones, so
+	// the first that matches is the longest.
+	for _, op := range ops {
+		if strings.HasPrefix(p.s[p.i:], op) {
+			p.i += len(op)
+			return op, nil
 		}
 	}
-	return "", fmt.Errorf("expected operator (=, ^=, *=) at position %d", p.i)
+	return "", fmt.Errorf("expected operator (%s) at position %d", strings.Join(ops, ", "), p.i)
 }
 
 func (p *parser) parseValue() (string, error) {

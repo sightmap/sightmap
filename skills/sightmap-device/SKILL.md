@@ -77,7 +77,7 @@ value that starts with `-` goes after `=`: `--grep=-foo`.
 |---|---|---|
 | Snapshot id | `12` | element 12 of the latest snapshot |
 | Identifier | `login-submit` | the one element whose accessibility identifier is exactly this |
-| Component query | `SignInButton`, `ProductRow[title^="Product 15"]`, `LoginForm SignInButton`, `ProductRow#2` | a component, filtered on extracted properties (`=` `^=` `*=`); whitespace is a descendant combinator; `#N` is a 0-based occurrence |
+| Component query | `SignInButton`, `ProductRow[title^="Product 15"]`, `LoginForm SignInButton`, `ProductRow#2` | a component, filtered on extracted properties (`=` `^=` `*=` `!=` `>=` `<=` `>` `<`); whitespace is a descendant combinator; `#N` is a 0-based occurrence |
 | Selector | `button[id="login-submit"]`, `[text="Not Now"]`, `cell#0` | a CSS selector over the normalized tree, for elements no component names; optional trailing `#N` |
 
 A word without brackets or spaces is tried as an identifier first; otherwise a

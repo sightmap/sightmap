@@ -141,6 +141,8 @@ extracted properties**, not raw DOM:
 | `Name` | the component named `Name` |
 | `Name[prop=val]` | filter on an extracted **property** (not a DOM attribute) |
 | `Name[prop^=val]` / `Name[prop*=val]` | prefix / substring (exact `=`, prefix `^=`, substring `*=` — no suffix/word ops yet) |
+| `Name[prop!=val]` | the property differs from `val`; also true when the property is absent (an absent property reads as empty, so `[note!=""]` means "has a non-empty note") |
+| `Name[prop>=n]` `<=` `>` `<` | ordering: numeric when the property and `n` are both plain decimal numbers (an integer or decimal fraction, optional sign and exponent; `Inf`, `NaN` and hex are strings), otherwise string order (`Row[due<2026-01-01]`); never true for an absent property |
 | `Name[prop=val i]` | case-insensitive (trailing ` i`) |
 | `Name[a=1][b^=x]` | multiple predicates on one component (all must hold) |
 | `Ancestor Descendant` | whitespace = descendant; the **last** component is the target |

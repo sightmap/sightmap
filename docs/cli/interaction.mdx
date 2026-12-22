@@ -30,11 +30,13 @@ Queries match component names and extracted property values, not DOM selectors:
 | `ProductCard[sku=12345]` | a `ProductCard` whose `sku` property equals `12345` |
 | `ProductCard[name^="Weber"]` | property prefix (`^=`) |
 | `ProductCard[name*="grill" i]` | property substring (`*=`); trailing ` i` makes the comparison case-insensitive |
+| `Row[state_type!=canceled]` | property differs (`!=`); also true when the property is absent |
+| `Row[count>=2]` | ordering (`>=`, `<=`, `>`, `<`): numeric when both sides are plain decimal numbers, else string order (so ISO dates work: `Row[due<2026-01-01]`) |
 | `ProductCard[sku=12345][badge=Sale]` | all predicates must hold |
 | `LoginForm UserNameInput` | whitespace is a descendant chain; the last component is the target |
 | `FulfillmentTileButton#1` | occurrence index `#N` (0-based) |
 
-The only predicate operators are `=` (exact), `^=` (prefix), and `*=` (substring). Quote values that contain spaces. `--sightmap-dir` (default `.sightmap`) selects the corpus that resolves the query.
+The predicate operators are `=` (exact), `^=` (prefix), `*=` (substring), `!=`, and the orderings `>=`, `<=`, `>`, `<`. An ordering reads both sides as numbers only when each is a plain decimal (an integer or a decimal fraction, with an optional sign and exponent); `Inf`, `NaN` and hex are strings, and two integers compare exactly even above 2^53. A component that lacks a property never satisfies `=`, `^=`, `*=` or an ordering. `!=` reads a missing property as empty, because sightmap omits a property whose value is empty: `[note!=""]` is false without a `note`, and `[note!=x]` is true. Quote values that contain spaces. `--sightmap-dir` (default `.sightmap`) selects the corpus that resolves the query.
 
 A query that matches zero or several components returns an error. For an ambiguous query, the CLI lists each candidate and its properties so you can add a predicate or `#N` index:
 
