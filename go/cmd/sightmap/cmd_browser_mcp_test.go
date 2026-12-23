@@ -57,9 +57,9 @@ func TestMCPCallScript(t *testing.T) {
 	for _, want := range []string{
 		"getTools", "executeTool", `const name = "search"`, `const args = {"query":"ATL to LHR"}`,
 		// The tool's own execute() when it has one (the explainer's shape).
-		"tool.execute(a)",
-		// Args go as an object; only an older native surface's parse refusal retries with the JSON string.
-		"await run(args)", "parse input arguments", "run(JSON.stringify(args))",
+		"tool.execute(input)",
+		// The argument shape follows the schema's: a string schema (Chrome before 159) takes a JSON string.
+		"typeof tool.inputSchema === 'string' ? JSON.stringify(args) : args",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("mcpCallScript missing %q in:\n%s", want, s)

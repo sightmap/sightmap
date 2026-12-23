@@ -162,19 +162,14 @@ func mcpCallScript(name, argsJSON string) string {
   const tool = tools.find(t => t && t.name === name);
   if (!tool) return { present: true, found: false, names: tools.map(t => t && t.name).filter(Boolean) };
   const args = %s;
-  // Arguments are an object everywhere now. An earlier native executeTool wanted
-  // a JSON string and refused an object ("Failed to parse input arguments"), so a
-  // refusal of that kind is retried once with the string; any other error is the
-  // tool's own and is reported as it is.
-  const run = a => typeof tool.execute === 'function' ? tool.execute(a) : mc.executeTool(tool, a);
+  // The surface says which argument shape it takes by how it hands over the
+  // schema: Chrome before 159 gives inputSchema as a JSON string and wants the
+  // arguments as one (refusing an object: "Failed to parse input arguments");
+  // Chrome 159 and polyfills give an object and want an object (159 refuses a
+  // string). Choosing before the call means a tool never runs twice.
+  const input = typeof tool.inputSchema === 'string' ? JSON.stringify(args) : args;
   try {
-    let result;
-    try {
-      result = await run(args);
-    } catch (e) {
-      if (!/parse input arguments/i.test(String((e && e.message) || e))) throw e;
-      result = await run(JSON.stringify(args));
-    }
+    let result = await (typeof tool.execute === 'function' ? tool.execute(input) : mc.executeTool(tool, input));
     // Normalize a JSON-string result (native surfaces return one) to an object so the CLI sees one shape.
     if (typeof result === 'string') { try { result = JSON.parse(result); } catch (_) {} }
     return { present: true, found: true, result: result };
