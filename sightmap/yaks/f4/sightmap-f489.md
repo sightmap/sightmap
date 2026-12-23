@@ -7,6 +7,8 @@ priority: 2
 created: '2026-12-22T22:49:52Z'
 tags:
 - browser
+prs:
+- https://github.com/sightmap/sightmap/pull/638
 ---
 
 Against Chrome 159 with the `WebMCP` feature on, `sightmap browser mcp call` fails for every tool: `Failed to execute 'executeTool' on 'ModelContext': parameter 2 is not of type 'object'`. The call script sends a JSON string to any native surface (#364, written for an earlier Chrome that wanted one); current Chrome wants the arguments object.
@@ -30,3 +32,9 @@ Fixed on branch `browser-mcp-object-args` (two commits, changeset included; not 
 *delta:Sightkick WebMCP*
 
 Joel asked to enable WebMCP by default in `sightmap browser` (2026-12-23). Added on the same branch: `browser start` passes `--enable-features=WebMCP`; caller feature switches merge with sightmap own lists; the absent hint now explains an attached or too-old Chrome. Verified live with Google Chrome 159 on Tack: default start lists 2 native tools; `--chrome-flag=--disable-features=WebMCP` reports absent; `--chrome-flag=--enable-features=Foo` still lists both tools.
+
+#### 2026-12-23T15:13:11Z
+
+*yak-tidy-2212*
+
+PR opened: sightmap/sightmap#638 (branch `browser-webmcp`).
