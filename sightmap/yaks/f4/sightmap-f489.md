@@ -1,6 +1,6 @@
 ---
 id: sightmap-f489
-title: 'browser mcp call fails on current Chrome: executeTool now takes an object, not a JSON string'
+title: 'WebMCP out of the box in sightmap browser: native surface on by default, mcp call on current Chrome'
 status: shaving
 type: bug
 priority: 2
@@ -24,3 +24,9 @@ moved: hairy -> shaving
 *yak-tidy-2212*
 
 Fixed on branch `browser-mcp-object-args` (two commits, changeset included; not pushed): arguments go as an object, retrying with the JSON string only on a parse refusal; a tool with its own `execute()` is called through it; the absent-WebMCP hint and `docs/cli/browser.mdx` now name `--enable-features=WebMCP` (Chrome 159 ignores `WebMCPTesting`). Verified against Chrome 159 with a page registering two native tools: list, call, a tool-level error message, all as expected. `go test ./...` passes.
+
+#### 2026-12-23T15:10:03Z
+
+*delta:Sightkick WebMCP*
+
+Joel asked to enable WebMCP by default in `sightmap browser` (2026-12-23). Added on the same branch: `browser start` passes `--enable-features=WebMCP`; caller feature switches merge with sightmap own lists; the absent hint now explains an attached or too-old Chrome. Verified live with Google Chrome 159 on Tack: default start lists 2 native tools; `--chrome-flag=--disable-features=WebMCP` reports absent; `--chrome-flag=--enable-features=Foo` still lists both tools.
