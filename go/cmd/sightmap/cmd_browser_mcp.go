@@ -255,6 +255,18 @@ func runMCPCall(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), evalTimeout)
 	defer cancel()
 
+	// A native tool is called from the browser's side, as a built-in agent calls
+	// it, so the call outlives a document load the tool causes. A tool the browser
+	// doesn't list (a polyfilled document.modelContext, or a Chrome without the
+	// WebMCP DevTools domain) is called from page script instead.
+	if tools, terr := browser.WebMCPTools(ctx, conn); terr == nil {
+		for _, t := range tools {
+			if t.Name == toolName {
+				return mcpCallNative(ctx, conn, t, argsJSON, *jsonFlag)
+			}
+		}
+	}
+
 	raw, err := browser.EvalJSON(ctx, conn, mcpCallScript(toolName, argsJSON))
 	if err != nil {
 		return err
@@ -286,6 +298,32 @@ func runMCPCall(args []string) error {
 	// printed above.
 	if failed {
 		return fmt.Errorf("mcp call: tool %q reported an error (isError)", toolName)
+	}
+	return nil
+}
+
+// mcpCallNative invokes a native tool through the browser's WebMCP domain and
+// prints its answer like a page-script call's, plus any document the call loaded
+// (to stderr). After a same-origin load the answer is the arrival page's JSON-LD.
+func mcpCallNative(ctx context.Context, conn *browser.CDPConn, tool browser.WebMCPTool, argsJSON string, asJSON bool) error {
+	resp, err := browser.WebMCPInvoke(ctx, conn, tool, json.RawMessage(argsJSON))
+	if err != nil {
+		return fmt.Errorf("mcp call: %w", err)
+	}
+	for _, u := range resp.Navigated {
+		fmt.Fprintf(os.Stderr, "(the call loaded %s)\n", u)
+	}
+	if cerr := resp.Err(); cerr != nil {
+		return fmt.Errorf("mcp call: tool %q failed: %v (args: %s)", tool.Name, cerr, argsJSON)
+	}
+	result := resp.Output
+	if len(result) == 0 {
+		result = json.RawMessage("null")
+	}
+	out, failed := renderCallResult(result, asJSON)
+	fmt.Println(out)
+	if failed {
+		return fmt.Errorf("mcp call: tool %q reported an error (isError)", tool.Name)
 	}
 	return nil
 }

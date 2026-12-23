@@ -207,9 +207,11 @@ To change what the page's network requests do (fail, slow down or answer with a 
 
 Enumerate and call the [WebMCP](https://webmachinelearning.github.io/webmcp/) tools a page exposes. A page can declare callable actions to an in-browser agent through `document.modelContext` (`getTools()` / `executeTool()`); `mcp list` reads them and `mcp call` invokes one — so you can call a named action instead of driving the UI blind.
 
-`mcp list` distinguishes three states: **native** WebMCP (a browser-provided `document.modelContext`), a **polyfilled** one (provided by a page script), and **absent**. When absent it fails loudly with the Chrome flag that enables native WebMCP. One tool runs at a single point in time; WebMCP has no cross-navigation tool responses, so if a tool triggers a client-side navigation, re-run `mcp list` on the new view. Any guidance the tool returns (e.g. a hint toward the next tool) is part of its result.
+`mcp list` distinguishes three states: **native** WebMCP (a browser-provided `document.modelContext`), a **polyfilled** one (provided by a page script), and **absent**. When absent it fails loudly with the Chrome flag that enables native WebMCP. Any guidance the tool returns (e.g. a hint toward the next tool) is part of its result.
 
-`browser start` launches Chrome with native WebMCP on (`--enable-features=WebMCP`), although Google Chrome ships it off behind `chrome://flags/#enable-webmcp-testing`. To start without it:
+`mcp call` calls a native tool from the browser's side, through Chrome's WebMCP DevTools domain, the way a built-in agent does, so the call outlives a page load the tool causes. A tool that changes the URL within the page (`pushState`, a hash) answers as usual. A tool that loads a new same-origin document answers with that page's JSON-LD blocks, and `mcp call` notes the page it loaded on stderr; a cross-origin load is an error. Tools on the new page are a new list: re-run `mcp list` there. A polyfilled `document.modelContext` is page script, so its tools are called from the page instead, and a call that loads a new document gets no answer.
+
+`browser start` launches Chrome with native WebMCP on (`--enable-features=WebMCP,WebMCPContinuations`), although Google Chrome ships it off behind `chrome://flags/#enable-webmcp-testing`. `WebMCPContinuations` (experimental) lets a tool hand its call to the next page with a continuation token (`options.invocation.requestToken()`, then `document.modelContext.resumeTool()` there); in Chrome 159 a token works for a caller in a surviving frame and for Chrome's own agent, not for `mcp call`. To start without WebMCP:
 
 ```bash
 sightmap browser start --chrome-flag=--disable-features=WebMCP
@@ -220,7 +222,7 @@ A Chrome you `--attach` to needs the flag turned on in `chrome://flags`. A `--ch
 | Command | Flags | Description |
 |---------|-------|-------------|
 | `mcp list` | `--json` | Enumerate exposed tools (name, description, input schema). `--json` emits the full schemas. |
-| `mcp call <tool>` | `--args JSON`, `--param k=v`, `--json` | Invoke a tool (through its own `execute()` when it has one, else `executeTool`) and print its result. Supply arguments as a JSON object (`--args`) and/or repeatable `--param key=value` pairs (each value parsed as JSON when possible, else a string) layered over `--args`. |
+| `mcp call <tool>` | `--args JSON`, `--param k=v`, `--json` | Invoke a tool and print its result: a native tool through the browser's WebMCP domain, a polyfilled one through `document.modelContext` in the page. Supply arguments as a JSON object (`--args`) and/or repeatable `--param key=value` pairs (each value parsed as JSON when possible, else a string) layered over `--args`. |
 
 Tools return the standard WebMCP `CallToolResult` envelope (`{ content, isError }`). `mcp call` unwraps it — rendering the text/structured content (and any guidance the tool includes) as itself rather than a stringified blob — and **exits non-zero when the tool reports `isError`**, so it is scriptable. `--json` prints the raw envelope verbatim.
 

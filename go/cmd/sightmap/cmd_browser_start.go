@@ -186,7 +186,7 @@ func runBrowserStart(args []string) error {
 		// `browser mcp` and in-browser agents. Google Chrome ships it off behind a
 		// flag; Chrome for Testing already has it on. Turn it off with
 		// --chrome-flag=--disable-features=WebMCP.
-		"--enable-features=WebMCP",
+		"--enable-features=WebMCP,WebMCPContinuations",
 	}
 	// Headless auto-detection: on Linux with no display, a non-headless Chrome
 	// dies with "Missing X server or $DISPLAY". Default to headless so a headless
