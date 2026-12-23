@@ -209,11 +209,13 @@ Enumerate and call the [WebMCP](https://webmachinelearning.github.io/webmcp/) to
 
 `mcp list` distinguishes three states: **native** WebMCP (a browser-provided `document.modelContext`), a **polyfilled** one (provided by a page script), and **absent**. When absent it fails loudly with the Chrome flag that enables native WebMCP. One tool runs at a single point in time; WebMCP has no cross-navigation tool responses, so if a tool triggers a client-side navigation, re-run `mcp list` on the new view. Any guidance the tool returns (e.g. a hint toward the next tool) is part of its result.
 
-Google Chrome ships native WebMCP off, behind `chrome://flags/#enable-webmcp-testing` or its origin trial. Start the session with the `WebMCP` feature switch (the managed Chrome for Testing from `browser install` has it on by default):
+`browser start` launches Chrome with native WebMCP on (`--enable-features=WebMCP`), although Google Chrome ships it off behind `chrome://flags/#enable-webmcp-testing`. To start without it:
 
 ```bash
-sightmap browser start --chrome-flag=--enable-features=WebMCP
+sightmap browser start --chrome-flag=--disable-features=WebMCP
 ```
+
+A Chrome you `--attach` to needs the flag turned on in `chrome://flags`. A `--chrome-flag=--enable-features=...` of your own adds to the features `browser start` enables rather than replacing them.
 
 | Command | Flags | Description |
 |---------|-------|-------------|

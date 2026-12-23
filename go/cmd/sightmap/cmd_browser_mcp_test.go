@@ -150,17 +150,16 @@ func TestRenderCallResult(t *testing.T) {
 	})
 }
 
-// The absent-arm error names the Chrome flag that turns on native WebMCP.
-// Google Chrome stable ships it off; on the command line the switch is the
-// `WebMCP` feature (Chrome 159 ignores the `WebMCPTesting` name that
+// The absent-arm error names the switch `browser start` passes and the flag an
+// attached Chrome needs. On the command line the switch is the `WebMCP`
+// feature (Chrome 159 ignores the `WebMCPTesting` name that
 // webmachinelearning/webmcp's implementation-status.md gives). The names it
-// used to suggest — ModelContext,
-// ModelContextTesting, DevToolsWebMCPSupport — are not Chromium features and
-// were silently ignored (sightmap/sightmap#413).
+// used to suggest — ModelContext, ModelContextTesting, DevToolsWebMCPSupport —
+// are not Chromium features and were silently ignored (sightmap/sightmap#413).
 func TestMCPAbsentErrorNamesRealChromeFlag(t *testing.T) {
 	msg := mcpAbsentError().Error()
 	for _, want := range []string{
-		"--chrome-flag=--enable-features=WebMCP\n",
+		"--enable-features=WebMCP)",
 		"chrome://flags/#enable-webmcp-testing",
 	} {
 		if !strings.Contains(msg, want) {
