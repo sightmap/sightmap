@@ -29,3 +29,9 @@ It would be nice if you got something more like:
     limit?: number - [param desc]
 ...
 ```
+
+#### 2026-12-23T14:55:39Z
+
+*Joel Webber*
+
+Also worth noting: We should decide whether `--args [json]` or `--param "prop=val" ...` is the best advice to give in the hint and/or skill guidance.
