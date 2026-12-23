@@ -7,6 +7,8 @@ priority: 3
 created: '2026-12-23T14:54:26Z'
 tags:
 - webmcp
+prs:
+- https://github.com/sightmap/sightmap/pull/639
 ---
 
 Calling `mcp list` gives tool names and descriptions, but no parameters.
@@ -41,3 +43,11 @@ Also worth noting: We should decide whether `--args [json]` or `--param "prop=va
 *yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
 
 moved: hairy -> shaving
+
+#### 2026-12-23T15:13:11Z
+
+*yak-tidy-2212*
+
+PR opened: sightmap/sightmap#639 (branch `browser-mcp-list-params`). `mcp list` prints a line per parameter (`name?: type — description`).
+
+`--args` vs `--param`: the hint, docs and skill now lead with `--param name=value`, which is easier to type and quote and parses each value as JSON when it can. `--args '{…}'` stays for nested values.
