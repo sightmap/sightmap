@@ -1,7 +1,7 @@
 ---
 id: sightmap-4057
 title: '`browser mcp list` should show parameters'
-status: hairy
+status: shaving
 type: bug
 priority: 3
 created: '2026-12-23T14:54:26Z'
@@ -35,3 +35,9 @@ It would be nice if you got something more like:
 *Joel Webber*
 
 Also worth noting: We should decide whether `--args [json]` or `--param "prop=val" ...` is the best advice to give in the hint and/or skill guidance.
+
+#### 2026-12-23T15:10:59Z
+
+*yak-tidy-2212 · kind: move · from: hairy · to: shaving · thread: ksQQra4Mqt-1RaqlOPxk4d5HZJLOAMg8P5IBxBCA0aLJyrhJPreUvVwLftHG*
+
+moved: hairy -> shaving
