@@ -29,6 +29,25 @@ func TestFinalChromeArgs(t *testing.T) {
 	}
 }
 
+// Chrome keeps only the last --enable-features / --disable-features, so a
+// caller's flag must merge with sightmap's own rather than replace it.
+func TestFinalChromeArgsMergesFeatureSwitches(t *testing.T) {
+	base := []string{"--a", "--disable-features=CalculateNativeWinOcclusion", "--enable-features=WebMCP", "--b"}
+
+	got := finalChromeArgs(base, 1000, []string{"--enable-features=Foo,WebMCP", "--disable-features=Bar"})
+	want := []string{"--a", "--disable-features=CalculateNativeWinOcclusion,Bar", "--enable-features=WebMCP,Foo", "--b"}
+	if !slices.Equal(got, want) {
+		t.Errorf("merge:\n got %q\nwant %q", got, want)
+	}
+
+	// Disabling a feature sightmap enables takes it out; an empty enable list is dropped.
+	got = finalChromeArgs(base, 1000, []string{"--chrome-flag-ignored", "--disable-features=WebMCP"})
+	want = []string{"--a", "--disable-features=CalculateNativeWinOcclusion,WebMCP", "--b", "--chrome-flag-ignored"}
+	if !slices.Equal(got, want) {
+		t.Errorf("disable wins:\n got %q\nwant %q", got, want)
+	}
+}
+
 func TestBoundedBufferTruncatesAndReports(t *testing.T) {
 	var b boundedBuffer
 	b.Write(bytes.Repeat([]byte("x"), chromeStderrCap+512))
