@@ -8,11 +8,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/sightmap/sightmap/go/browser"
@@ -38,6 +40,93 @@ type mcpToolInfo struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"inputSchema"`
+}
+
+// mcpParam is one top-level property of a tool's input schema, as `mcp list`
+// prints it: `name?: type — description`.
+type mcpParam struct {
+	Name        string
+	Type        string
+	Required    bool
+	Description string
+}
+
+// schemaParams reads a tool's input schema's top-level properties, in the order
+// the schema declares them. A native surface hands the schema over as a JSON
+// string, a polyfill as an object; both are read. A schema it can't read has no
+// parameters to show (--json still prints it as it is).
+func schemaParams(raw json.RawMessage) []mcpParam {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		raw = json.RawMessage(s)
+	}
+	var schema struct {
+		Properties json.RawMessage `json:"properties"`
+		Required   []string        `json:"required"`
+	}
+	if json.Unmarshal(raw, &schema) != nil || len(schema.Properties) == 0 {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(schema.Properties))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil
+	}
+	var params []mcpParam
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return params
+		}
+		name, _ := tok.(string)
+		var prop struct {
+			Type        any                `json:"type"`
+			Enum        []any              `json:"enum"`
+			Items       struct{ Type any } `json:"items"`
+			Description string             `json:"description"`
+		}
+		if err := dec.Decode(&prop); err != nil {
+			return params
+		}
+		params = append(params, mcpParam{
+			Name:        name,
+			Type:        paramType(prop.Type, prop.Enum, prop.Items.Type),
+			Required:    slices.Contains(schema.Required, name),
+			Description: prop.Description,
+		})
+	}
+	return params
+}
+
+// paramType is a property's type as one short word: an enum lists its values
+// (`"asc"|"desc"`), an array names its item type (`string[]`), a union of
+// types joins them (`string|null`).
+func paramType(typ any, enum []any, items any) string {
+	if len(enum) > 0 {
+		vals := make([]string, len(enum))
+		for i, v := range enum {
+			b, _ := json.Marshal(v)
+			vals[i] = string(b)
+		}
+		return strings.Join(vals, "|")
+	}
+	switch t := typ.(type) {
+	case string:
+		if t == "array" {
+			if it, ok := items.(string); ok {
+				return it + "[]"
+			}
+		}
+		return t
+	case []any:
+		names := make([]string, 0, len(t))
+		for _, x := range t {
+			if s, ok := x.(string); ok {
+				names = append(names, s)
+			}
+		}
+		return strings.Join(names, "|")
+	}
+	return "any"
 }
 
 type mcpListResult struct {
@@ -135,14 +224,33 @@ func runMCPList(args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "WebMCP (%s) — %d tool(s):\n", impl, len(res.Tools))
 	for _, t := range res.Tools {
-		if t.Description != "" {
-			fmt.Printf("  %s — %s\n", t.Name, t.Description)
+		fmt.Print(renderToolLine(t))
+	}
+	fmt.Fprintln(os.Stderr, "(call one with 'browser mcp call <tool> --param name=value ...', or --args '{...}' for nested values; --json for full input schemas)")
+	return nil
+}
+
+// renderToolLine is one tool as `mcp list` prints it: its name and description,
+// then a line per parameter (`name: type — description`, `name?:` when optional).
+func renderToolLine(t mcpToolInfo) string {
+	var b strings.Builder
+	if t.Description != "" {
+		fmt.Fprintf(&b, "  %s — %s\n", t.Name, t.Description)
+	} else {
+		fmt.Fprintf(&b, "  %s\n", t.Name)
+	}
+	for _, p := range schemaParams(t.InputSchema) {
+		opt := ""
+		if !p.Required {
+			opt = "?"
+		}
+		if p.Description != "" {
+			fmt.Fprintf(&b, "      %s%s: %s — %s\n", p.Name, opt, p.Type, p.Description)
 		} else {
-			fmt.Printf("  %s\n", t.Name)
+			fmt.Fprintf(&b, "      %s%s: %s\n", p.Name, opt, p.Type)
 		}
 	}
-	fmt.Fprintln(os.Stderr, "(use --json for full input schemas; call one with 'browser mcp call <tool> --args {…}')")
-	return nil
+	return b.String()
 }
 
 // ── call ────────────────────────────────────────────────────────────────────
