@@ -87,6 +87,26 @@ If the app has no stable selector for a component, add `data-component="Componen
 
 When a route or component changes, have your agent rerun `sightmap snapshot --coverage` on the affected pages. Existing selectors and `memory` entries remain in the corpus, while coverage exposes new orphaned nodes.
 
+## Make every agent use the map
+
+Skills install per machine. To have every agent that works in the repo read and update the map, add this to your `AGENTS.md`, or to `CLAUDE.md` or a Cursor rule (`.cursor/rules/sightmap.mdc`, with `alwaysApply: true`):
+
+```markdown
+## Sightmap
+
+This repo has a `.sightmap/` directory. It names the app's views, components, and
+requests, and holds `memory:` notes about how they behave at runtime.
+
+- Before changing UI code, read the `.sightmap/` YAML for the views and components
+  you will touch, including their `memory:` notes.
+- When you add, rename, or remove a view or component, or change behavior a
+  `memory:` note describes, update the matching `.sightmap/` file in the same change.
+- Before you finish, run `sightmap validate` and `sightmap lint`, and fix what they report.
+- Verify any new selector with `sightmap sel-probe -- 'selector'` against the running app.
+```
+
+`validate` and `lint` run offline. `sel-probe` needs a running session; see [Browser sessions](/cli/browser). `lint` exits 1 on warnings, so tell agents to pass `--warn-only` if you want it advisory.
+
 ## Next steps
 
 - [Authoring overview](/authoring/overview) for the curation model and workflow.
