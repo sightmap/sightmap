@@ -1,10 +1,12 @@
 ---
-title: "Sightmap: Runtime Context for Agents Using Your Web App"
+title: "Sightmap: Persistent Context of Your App's Structure, Remembered for Every App and Agent"
 sidebarTitle: "Overview"
-description: "An open YAML format and CLI for sharing runtime context about your app with Sightmap-enabled agents."
+description: "An open specification and CLI for persistent context about your app's structure, checked in next to your code and shared by every app and agent."
 ---
 
-Sightmap is an open YAML format and CLI for sharing runtime context about a web app. A `.sightmap/` directory checked into your repo names views, components, and API requests; `memory` notes record runtime quirks, invariants, and shortcuts that source code does not explain. Agents curate the map against the running app. Definitions link back to source files, and Sightmap-enabled tools read the same checked-in context.
+Sightmap is an open specification and CLI for persistent context about your app's structure. A `.sightmap/` directory in your repo names and describes views, components, and API requests, with `memory` notes on quirks the code does not show. It gives apps and agents semantic context about your app, remembered across sessions, on web and native mobile.
+
+Selectors remain inside the map. When markup changes, you fix one selector and every reference to the name keeps working.
 
 ## What an agent sees
 
@@ -52,7 +54,7 @@ A bare accessibility snapshot has no view name, component identity, or indicatio
 
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="rocket" href="/start/quickstart">
-    Install the CLI, then have your agent build a `.sightmap/` against any running web app.
+    Install the CLI, then have your agent build a `.sightmap/` against a running app.
   </Card>
   <Card title="CLI reference" icon="terminal" href="/cli/overview">
     `sightmap` commands for browser sessions, snapshots, coverage, selectors, and corpus health.

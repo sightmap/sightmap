@@ -1,16 +1,27 @@
 ---
-title: "What Is Sightmap? Runtime Context for Agents Using Your Web App"
+title: "What Is Sightmap? Persistent Context of Your App's Structure, Remembered for Every App and Agent"
 sidebarTitle: "What is Sightmap?"
-description: "Give Sightmap-enabled agents and tools shared context about your app's runtime structure and behavior."
+description: "Sightmap is an open specification for persistent context about your app's structure, checked in next to your code and shared by every app and agent."
 ---
 
-Sightmap is an open specification for a `.sightmap/` directory checked into your repo. Its YAML files name your app's `views` (URL routes), `components` (CSS selectors), and `requests` (API routes). They also store `memory` notes about runtime quirks, invariants, and shortcuts that source code does not explain. A `sitemap.xml` lists pages for search engines. A `.sightmap/` gives Sightmap-enabled tools semantic context about how the app works.
+Sightmap is an open specification for persistent context about your app's structure. A `.sightmap/` directory checked into your repo names and describes your app's `views`, `components`, and `requests`, with `memory` notes on quirks the code does not show. Every app and agent starts with the same context, on web and native mobile.
 
-## Why agents need it
+```yaml
+views:
+  - name: FlightSearch
+    route: /search
+    components:
+      - name: DepartureDatePicker
+        selector: '[data-picker="departure"]'
+```
 
-A browser exposes roles, accessible names, and DOM attributes. It does not identify the current product view, connect a rendered component to its source file, or explain runtime behavior such as keyboard shortcuts and disabled states. Without that context, each agent has to reconstruct the same relationships from the DOM and source.
+## Why persistent context
 
-Sightmap-enabled clients add view names, component names, source paths, and relevant `memory` notes to browser snapshots. Because the YAML is checked in, those observations remain available after the agent's session ends.
+A browser exposes roles, accessible names, and DOM attributes, and a native mobile app exposes an accessibility tree. Neither says what a part of your app is or which product view it belongs to, and an id from one snapshot does not carry to the next. Each agent rediscovers the same things from the DOM and the source.
+
+A sightmap gives each part a stable identity and notes on its quirks, such as "typed dates skip the calendar". That gives apps and agents semantic context about your app's structure, and the next one starts with it. Any app or agent that operates on your app, such as an analytics tool, can refer to the same identities, and because the YAML is checked in, they outlast any one session.
+
+Selectors remain inside the map. When markup changes, you fix one selector and every reference to the name keeps working. See [Sightmap vs. selectors and test IDs](/concepts/sightmap-vs-selectors).
 
 ## Who reads it
 
@@ -18,7 +29,7 @@ Sightmap-enabled tools that drive or analyze the running app read the directory.
 
 ## What it gives you
 
-A sightmap gives views, components, and requests semantic names that can link back to source files. `memory` entries record facts such as "Past dates render but are aria-disabled" and "POST /api/search debounces 300ms." Sightmap-enabled clients put relevant notes in a `[Guide]` section at the top of each enriched snapshot so an agent does not have to rediscover them.
+A sightmap gives views, components, and requests names. `memory` entries record facts such as "Past dates render but are aria-disabled" and "POST /api/search debounces 300ms." Sightmap-enabled clients put relevant notes in a `[Guide]` section at the top of each enriched snapshot so an agent does not have to rediscover them.
 
 The format is plain YAML validated against a [public JSON Schema](/reference/json-schema). You can review and version it with the rest of your code, and consuming it does not require a hosted service.
 
