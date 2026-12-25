@@ -54,7 +54,7 @@ export function buildHomeMarkdown(): string {
 
 > ${SITE_DESCRIPTION}
 
-This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open YAML spec and CLI that maps views, components, and API requests to source files, with memory for runtime behavior.
+This is the ${SITE_NAME} homepage at ${SITE_URL}. ${SITE_NAME} is an open spec that names and describes every part of your app, checked in next to your code, so every app and agent starts with the same context, on web and native mobile.
 
 ## Start here
 
