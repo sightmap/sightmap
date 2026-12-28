@@ -40,11 +40,11 @@ var ComponentExtractSources = []string{
 }
 
 // StateFocused is the `from: dom.state` name for whether a node is its tree's
-// active element (SEP-0028, draft). It is state only, read from the live page.
+// active element (SEP-0028). It is state only, read from the live page.
 const StateFocused = "focused"
 
 // StateNames are the interactive-state names `from: dom.state` accepts: the four
-// of SEP-0013 and `focused` (SEP-0028, draft).
+// of SEP-0013 and `focused` (SEP-0028).
 var StateNames = []string{"checked", "selected", "disabled", "expanded", StateFocused}
 
 // StateAttrNames are the interactive-state attributes SEP-0009 lets `mask`
