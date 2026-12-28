@@ -2,6 +2,7 @@ package sightmap
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 )
 
@@ -20,6 +21,9 @@ type SelectorPart struct {
 	// operator is not exact equality. Omitted entries default to "=".
 	// Valid operators: "=" (default), "^=", "$=", "*=", "~=", "|=", "[]" (presence-only).
 	AttrOps map[string]string `json:"attrOps,omitempty"`
+	// RepeatAttrs holds further tests on an attribute name already in Attrs,
+	// such as the second test in [class*="a"][class*="b"]. Every test must hold.
+	RepeatAttrs []AttrTest `json:"repeatAttrs,omitempty"`
 	// Not, if non-empty, holds the argument(s) of the :not() pseudo-class(es) on
 	// this compound selector as a flat selector list: the element matches only if
 	// it matches NONE of the entries. Each entry is a full complex selector whose
@@ -29,9 +33,13 @@ type SelectorPart struct {
 	// list inside one :not() both flatten here (both mean "exclude if ANY match").
 	// A plain :not(.foo) is a single entry whose Parts has length 1.
 	Not []ParsedSelector `json:"not,omitempty"`
-	// Is, if non-empty, contains the alternatives from a :is() or :where()
-	// pseudo-class. The element must match at least one alternative.
+	// Is, if non-empty, contains the alternatives from the first :is() or
+	// :where() pseudo-class on this compound. The element must match at least
+	// one alternative.
 	Is []*SelectorPart `json:"is,omitempty"`
+	// AndIs holds the alternatives of each further :is()/:where() on the same
+	// compound (`:is(.a):is(.b)`). Every list must match, as CSS requires.
+	AndIs [][]*SelectorPart `json:"andIs,omitempty"`
 	// Has, if non-empty, contains one entry per :has() pseudo-class on this
 	// compound selector. The element matches only if its subtree satisfies
 	// EVERY entry (multiple :has() are AND-ed). Evaluating :has() requires tree
@@ -55,6 +63,14 @@ type HasRelative struct {
 	Combinators []string        `json:"combinators"`
 }
 
+// AttrTest is one attribute test: Op is "=", "[]" (presence only), "~=",
+// "|=", "^=", "$=" or "*=".
+type AttrTest struct {
+	Key   string `json:"key"`
+	Op    string `json:"op"`
+	Value string `json:"value,omitempty"`
+}
+
 // Element is the observed identity of one DOM element (or a synthetic identity
 // for native mobile): the concrete tag/id/classes/attrs a live node presents. It
 // is the SUBJECT that a SelectorPart pattern is matched against. Unlike
@@ -67,19 +83,16 @@ type Element struct {
 	Attrs   map[string]string `json:"attrs,omitempty"`
 }
 
-// SelectorString formats the element as a simple CSS selector, tag[#id][.cls...].
-// Attributes are omitted (they appear only in richer trace/anchor displays). A
-// nil receiver yields "".
+// SelectorString formats the element as a simple CSS selector, tag[#id][.cls...],
+// with the id written by IDSelector. Attributes are omitted (they appear only
+// in richer trace/anchor displays). A nil receiver yields "".
 func (e *Element) SelectorString() string {
 	if e == nil {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString(e.Tag)
-	if e.Id != "" {
-		b.WriteByte('#')
-		b.WriteString(e.Id)
-	}
+	b.WriteString(IDSelector(e.Id))
 	for _, c := range e.Classes {
 		b.WriteByte('.')
 		b.WriteString(c)
@@ -105,7 +118,9 @@ type Bounds struct {
 // full field contract.
 type ComponentNode struct {
 	// Id is a globally unique identifier assigned during extraction.
-	// For multi-frame pages, frame-prefixed IDs are used (e.g. "1_5").
+	// For multi-frame pages, frame-prefixed IDs are used (e.g. "1_5"): the
+	// top document's ids are bare numbers and the Nth child frame's carry
+	// the prefix "N_".
 	Id string `json:"id"`
 
 	// Role is the WAI-ARIA role from the accessibility tree. (post-merge)
@@ -139,10 +154,11 @@ type ComponentNode struct {
 	Properties map[string]string `json:"properties,omitempty"`
 
 	// State is the control's current interactive state under the SEP-0013 names
-	// (checked, selected, disabled, expanded), as "true"/"false" ("mixed" for an
-	// indeterminate checkbox). `from: dom.state` reads it. It is kept apart from
-	// Element.Attrs because a DOM attribute such as `checked` is the initial
-	// state, and selectors must keep matching what the DOM carries.
+	// (checked, selected, disabled, expanded) and focused (SEP-0028), as
+	// "true"/"false" ("mixed" for an indeterminate checkbox). `from: dom.state`
+	// reads it. It is kept apart from Element.Attrs because a DOM attribute such
+	// as `checked` is the initial state, and selectors must keep matching what the
+	// DOM carries.
 	State map[string]string `json:"state,omitempty"`
 
 	// Element is the observed identity of the underlying DOM element — its
@@ -174,14 +190,30 @@ type ComponentNode struct {
 	// NthChild is the 1-based position of this node among its parent's children. (pre-merge)
 	NthChild int `json:"nthChild"`
 
+	// FrameURL is set only on the root of a child frame's document, which sits
+	// as the single child of its owning <iframe> node. It is the URL the
+	// document is matched at: its own, except that an about:blank or
+	// about:srcdoc document takes its parent's, as a srcdoc document's base URL
+	// does. Matching treats such a root as the top of a page of its own: a
+	// selector does not cross the boundary, and the corpus's view for FrameURL,
+	// not the page's, supplies the components. Empty on every other node,
+	// including the top document's root.
+	FrameURL string `json:"frameUrl,omitempty"`
+
 	// Children holds the direct children of this node in document order.
 	Children []*ComponentNode `json:"children,omitempty"`
 }
+
+// IsFrameRoot reports whether n is the root of a child frame's document.
+func (n *ComponentNode) IsFrameRoot() bool { return n.FrameURL != "" }
 
 // UnmarshalJSON implements lenient unmarshaling with sensible defaults for test fixtures.
 // This allows minimal JSON fixtures to omit common default values while maintaining
 // backward compatibility with fully-populated snapshot files.
 func (n *ComponentNode) UnmarshalJSON(data []byte) error {
+	if n == nil {
+		return errors.New("sightmap: UnmarshalJSON into a nil *ComponentNode")
+	}
 	// Define an alias type to avoid recursion when calling json.Unmarshal
 	type Alias ComponentNode
 

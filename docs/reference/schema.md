@@ -19,7 +19,7 @@ This document is the human-readable reference. The machine-readable contract is 
 - Every `*.yaml` and `*.yml` file under `.sightmap/` is discovered recursively.
 - All files are loaded and merged at load time. The directory layout is a convenience for authors; it has no semantic meaning.
 - Every file must begin with `version: 1`.
-- Merging is shallow-append per top-level collection (`views`, `components`, `requests`). Two files may define the same view; the runtime behavior in that case is implementation-defined and SDKs SHOULD emit a warning.
+- Merging is shallow-append per top-level collection (`views`, `components`, `requests`, `messages`, `signals`). Two files may define the same view; the runtime behavior in that case is implementation-defined and SDKs SHOULD emit a warning. `environments` and `origins` merge into project-wide registries instead (see [Registries and references](#registries-and-references)).
 
 ## File root
 
@@ -30,8 +30,10 @@ origins:     # optional, map of origin name to URL: shared origins
 memory:      # optional, string[] — file-level notes (see "Memory")
 views:       # optional, View[]
 components:  # optional, Component[] — global, matched on every view
+definitions: # optional, Component[] — shared, matched only where $ref'd
 requests:    # optional, Request[] — global, matched on every view
 messages:    # optional, Message[] — console/exception patterns
+signals:     # optional, Signal[] — named state predicates (see "Signal")
 ```
 
 | Field | Type | Required | Description |
@@ -42,8 +44,10 @@ messages:    # optional, Message[] — console/exception patterns
 | `memory` | string[] | no | File-level memory entries. Surfaced as context to the agent for any view in this file. |
 | `views` | [View](#view)[] | no | Views defined in this file. |
 | `components` | (Component \| [ComponentRef](#component-references))[] | no | **Global** components — matched against every view. Entries may be either inline definitions or `$ref` reference objects. |
+| `definitions` | (Component \| [ComponentRef](#component-references))[] | no | **Shared** component definitions — addressable by `$ref`, never matched on their own. See [Definitions](#definitions). |
 | `requests` | [Request](#request)[] | no | **Global** requests — matched against every view. |
 | `messages` | [Message](#message)[] | no | Console-output and exception patterns. Corpus-root only; there is no view-scoped form. |
+| `signals` | [Signal](#signal)[] | no | Named state predicates over a component or view. Corpus-root only. |
 
 ## View
 
@@ -62,8 +66,9 @@ A named screen in the app, identified by a URL route.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | Shown in the snapshot header. Should be unique across the sightmap. |
-| `route` | string | yes | Glob pattern matched against the URL pathname. See [Route matching](#route-matching). |
+| `route` | string | yes | Glob pattern matched against the URL pathname, optionally followed by [query conditions](#query-conditions) (`/profile?section=gift-cards`). See [Route matching](#route-matching). |
 | `environments` | string[] | no | Names of the environments this view exists in. Absent or empty means every environment. See [Environments and origins](#environments-and-origins). |
 | `origins` | string[] | no | Names of the origins this view is served from, resolved per environment. Absent or empty means unconstrained. |
 | `url` | string | no | Representative URL for this view — a concrete address that resolves to it. Tooling uses it to navigate to the view (e.g. coverage reporting and bulk capture/probe). A file-root `url` supplies a default for every view in the file that omits its own. |
@@ -97,6 +102,7 @@ A named DOM subtree, identified by one or more CSS selectors.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | Replaces the generic a11y role in enriched snapshots. |
 | `selector` | string \| string[] | yes | CSS selector, or a list of alternatives. First match wins. |
 | `source` | string | no | Path to the source file. Rendered inline as `[src: …]` in enriched snapshots. |
@@ -117,13 +123,14 @@ Any entry in a `components:` array — at file root, within a view, or under `ch
 - $ref: ComponentName
 ```
 
-A reference is expanded inline (deep copy) to the named component's full definition before matching. The name is resolved against a **registry** built from the root-level `components:` arrays of all loaded files. Nested children of an inlined definition are themselves re-expanded if they contain further `$ref` entries.
+A reference is expanded inline (deep copy) to the named component's full definition before matching. The name is resolved against a **registry** built from the root-level `components:` and `definitions:` arrays of all loaded files. Nested children of an inlined definition are themselves re-expanded if they contain further `$ref` entries.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `$ref` | string | yes | Name of a component defined at file root. The entry MUST contain no other keys. |
+| `id` | string | no | Identity of this placement across versions of the sightmap. See [Identity](#identity). |
+| `$ref` | string | yes | Name of a component defined at file root (`components:` or `definitions:`). The entry MUST contain no other keys besides `id`. |
 
-**Lookup scope.** Only components defined at the **root** of some file's `components:` array are addressable. Components nested under `children:`, or defined inside a view's `components:`, are not in the registry. First-seen wins on duplicate names (sorted by source-file path); SDKs SHOULD emit a `merge-collision-component` warning.
+**Lookup scope.** Only components defined at the **root** of some file's `components:` or `definitions:` array are addressable. Globals and definitions share one namespace; on a clash the global wins (SDKs SHOULD emit `definition-shadowed-by-global`). Components nested under `children:`, or defined inside a view's `components:`, are not in the registry. First-seen wins on duplicate names (sorted by source-file path); SDKs SHOULD emit a `merge-collision-component` warning.
 
 **Conformance.** SDKs MUST expand `$ref` entries before matching, MUST emit `ref-unresolved` (error) for an unknown name, MUST emit `ref-circular` (error) for a self-referential chain, and MUST NOT produce two matches for the same view when a view-scoped `$ref` and a file-root global share a name (the view-scoped expansion subsumes the global for that view).
 
@@ -135,6 +142,7 @@ See [SEP-0002](https://github.com/sightmap/sightmap/blob/main/spec/seps/0002-com
 - A list of strings is tried in order; the first selector that matches wins.
 - Selectors in `children` are evaluated **within** their parent's matched subtree, not globally. This scoping is how Sightmap avoids naming collisions between, say, two different card components that both contain a `button.primary`.
 - Selectors are not required to be unique at their level. If a selector matches multiple elements, all matches are named.
+- **The most specific definition names an element.** When several definitions match one element, each one that another matching definition is *strictly more specific* than is set aside; if one remains, it names the element. Selectors are ordered by what they require first and what they exclude second: A is more specific than B when A's positive selector (every `:not()` removed) implies B's and not the reverse, or when the two imply each other and A's negations cover B's and not the reverse. Implication is decided from the selector text alone: B's chain must embed in A's from the subject outward (a descendant combinator in B admits any compounds of A between, a `>` requires adjacent compounds joined by `>`, and A may carry further ancestor compounds), and a compound implies another when it names the same type and every other simple selector of the broader is implied by one of its own (`span.label` implies `span`; `[n^="row-1-"]` implies `[n^="row-"]`; `[n*="stepBadgeWrap"]` implies `[n*="stepBadge"]`; `:not(x)` covers `:not(y)` when y implies x; any other pseudo-class only by an identical one), with `#x` read as `[id="x"]` and `.c` as `[class~="c"]`. The full procedure is in [SEP-0023](https://github.com/sightmap/sightmap/blob/main/spec/seps/0023-most-specific-definition-wins.md). An element whose remaining claimants number more than one is ambiguous: an SDK names it as it did before this rule, and SHOULD surface the ambiguity. Tags and privacy are unaffected.
 - **Shadow DOM.** Selectors are matched against the captured component tree, which is a *flattened* representation: each shadow root's content is inlined as ordinary children of its host. Selectors therefore match **across shadow boundaries** — shadow-DOM content is addressed exactly like light-DOM content, and there is no piercing syntax (standard CSS has none: `>>>`/`/deep/` were removed, and `::part()`/`::slotted()` reach only explicitly-exposed nodes). `children` scoping and combinators operate over the flattened tree, where a shadow host → shadow child is an ordinary parent→child edge. This is a deliberate divergence from a live `document.querySelector`, which does **not** cross shadow roots: a tool re-implementing matching against the live DOM MUST traverse shadow roots (walk each element's `shadowRoot`) to agree with the corpus.
 
 
@@ -144,6 +152,7 @@ A component may declare `properties: Property[]` — named values surfaced along
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | Key used in the annotation (`name="value"`). Must match `^[a-z][a-z0-9_]*$`, and must be unique within a component. The name `value` is reserved: it may be declared to override the AX built-in, and SDKs MUST prefer a declared `value` over the AX tree's own value. |
 | `extract` | [Extract](#extract) | yes | How the value is read. A component reads one of the sources below. |
 
@@ -154,7 +163,8 @@ A component may declare `properties: Property[]` — named values surfaced along
 | `dom.text` | none | the node's accessible text (implementation-defined accessible name) |
 | `dom.raw_text` | none | the node's own literal text: its direct text-node children, whitespace-normalized. Excludes descendant-element text and CSS `::before`/`::after` (which are not child nodes). See [SEP-0013](https://github.com/sightmap/sightmap/blob/main/spec/seps/0013-richer-node-data.md). |
 | `dom.attr` | attribute name | the value of that attribute as carried on the node's observed attribute set; omitted if the node does not carry it |
-| `dom.state` | `checked`, `selected`, `disabled` or `expanded` | the node's current interactive state, `"true"`/`"false"` (`"mixed"` for an indeterminate checkbox); omitted on a node that cannot have that state. See [Interactive state](#component-properties) and [SEP-0013](https://github.com/sightmap/sightmap/blob/main/spec/seps/0013-richer-node-data.md). |
+| `dom.has` | attribute name | `"true"` if the node's observed attribute set carries that attribute, with any value including the empty string; `"false"` otherwise. This is the presence test HTML applies to a boolean attribute (`data-selected`, `hidden`), which `dom.attr` cannot express because it omits an empty value. Takes no `pattern`. *Provisional: no SEP yet.* |
+| `dom.state` | `checked`, `selected`, `disabled`, `expanded` or `focused` | the node's current interactive state, `"true"`/`"false"` (`"mixed"` for an indeterminate checkbox); omitted on a node that cannot have that state. See [Interactive state](#component-properties), [SEP-0013](https://github.com/sightmap/sightmap/blob/main/spec/seps/0013-richer-node-data.md) and [SEP-0028](https://github.com/sightmap/sightmap/blob/main/spec/seps/0028-focused-state.md). |
 | `component` | `PATH.prop` | the value extracted for property `prop` of the descendant component addressed by `PATH` |
 | `component.exists` | `PATH` | `"true"` if `PATH` resolves to at least one matched component; omitted otherwise (boolean state flag) |
 
@@ -184,9 +194,9 @@ A component may declare `properties: Property[]` — named values surfaced along
 
 `[` and `]` are flow indicators in YAML, so quote a path containing `[]` inside a flow mapping: `{ from: component, path: 'Tag[].value', join: ',' }`.
 
-The observed attribute set read by `dom.attr` is implementation-defined: which attributes a node carries depends on the consumer (a web SDK may carry a fixed allowlist plus `aria-*`/`data-*`; other platforms carry synthetic attributes). An attribute the consumer did not carry is indistinguishable from one that was absent.
+The observed attribute set read by `dom.attr` is implementation-defined: which attributes a node carries depends on the consumer (a web SDK may carry a fixed allowlist plus `aria-*`/`data-*`; other platforms carry synthetic attributes). An attribute the consumer did not carry is indistinguishable from one that was absent. `path` is the attribute name as spelled. `path: id` and `path: class` read the element's id and classes wherever the consumer keeps them, as `[id^="x"]` and `[class*="x"]` do; several classes read as one space-separated value.
 
-**Interactive state.** Whatever else it carries, a node MUST carry its current interactive state under four names, read with `from: dom.state`: `checked`, `selected`, `disabled`, `expanded`. Each is `"true"` or `"false"` (`checked` may also be `"mixed"`) and reflects the control's *current* state, not its markup: an unchecked checkbox whose HTML carries a `checked` attribute reads `"false"`, and `<button disabled>` reads `"true"`. A name is carried only on a node that can have that state. A control's current *value* is not one of these: it remains the reserved `value` property. See [SEP-0013](https://github.com/sightmap/sightmap/blob/main/spec/seps/0013-richer-node-data.md).
+**Interactive state.** Whatever else it carries, a node MUST carry its current interactive state under five names, read with `from: dom.state`: `checked`, `selected`, `disabled`, `expanded`, `focused`. Each is `"true"` or `"false"` (`checked` may also be `"mixed"`) and reflects the control's *current* state, not its markup: an unchecked checkbox whose HTML carries a `checked` attribute reads `"false"`, and `<button disabled>` reads `"true"`. A name is carried only on a node that can have that state. `focused` is `"true"` on the node that is its document's (or shadow root's) active element, `element.getRootNode().activeElement === element`, and `"false"` on any other node that can take focus: a natively focusable element (a `button`, an `a[href]`, an `input` that is not `type=hidden`, a `select`, a `textarea`, a `summary`, an `iframe`, …), one with a `tabindex` attribute, or one that is `contenteditable`. A shadow host whose descendant holds focus is its own tree's active element and reads `"true"`. The `body` and root element, which are the active element when nothing is focused, carry `focused` only when they can take focus themselves. A disabled control reads `"false"`, and an element inside an iframe is judged against the iframe's own document. A control's current *value* is not one of these: it remains the reserved `value` property. See [SEP-0013](https://github.com/sightmap/sightmap/blob/main/spec/seps/0013-richer-node-data.md), which fixes the first four names, and [SEP-0028](https://github.com/sightmap/sightmap/blob/main/spec/seps/0028-focused-state.md), which adds `focused`.
 
 **`dom.text` vs `dom.raw_text`.** `dom.text` is the node's accessible name — what a user perceives as its label, which may weld in text from `aria-label`, an associated `<label>`, or CSS pseudo-content. `dom.raw_text` is the node's own author-written text (its direct text-node children only), computed identically on every consumer, live or offline: the deterministic escape for when the accessible name is polluted, or when the literal source text is what you want. The two are the ends of a spectrum — everything perceived, versus the literal author text. See [SEP-0013](https://github.com/sightmap/sightmap/blob/main/spec/seps/0013-richer-node-data.md).
 
@@ -224,8 +234,9 @@ A named API endpoint.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | Shown in network list and detail output. |
-| `route` | string | yes | Glob pattern. Express-style `:param` segments are normalized to `*`. See [Route matching](#route-matching). |
+| `route` | string | yes | Glob pattern. Express-style `:param` segments are normalized to `*`. May end in [query conditions](#query-conditions) (`/graphql?operationName=Items`). See [Route matching](#route-matching). |
 | `method` | string | no | HTTP method filter (`GET`, `POST`, …). Match-any if omitted. |
 | `environments` | string[] | no | Names of the environments this endpoint exists in. Absent or empty means every environment; a view-scoped request is further limited to its view's. See [Environments and origins](#environments-and-origins). |
 | `origins` | string[] | no | Names of the origins this endpoint is called on, resolved per environment. Absent or empty means unconstrained. Never inherited from the enclosing view. |
@@ -272,6 +283,7 @@ A named API endpoint.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | Key a consumer refers to this value by. Must match `^[a-z][a-z0-9_]*$`. |
 | `extract` | [Extract](#extract) | yes | How the value is read. A request reads one of the sources below. |
 
@@ -288,7 +300,7 @@ Extraction requires **live traffic**. A tool operating on static corpus definiti
 
 `status`, `method`, and `duration` are **reserved identity names**, addressing the request's own already-structured HTTP identity. They sit outside `extract` entirely — a consumer may reference them wherever a property name is expected with no `properties:` declaration at all. Declaring a property under one of those names is legal and shadows the identity: the name then resolves to the extracted value, and the HTTP identity becomes unreachable. The reference CLI warns (`request-property-shadows-reserved`). Prefer a distinct name such as `outcome` unless shadowing is what you want.
 
-A request property entry is one of two shapes, and a request may carry both side by side: a **URL-shaped** entry (`name` + `extract`) reads the request URL, described under [URL properties](#url-properties); a **payload-shaped** entry (`name` + `source` + `field`/`pattern`) reads a body or header block, described above. One entry cannot mix the two.
+A request property reads either the request URL (`from: url.query` or `url.path`, described under [URL properties](#url-properties)) or a body or header block (the sources above). Both use the same `name` + `extract` entry, so a request may carry URL-shaped and payload-shaped properties side by side.
 
 `properties:` and `request:`/`response:` (Payload) answer different questions: `Payload.fields[]` documents expected shape for a reader and is not enforced; `properties:` names a value to extract from live traffic. The two lists are independent. See [SEP-0005](https://github.com/sightmap/sightmap/blob/main/spec/seps/0005-request-properties.md).
 
@@ -310,6 +322,7 @@ request:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | The field name. |
 | `type` | string | no | Free-text type label: `string`, `number`, `boolean`, `array`, `object`, or anything else an SDK author finds useful. |
 | `description` | string | no | Free-text description. |
@@ -337,6 +350,7 @@ messages:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | Stable identifier, addressable by name by other tooling. |
 | `level` | string | no | Exact, case-insensitive match against the observed record's level. Match-any if omitted. |
 | `message` | string | no | [RE2](#regular-expressions) regex matched against the record's text. Match-any if omitted. |
@@ -369,6 +383,7 @@ messages:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | Key a consumer refers to this value by. Must match `^[a-z][a-z0-9_]*$`. |
 | `extract` | [Extract](#extract) | yes | How the value is read. The only source is `stack`, the exception's call stack. |
 
@@ -415,6 +430,7 @@ signals:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | Semantic identity of the signal — a named boolean predicate, addressable by other tooling. |
 | `ref` | string | yes | Name of an existing component or view this signal is about. Must resolve to exactly one. |
 | `tags` | string[] | no | Open-vocabulary classification labels carried onto the signal. |
@@ -496,6 +512,7 @@ requests:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
+| `id` | string | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | yes | Key a consumer refers to this value by. Must match `^[a-z][a-z0-9_]*$`. Must not equal a `:name` binding the entity still produces (see below). |
 | `extract` | [Extract](#extract) | yes | `from: url.path` with `path: <segment_name>` reads a `:name` bound by this entity's own route; `from: url.query` with `path: <key>` reads a query-string parameter. `path` is required; `pattern` refines the value; `join` is not valid. |
 
@@ -517,6 +534,8 @@ Given `route: /shop/p/:product_id` and a property `{ name: variant, extract: { f
 
 **Binding is implicit**: a `:name` needs no `properties[]` entry, the same way a request's reserved identity names do not. An entry reading `from: url.path` renames that segment: its value arrives under the entry's name and the implicit `:name` is no longer produced. Every name an entity produces must be unique, so a declared property, of any source, named like a binding the entity still produces is an error (`route-binding-conflict`); rename the binding first to free its name. A binding name must match `^[a-z][a-z0-9_]*$`: a `:segment` that does not (`:orgId`) still matches but binds nothing, and the reference CLI warns (`route-param-unbound`). A `:name` MUST NOT repeat within one route, and on a request a bound name colliding with a reserved identity name (`status`, `method`, `duration`) is an error rather than a silent precedence rule.
 
+A `KEY=:name` [query condition](#query-conditions) binds nothing: it only requires the key to be present. Read the value with `from: url.query`, `path: KEY`.
+
 **This changes what `:param` produces, never what it matches.** [Route matching](#route-matching) still normalizes `:param` to `*` for requests, and a view `:param` still scores specificity `2`, so every existing route matches exactly the URL set it matched before. `**` cannot bind: it spans a variable number of segments, so there is no single value to name.
 
 **These resolve statically.** Both sources read a URL string rather than live DOM state or live traffic, so a saved session, a coverage report, or a lint pass over a URL alone produces every declared URL property with no live observation.
@@ -527,15 +546,17 @@ See [SEP-0008](https://github.com/sightmap/sightmap/blob/main/spec/seps/0008-url
 
 ## Route matching
 
-Routes use glob patterns against the URL pathname.
+Routes use glob patterns against the URL pathname, optionally followed by [query conditions](#query-conditions). A route must start with `/`.
 
 - `*` matches exactly one path segment: `/users/*` matches `/users/42`, not `/users/42/edit`
 - `**` is a globstar: **as a whole path segment** it matches zero or more segments, so `/admin/**` matches `/admin`, `/admin/users`, and `/admin/users/42/edit`, and `/a/**/b` matches `/a/b`, `/a/x/b`, …
 - A `**` **glued into a segment** (e.g. `/foo**`) is treated as a regular `*` — an in-segment wildcard that does not cross a `/`. Write `**` as its own segment when you mean "any depth".
 - Literal segments match themselves
 - Matching is case-sensitive
-- Query string and fragment are ignored
+- The fragment is ignored. The query string is read only by a route's [query conditions](#query-conditions); a route without them matches whatever the query string holds
 - Trailing slashes are normalized away before matching
+
+A **page name** is a page URL that starts with neither `/` nor contains `://`, such as the name a native app gives the page it is showing, in place of a URL (`Shop`, `Order Details`). Its fragment is dropped and what follows its first `?` is its query string, which [query conditions](#query-conditions) read as they read a URL's (`/Shop?tab=gift` matches `Shop?tab=gift`). The rest is taken as reported and not parsed as a URL, so `:`, `%` and spaces are ordinary characters in it. It is matched as if rooted (`Shop` as `/Shop`) and, like any other path, case-sensitively. A view routed `/Shop` therefore matches `Shop`, and `/Order *` matches `Order Details`, but `/shop` does not match `Shop`. Specificity is computed from the route alone and is unaffected. See [SEP-0027](https://github.com/sightmap/sightmap/blob/main/spec/seps/0027-page-name-routes.md).
 
 For requests, Express-style `:param` segments are normalized to `*`. These are equivalent:
 
@@ -544,24 +565,67 @@ For requests, Express-style `:param` segments are normalized to `*`. These are e
 - route: /api/users/*/orders
 ```
 
+### Query conditions
+
+A route may end in `?` and one or more **query conditions** joined by `&`. Each condition names a query key and what its value must be. See [SEP-0025](https://github.com/sightmap/sightmap/blob/main/spec/seps/0025-query-route-conditions.md).
+
+```yaml
+views:
+  - name: ProfileMenu
+    route: /en-us/profile
+  - name: GiftCards
+    route: /en-us/profile?section=gift-cards   # this value of section
+  - name: Document
+    route: /page?id=:id                        # id present, any value
+  - name: Library
+    route: /:org/library?type=metrics&view=*   # both must hold
+```
+
+A condition reads the **first** value of its key in the URL's query string, decoded as `url.query` reads it (percent-decoding, `+` as a space; see [URL properties](#url-properties)), and compares keys and values case-sensitively. Its value is matched like a path segment:
+
+| Condition | Holds when |
+|---|---|
+| `KEY=VALUE` | the key's first value equals `VALUE` (decoded) |
+| `KEY=VAL*` | `*` runs inside a value are wildcards within it; the first value matches the rest literally |
+| `KEY=:name` | the key is present, with any value (an empty one included) |
+| `KEY=*` | the same: the key is present, with any value |
+
+- Every condition must hold. Conditions may appear in any order; a key may be named once.
+- Keys the route does not name are ignored, so extra parameters (tracking, state) never stop a match.
+- `KEY` and `VALUE` are written percent-encoded, as in a URL. A `*` is read before decoding, so `%2A` is a literal star, and a value starting with a literal `:` is written `%3A`.
+- A `KEY=:name` condition binds nothing (see [URL properties](#url-properties)).
+- A condition is a retention request: a consumer that scrubs captured URLs SHOULD retain the query keys a corpus's routes name, as for [declared URL properties](#url-properties), and SHOULD surface a dropped one. Naming a key is not a privacy grant; a consumer MUST NOT retain a value its own policy, or [`privacy`](#privacy), would withhold.
+- A literal value is stored in the corpus. Write one only where it names a screen (`section=gift-cards`); for a key that identifies a person or session (`email`, `token`, `user_id`) use `KEY=:name` or `KEY=*`, which still retains the key.
+- The path part ends at the first `?`, and keeps every rule above (trailing slashes are normalized off the path part).
+- A query part that is empty, or has a condition without `=`, an empty key or value, a repeated key, a malformed or non-UTF-8 percent-escape, or a raw `#` (write `%23`), is invalid (`route-query-invalid`), and the route matches nothing.
+
+The same conditions apply to requests, which are filtered by them like by `method`.
+
 ### View matching: most specific wins
 
-When multiple views could match a URL, the most specific wins. Specificity is the sum of per-segment scores:
+When multiple views could match a URL, the most specific wins. Specificity is the sum of per-segment scores, plus a score for each [query condition](#query-conditions), which counts as the segment it mirrors:
 
-| Segment | Score |
-|---|---|
-| Literal (e.g. `users`) | 3 |
-| `:param` (e.g. `:id`) | 2 |
-| `*` (single-segment wildcard) | 1 |
-| `**` or empty | 0 |
+| Segment | Query condition | Score |
+|---|---|---|
+| Literal (e.g. `users`) | `KEY=VALUE` (also with a `*` inside the value) | 3 |
+| Mixed literal and wildcard (e.g. `*-settings`, `messages**`) | | 3 |
+| `:param` (e.g. `:id`) | `KEY=:name` | 2 |
+| `*` (single-segment wildcard) | `KEY=*` | 1 |
+| `**` or empty | | 0 |
+
+Only a segment that is *exactly* `*`, `**`, or `:name` scores below a literal. A segment that mixes a wildcard with literal text scores as a literal, however much it matches.
 
 The root route `/` scores `1` — more specific than any wildcard-only pattern. When two patterns score equal, the **first declared** view wins.
 
 For example, given `/users/*` (score 4) and `/users/admin` (score 6), the URL `/users/admin` matches the literal — `/users/*` only wins for paths like `/users/42`.
 
+A route with conditions always outranks the same path without them: `/en-us/profile?section=gift-cards` (9) wins over `/en-us/profile` (6) on `?section=gift-cards`, and `/en-us/profile` still takes every other `section` and the bare page. Against a different path the scores simply add: `/users/*?tab=billing` (7) beats `/users/admin` (6) on `/users/admin?tab=billing`, while `/users/*?tab=:t` (6) ties it and falls to declaration order.
+
+A suffix or prefix catch-all therefore **ties** with an exact route: `/*-settings` and `/account-settings` both score 3, so whichever is declared first wins `/account-settings`. Declare such catch-alls after the exact views they back up.
+
 ### Request matching: all matches apply
 
-Requests are matched independently. Every request whose `route` matches the URL — and whose optional `method` matches the request method — is applied. There is no "winning" request; all matches contribute to the enriched output.
+Requests are matched independently. Every request whose `route` matches the URL — its path and any [query conditions](#query-conditions) — and whose optional `method` matches the request method — is applied. There is no "winning" request; all matches contribute to the enriched output.
 
 ## Environments and origins
 
@@ -613,6 +677,7 @@ An environment answers "which deploy target"; an origin answers "which host". A 
 
 | Field | Type | Applies to | Required | Description |
 |---|---|---|---|---|
+| `id` | string | all | no | Stable identity across versions of the sightmap. See [Identity](#identity). |
 | `name` | string | all | yes | Matches `^[a-z][a-z0-9_-]*$`. Unique among environments. |
 | `platform` | `web` \| `ios` \| `android` | all | no, default `web` | Which kind of deploy target this is. |
 | `origins` | map of name to [origin URL](#origin-urls) | all | web: yes; native: no | Each surface's URL in this environment. On a native environment it overrides the `backend`'s entry of the same name. |
@@ -668,7 +733,7 @@ A **native** session belongs to the environment whose `platform` and `app_id` ma
 
 ### Not a route-matching input
 
-A URL matches a view or request by path alone, exactly as in [Route matching](#route-matching). A session outside an entity's environments, or a URL outside its origins, still matches that entity's route. Environments and origins are data about an entity for consumers to use as they need: choosing a publish target, compiling host-scoped page definitions per environment, anchoring request matchers.
+A URL matches a view or request by its route alone, exactly as in [Route matching](#route-matching). A session outside an entity's environments, or a URL outside its origins, still matches that entity's route. Environments and origins are data about an entity for consumers to use as they need: choosing a publish target, compiling host-scoped page definitions per environment, anchoring request matchers.
 
 `url:` is complementary. It is one concrete, navigable address and implies neither an environment nor an origin; a consumer MUST NOT derive either from it. A consumer that needs a host MAY fall back to a view's `url:` host, but only for a corpus that declares no environments and no origins anywhere; once a corpus declares either, every host comes from `origins`. A page host is a web concept, so a view that runs only in native environments needs none and the fallback does not apply to it.
 
@@ -690,12 +755,70 @@ A URL matches a view or request by path alone, exactly as in [Route matching](#r
 
 A corpus that declares neither field anywhere produces none of these.
 
+## Definitions
+
+A file-root `definitions:` list declares components that are **shared but not global**: each one is addressable by `$ref` exactly like a root-level component, but is never matched on its own. A view receives a definition only where it references one, and the reference's position scopes it — a `$ref` under `children:` inherits its parent's selector, just like an inline child.
+
+```yaml
+definitions:
+  - name: ProductCard               # shared — matched only where referenced
+    selector: '[data-component="ProductCard"]'
+    children:
+      - name: Title
+        selector: h3
+
+views:
+  - name: Search
+    route: /s/**
+    components:
+      - name: Results
+        selector: ul.results
+        children:
+          - $ref: ProductCard       # matched as "ul.results [data-component=ProductCard]"
+```
+
+Use a definition when one structure recurs under several parents or views but its selector is only unambiguous in context (a bare `img`, `button`, or `h3` inside a card). As a global, such a selector would claim every matching element on every page.
+
+**Conformance.** SDKs MUST include `definitions:` in the `$ref` registry, MUST NOT match a definition except through a `$ref` expansion, MUST resolve a name defined both as a global and as a definition to the global, and SHOULD emit `merge-collision-definition` (warning) for a definition name declared more than once (first by source-file path wins). See [SEP-0019](https://github.com/sightmap/sightmap/blob/main/spec/seps/0019-component-definitions.md).
+
+## Identity
+
+Every named entity may declare an `id`: its identity across versions of the sightmap. The entities are environments, views, components (globals, definitions, view components and children), `$ref` entries, properties, requests, payload fields, messages, signals and snapshots. A `name` is for people and can change; a selector or route is how an entity is found and changes with the app; an `id` names the entity itself and doesn't change.
+
+```yaml
+views:
+  - id: v8kq2m7rta
+    name: Checkout                  # rename freely: the id stays
+    route: /checkout                # change with the URL: the id stays
+    components:
+      - id: c4mxq2nbw7
+        name: CardDetail
+        selector: '.card-detail'    # change with the markup: the id stays
+      - id: r3n8kq2mf5
+        $ref: OrderSummary          # this placement's id
+```
+
+An id is opaque. It is 8 to 64 letters, digits, `_` or `-`, starting with a letter or digit, and carries no meaning of its own. Tools that generate ids SHOULD generate them randomly, with at least 8 characters from an alphabet of 32 or more symbols, so ids minted independently, such as on two branches, don't collide.
+
+**Unique across the sightmap.** No two entities may share an id, across all files and all entity kinds.
+
+**All or nothing.** A sightmap without ids is valid. Once any entity declares an id, every entity MUST have one.
+
+**An id names the entity, not its kind of entry.** A `$ref` entry's id names that placement of the definition; the definition's own id names the declaration and is the same at every placement. When an edit changes how an entity is written but not what it is, such as replacing a `$ref` entry with an inline copy of its definition, the id stays.
+
+**Stable across versions.** A tool that rewrites a sightmap (a formatter, an editor, an authoring agent) MUST preserve every id it doesn't deliberately remove, through renames, moves, selector and route changes and any other edit. An id MUST NOT be reused for a different entity after its entity is removed, and a tool that mints ids MUST NOT mint one that the sightmap already declares. When an entity splits or is copied, one result keeps the id and the other gets a new one; when two merge, one id continues and the other is removed.
+
+**What an id is not.** `id` takes no part in route matching, selector matching, which component names an element, specificity, or name resolution: `$ref`, `signals[].ref` and `environments:` lists still refer by name. Two sightmaps that differ only in their ids behave identically.
+
+**Conformance.** SDKs MUST emit `id-invalid` (error) for an id of the wrong shape or one that isn't a YAML string (such as an unquoted number or a null), `id-duplicate` (error) when two entities share an id, and `id-missing` (error) for each entity without an id when any entity in the sightmap declares one. See [SEP-0020](https://github.com/sightmap/sightmap/blob/main/spec/seps/0020-entity-id.md).
+
 ## Global vs view-scoped
 
 Components and requests can be declared at the file root or nested inside a view.
 
 - **Global** (`components:` or `requests:` at file root): matched against every view.
 - **View-scoped** (nested inside a `view`): matched only when that view is active.
+- **Definitions** (`definitions:` at file root): never matched on their own; see [Definitions](#definitions).
 - They are **additive**. A view that defines its own components receives both the global components and its own.
 
 ```yaml
@@ -780,6 +903,8 @@ Repeat reports SHOULD be collapsed: an element that leaves and re-enters the vie
 
 **`watch` applies to the component it is declared on, never to its `children`.** This is the opposite of [`privacy`](#privacy), deliberately: privacy is a restriction, where covering the subtree is the safe default, while `watch` generates records, where covering a subtree silently would multiply them.
 
+**`watch` does not depend on naming.** A watched component is reported wherever its selector matches, even when another component names the element, and an element several watched components match is reported once for each, under each component's name.
+
 **A consumer's interactivity heuristic MUST NOT suppress a watched component.** A consumer that would otherwise skip an element because it is not interactive MUST report a watched one anyway — without this, the field does nothing for exactly the non-interactive components that motivate it. Other filters a consumer applies for its own correctness are unaffected, but it SHOULD surface that it dropped the request rather than ignoring it.
 
 `watch: false` is identical to omitting the field. `watch` takes no part in route matching, component identity, or specificity.
@@ -787,6 +912,7 @@ Repeat reports SHOULD be collapsed: an element that leaves and re-enters the vie
 `watch` and [`privacy`](#privacy) are independent and compose without special rules: a component may be watched and blocked at once, reporting that it appeared while retaining none of its content.
 
 See [SEP-0015](https://github.com/sightmap/sightmap/blob/main/spec/seps/0015-component-watch.md).
+
 ## Privacy
 
 A component may declare `privacy`, stating whether a capture consumer — anything that records the page for later replay or analysis — may retain the matched element's content.
@@ -808,11 +934,13 @@ A component may declare `privacy`, stating whether a capture consumer — anythi
 |---|---|
 | `block` | The element and its subtree MUST NOT be captured. Neither content nor structure is retained. |
 | `mask` | The element's structure and layout MAY be captured; its text, input values, and attribute values MUST NOT be, except the interactive-state attributes noted below. |
-| `unmask` | The element and its subtree are captured in full, overriding any enclosing `block` or `mask`. |
+| `unmask` | The element and its subtree are captured in full, overriding an enclosing `mask`. It never overrides a `block`. |
 
 A declaration applies to the matched element **and its entire subtree**, so masking a form masks the fields inside it without naming each one.
 
-**Resolution is nearest-enclosing wins** — the same rule component identity follows, and deliberately *not* the union rule [`tags`](#tags) uses. A union is right for classification, where more labels are additive; it is wrong for a directive, where two applicable values are a contradiction that must be decided rather than merged. This is also what makes `unmask` meaningful: it is inert in isolation and exists to carve one safe element out of a broader restriction.
+**Every matching component declares.** A component's declaration applies wherever its selector matches, whichever component names the element, so a broader component that names an element never discards a narrower component's declaration on it. Where several components declare on one element, the strictest wins: `block` over `mask` over `unmask`. An unrecognized value is treated as `block`.
+
+**Across ancestors, the nearest declaration wins, except that `block` is absolute.** An `unmask` inside a `mask` reopens its subtree and a `mask` inside that closes it again, but nothing reopens a `block`: a recording client that never records a blocked subtree cannot honor an `unmask` inside it. Two applicable directives are decided this way rather than merged, deliberately unlike the union rule [`tags`](#tags) uses: a union is right for classification, where more labels are additive, and wrong for a directive, where two values contradict.
 
 **Omission declares nothing.** A component with no `privacy` field makes no statement, and the consumer's own default is unchanged. A corpus can adopt the field one component at a time without implying anything about the rest.
 
@@ -822,11 +950,23 @@ A declaration applies to the matched element **and its entire subtree**, so mask
 
 The governing node is the one the value is **read from**, not the component that declared the property. Extraction is tree-closed, so a `from: component` read resolves against a descendant component and that descendant's own resolved privacy applies — a component with no declaration of its own cannot launder a value out of a blocked descendant.
 
-`component.exists` is an exception, reporting presence rather than content: it MAY be surfaced under `mask`, which already permits structure, and MUST NOT when the target is `block`. `dom.text`, `dom.raw_text` and `dom.attr` yield content and are withheld under either, except a `dom.attr` read of an interactive-state attribute under `mask` (below). `dom.state` carries state rather than a value and MAY be surfaced under `mask`; under `block` nothing resolves.
+`component.exists` is an exception, reporting presence rather than content: it MAY be surfaced under `mask`, which already permits structure, and MUST NOT when the target is `block`. `dom.text`, `dom.raw_text` and `dom.attr` yield content and are withheld under either, except a `dom.attr` read of an interactive-state attribute under `mask` (below) and a form control's accessible name under `mask` (below). `dom.state` carries state rather than a value and MAY be surfaced under `mask`, and so MAY a `dom.has` presence test, which reports whether the node carries an attribute, never its value; under `block` nothing resolves.
 
-A property that reads `dom.text`, `dom.raw_text` or `dom.attr` from a component whose own `privacy` is `block` or `mask` (a `dom.attr` read of an interactive-state attribute only under `block`), or `dom.state` from one whose own `privacy` is `block`, is withheld by every capture consumer, so the reference CLI warns (`extract-privacy-withheld`). The remedy is to change the component's privacy, where a privacy review sees it.
+**A form control's name under `mask`.** The accessible name of an `input`, `textarea` or `select` labels the field: HTML-AAM computes it from `aria-labelledby`, `aria-label`, an associated `label`, `title` or `placeholder`, never from what was entered. A `dom.text` read of such a control MAY resolve under `mask` to its accessible name, never to its rendered text, when every condition below holds; otherwise it is withheld like any other text. Each condition closes a way the name could carry content:
 
-**Attributes under `mask`.** An attribute can be structure or content, so the line is drawn here rather than left to each consumer. Under `mask` a consumer MUST withhold the value of any attribute the corpus reads via a `dom.attr` extract **anywhere in the corpus** — naming an attribute in an extract is a declaration that it carries a value worth reading — and the value of any `data-*` attribute, and of `value`, `title`, `alt`, `placeholder` and `aria-label`. A consumer MAY retain the four interactive-state attributes [SEP-0013](https://github.com/sightmap/sightmap/blob/main/spec/seps/0013-richer-node-data.md) defines (`checked`, `selected`, `disabled`, `expanded`), which are a closed set carrying state rather than a value, and presentational attributes needed to render the element's shape (`class`, `style`, `id`). A `dom.attr` read of one of those four names resolves under `mask`; every other `dom.attr` read is withheld. Under `block` nothing resolves.
+- The element is an `input` whose type is not `button`, `submit`, `reset`, `image`, `file` or `hidden`, or a `textarea` or `select`, and its role is a form-control role (an ARIA override such as `role="button"` disqualifies it).
+- If it has `aria-labelledby`, every referenced element is present, and nothing in its subtree is masked, blocked, or a control whose value the name computation would embed (an `input`, `textarea`, `select`, a `contenteditable` element, or a textbox, combobox, listbox or range role). This includes the labelled control itself.
+- Otherwise, if it has a non-empty `aria-label`, the name equals it.
+- Otherwise, every associated `label` (one that encloses the control, or names its `id` in `for`) is likewise free of masked or blocked content and of controls other than this one. With no such label, the name equals the control's `title` or `placeholder`.
+- The name does not contain the control's own content: its current value, a text field's `value`, a `textarea`'s text, or the text of a `select`'s options. Containment fails closed: a value that happens to be part of the label withholds it.
+
+The exception covers the name only. `dom.raw_text` and every `dom.attr` read stay withheld, `aria-label`, `title` and `placeholder` included, and nothing changes under `block`.
+
+`title` and `placeholder` remain name sources although a recording masks those attributes: on a vetted control they are the developer's hint for the field, never what was entered, and they label most fields in practice. A deployment whose policy masks a field's hint text should mark the control `block`. See [SEP-0009](https://github.com/sightmap/sightmap/blob/main/spec/seps/0009-component-privacy.md#a-form-controls-name-under-mask) for the reasoning and a non-normative list of what capture pipelines typically mask.
+
+A property that reads `dom.text`, `dom.raw_text` or `dom.attr` from a component whose own `privacy` is `block` or `mask` (a `dom.attr` read of an interactive-state attribute only under `block`, and a `dom.text` read only under `block` when every selector of the component targets an `input`, `textarea` or `select`), or `dom.state` from one whose own `privacy` is `block`, is withheld by every capture consumer, so the reference CLI warns (`extract-privacy-withheld`). The remedy is to change the component's privacy, where a privacy review sees it.
+
+**Attributes under `mask`.** An attribute can be structure or content, so the line is drawn here rather than left to each consumer. Under `mask` a consumer MUST withhold the value of any attribute the corpus reads via a `dom.attr` extract **anywhere in the corpus** — naming an attribute in an extract is a declaration that it carries a value worth reading — and the value of any `data-*` attribute, and of `value`, `title`, `alt`, `placeholder` and `aria-label`. A consumer MAY retain the four interactive-state attributes [SEP-0013](https://github.com/sightmap/sightmap/blob/main/spec/seps/0013-richer-node-data.md) defines (`checked`, `selected`, `disabled`, `expanded`), which are a closed set carrying state rather than a value, and presentational attributes needed to render the element's shape (`class`, `style`, `id`). A `dom.attr` read of one of those four names resolves under `mask`; every other `dom.attr` read is withheld. (`focused` is state read with `dom.state`, not an attribute, so an attribute of that name is withheld like any other; `dom.state` reads resolve under `mask`.) Under `block` nothing resolves.
 
 A `class` or `id` built from user data survives a `mask`, and the spec cannot close that without making `mask` unimplementable for replay. An author carrying user data in a presentational attribute should use `block`.
 
@@ -841,7 +981,7 @@ See [SEP-0009](https://github.com/sightmap/sightmap/blob/main/spec/seps/0009-com
 Some fields are consumed by tooling built on Sightmap (the reference CLI's capture and probe workflows) but are **not part of this spec's matching or merge semantics**. They are permitted by the schema so corpora that use them validate, but conforming SDKs MAY ignore them:
 
 - **`access`** (on a view) — reachability of the view for a tool's reference account: `status` (`open` | `blocked` | `needs-data`) and an optional `reason`.
-- **`snapshots`** (file-level) — named page states to capture (`name`, `notes`, `url`), used to enumerate capture/probe targets.
+- **`snapshots`** (file-level) — named page states to capture (`id`, `name`, `notes`, `url`), used to enumerate capture/probe targets.
 
 These are reserved rather than standardized: their shape may change, and other tooling need not implement them. Do not rely on them for cross-SDK matching behavior.
 
@@ -851,8 +991,9 @@ A conforming SDK:
 
 - MUST accept any file that validates against `sightmap.schema.json`
 - MUST reject any file that does not
-- MUST implement route matching as specified
+- MUST implement route matching as specified, including [query conditions](#query-conditions) on view and request routes and their contribution to view specificity
 - MUST implement global vs view-scoped precedence as specified
+- MUST name an element claimed by several definitions by the strictly most specific one when there is one, deciding specificity by exactly the procedure in [Selector semantics](#selector-semantics) and [SEP-0023](https://github.com/sightmap/sightmap/blob/main/spec/seps/0023-most-specific-definition-wins.md), so that two SDKs agree on which pairs are ordered
 - MUST implement tag resolution as a union across every applicable definition, as specified in [Tags](#tags) — never narrowed by identity-resolution rules (nearest-wins, most-specific-wins)
 - MUST reject an [Extract](#extract) whose `from` is not valid on its entity, whose `path` is missing where its source requires one or present where its source forbids one, whose `pattern` is not a valid RE2 regular expression (see [Regular expressions](#regular-expressions)), or that carries `join` with any source but `component`
 - MUST reject a `RequestProperty` that declares neither `path` nor `pattern`, or reads a headers source without `path`

@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/sightmap/sightmap/go/browser"
 	"github.com/sightmap/sightmap/go/compquery"
@@ -36,6 +37,45 @@ func resolveTarget(ctx context.Context, conn *browser.CDPConn, sightmapDir, arg 
 		return resolveNode(ctx, conn, arg)
 	}
 	return resolveComponentQuery(ctx, conn, sightmapDir, arg)
+}
+
+// resolveTargetPair resolves two interaction targets (a drag's source and its
+// drop target) that are probe ids or component queries. Two queries are
+// resolved from ONE extraction: extracting again reassigns every
+// data-sightmap-id, which would invalidate the first node's id before the
+// second is found. Mixing a probe id with a query is refused for the same
+// reason: the id would be stale by the time the query's extraction ran.
+func resolveTargetPair(ctx context.Context, conn *browser.CDPConn, sightmapDir, a, b string) (*sightmap.ComponentNode, *sightmap.ComponentNode, error) {
+	aID, bID := looksLikeProbeID(a), looksLikeProbeID(b)
+	switch {
+	case aID && bID:
+		na, err := resolveNode(ctx, conn, a)
+		if err != nil {
+			return nil, nil, err
+		}
+		nb, err := resolveNode(ctx, conn, b)
+		return na, nb, err
+	case aID || bID:
+		return nil, nil, fmt.Errorf("give both %q and %q as probe ids or both as component queries: resolving a query re-probes the page and invalidates probe ids", a, b)
+	}
+	qa, err := compquery.ParseQuery(a)
+	if err != nil {
+		return nil, nil, err
+	}
+	qb, err := compquery.ParseQuery(b)
+	if err != nil {
+		return nil, nil, err
+	}
+	root, matches, props, err := extractMatchedComponents(ctx, conn, sightmapDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	na, err := compquery.Resolve(root, matches, props, qa)
+	if err != nil {
+		return nil, nil, err
+	}
+	nb, err := compquery.Resolve(root, matches, props, qb)
+	return na, nb, err
 }
 
 // resolveComponentQuery extracts the live component tree once, applies the
@@ -82,30 +122,102 @@ func extractMatchedComponents(ctx context.Context, conn *browser.CDPConn, sightm
 	map[string]map[string]string,
 	error,
 ) {
+	p, err := extractMatchedPage(ctx, conn, sightmapDir)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return p.root, p.matches, p.props, nil
+}
+
+// matchedPage is one extraction of the live page with the corpus applied. It
+// keeps the matcher and URL so a caller that needs the privacy of a node no
+// component names (a control inside a component) can ask for it.
+type matchedPage struct {
+	root    *sightmap.ComponentNode
+	matches map[*sightmap.ComponentNode]*sightmap.ComponentMatch
+	props   map[string]map[string]string
+
+	matcher *match.Matcher
+	url     string
+	privacy map[*sightmap.ComponentNode]string                  // resolved on first use
+	parents map[*sightmap.ComponentNode]*sightmap.ComponentNode // resolved on first use
+}
+
+// ancestorState is one matched component above a match: its name and corpus
+// properties.
+type ancestorState struct {
+	Component string
+	Props     map[string]string
+}
+
+// ancestorsOf lists the matched components above n, outermost first: the
+// chain a query's descendant parts (`Row[group=a] Icon`) are matched
+// against. It stops at the document of a child frame, as the query does.
+func (p *matchedPage) ancestorsOf(n *sightmap.ComponentNode) []ancestorState {
+	if p.parents == nil {
+		p.parents = map[*sightmap.ComponentNode]*sightmap.ComponentNode{}
+		var walk func(x *sightmap.ComponentNode)
+		walk = func(x *sightmap.ComponentNode) {
+			for _, c := range x.Children {
+				p.parents[c] = x
+				walk(c)
+			}
+		}
+		walk(p.root)
+	}
+	if n.IsFrameRoot() {
+		return nil
+	}
+	var out []ancestorState
+	for cur := p.parents[n]; cur != nil; cur = p.parents[cur] {
+		if m := p.matches[cur]; m != nil {
+			out = append(out, ancestorState{Component: m.Name, Props: p.props[cur.Id]})
+		}
+		if cur.IsFrameRoot() {
+			break
+		}
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// privacyOf is the effective privacy directive of n ("block", "mask", "unmask"
+// or ""), whether or not a component names it.
+func (p *matchedPage) privacyOf(n *sightmap.ComponentNode) string {
+	if m := p.matches[n]; m != nil {
+		return m.Privacy
+	}
+	if p.privacy == nil {
+		p.privacy = p.matcher.Privacy(p.root, p.url)
+	}
+	return p.privacy[n]
+}
+
+func extractMatchedPage(ctx context.Context, conn *browser.CDPConn, sightmapDir string) (*matchedPage, error) {
 	page, err := conn.DefaultPage()
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve query: %w", err)
+		return nil, fmt.Errorf("resolve query: %w", err)
 	}
 	root, err := browser.ExtractComponents(ctx, page)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve query: extract: %w", err)
+		return nil, fmt.Errorf("resolve query: extract: %w", err)
 	}
 	pageURL, err := browser.GetURL(ctx, conn)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve query: get URL: %w", err)
+		return nil, fmt.Errorf("resolve query: get URL: %w", err)
 	}
 
 	corpus, err := sightmap.Load(sightmapDir)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve query: load corpus: %w", err)
+		return nil, fmt.Errorf("resolve query: load corpus: %w", err)
 	}
 	matcher := match.NewMatcher(corpus)
 	matches := matcher.Match(root, pageURL)
 	if len(matches) == 0 {
-		return nil, nil, nil, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"resolve query: no sightmap components matched the page (need a corpus in %s)", sightmapDir)
 	}
-	return root, matches, queryPropertyValues(matches), nil
+	return &matchedPage{root: root, matches: matches, props: queryPropertyValues(matches), matcher: matcher, url: pageURL}, nil
 }
 
 // queryPropertyValues projects each match's resolved properties (populated

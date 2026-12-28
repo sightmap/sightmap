@@ -37,6 +37,11 @@
       "description": "Global components — matched against every view. Entries may be either inline definitions or {\"$ref\": ComponentName} reference objects (see SEP-0002).",
       "items": { "$ref": "#/$defs/componentOrRef" }
     },
+    "definitions": {
+      "type": "array",
+      "description": "Shared component definitions — addressable by {\"$ref\": ComponentName} from any components: or children: list, but never matched on their own. A view receives a definition only where it references one, scoped by the reference's position. See SEP-0019.",
+      "items": { "$ref": "#/$defs/componentOrRef" }
+    },
     "requests": {
       "type": "array",
       "description": "Global requests — matched against every view.",
@@ -83,6 +88,7 @@
       "required": ["name"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": { "$ref": "#/$defs/definitionName" },
         "platform": {
           "type": "string",
@@ -139,11 +145,13 @@
       "required": ["name", "route"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string", "minLength": 1 },
         "route": {
           "type": "string",
           "minLength": 1,
-          "description": "Glob pattern matched against the URL pathname. * matches one segment, ** matches any depth."
+          "pattern": "^[^?]*(\\?[^&=]+=[^&]+(&[^&=]+=[^&]+)*)?$",
+          "description": "Glob pattern matched against the URL pathname. * matches one segment, ** matches any depth. May end in query conditions, ?KEY=VALUE&KEY=:name&KEY=*, each matched against the first value of KEY in the URL's query string and scored as a path segment. See SEP-0025."
         },
         "environments": {
           "type": "array",
@@ -205,12 +213,18 @@
         { "$ref": "#/$defs/componentRef" }
       ]
     },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$",
+      "description": "Stable identity of an entity across versions of the sightmap: 8 to 64 letters, digits, '_' or '-', starting with a letter or digit. Opaque, unique among every entity in the sightmap, unchanged by a rename, move or edit, and never reused. See SEP-0020."
+    },
     "componentRef": {
       "type": "object",
       "description": "A reference to a component defined at file root in any sightmap file. Expanded inline before matching. See SEP-0002.",
       "required": ["$ref"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "$ref": {
           "type": "string",
           "minLength": 1,
@@ -223,6 +237,7 @@
       "required": ["name", "selector"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string", "minLength": 1 },
         "selector": { "$ref": "#/$defs/selector" },
         "source": { "type": "string" },
@@ -245,12 +260,12 @@
         },
         "watch": {
           "type": "boolean",
-          "description": "Ask a capture consumer to report this component's visibility lifecycle (rendered, visible, gone) even when it is never interacted with. Applies to this component only, never its children. A consumer's interactivity filter must not suppress it. See SEP-0015."
+          "description": "Ask a capture consumer to report this component's visibility lifecycle (rendered, visible, gone) even when it is never interacted with. Applies to this component only, never its children, wherever its selector matches, whichever component names the element. A consumer's interactivity filter must not suppress it. See SEP-0015."
         },
         "privacy": {
           "type": "string",
           "enum": ["block", "mask", "unmask"],
-          "description": "Whether a capture consumer may retain this element's content: block withholds it entirely, mask retains structure but not text, unmask overrides an enclosing block/mask. Applies to the matched element and its subtree; nearest-enclosing declaration wins. Omission declares nothing. See SEP-0009."
+          "description": "Whether a capture consumer may retain this element's content: block withholds it entirely, mask retains structure but not text, unmask overrides an enclosing mask (never a block). Applies to the matched element and its subtree, wherever the selector matches, whichever component names the element. The strictest declaration on an element wins; across ancestors the nearest wins, and block is absolute. Omission declares nothing. See SEP-0009."
         },
         "children": {
           "type": "array",
@@ -265,6 +280,7 @@
       "required": ["name", "extract"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$",
@@ -346,7 +362,7 @@
           "then": {
             "properties": {
               "path": {
-                "enum": ["checked", "selected", "disabled", "expanded"]
+                "enum": ["checked", "selected", "disabled", "expanded", "focused"]
               }
             }
           }
@@ -355,7 +371,7 @@
           "if": {
             "properties": {
               "from": {
-                "const": "component.exists"
+                "enum": ["component.exists", "dom.has"]
               }
             }
           },
@@ -380,7 +396,7 @@
       ],
       "properties": {
         "from": {
-          "enum": ["dom.text", "dom.raw_text", "dom.attr", "dom.state", "component", "component.exists"]
+          "enum": ["dom.text", "dom.raw_text", "dom.attr", "dom.has", "dom.state", "component", "component.exists"]
         }
       }
     },
@@ -389,11 +405,13 @@
       "required": ["name", "route"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string", "minLength": 1 },
         "route": {
           "type": "string",
           "minLength": 1,
-          "description": "Glob pattern. Express-style :param segments normalize to *."
+          "pattern": "^[^?]*(\\?[^&=]+=[^&]+(&[^&=]+=[^&]+)*)?$",
+          "description": "Glob pattern. Express-style :param segments normalize to *. May end in query conditions, ?KEY=VALUE&KEY=:name&KEY=*, each matched against the first value of KEY in the URL's query string. See SEP-0025."
         },
         "method": {
           "type": "string",
@@ -436,6 +454,7 @@
       "required": ["name", "extract"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$",
@@ -513,6 +532,7 @@
         }
       ],
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$",
@@ -587,6 +607,7 @@
       "required": ["name"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -625,6 +646,7 @@
       "required": ["name", "ref"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -672,6 +694,7 @@
         }
       ],
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$",
@@ -734,6 +757,7 @@
       "required": ["name"],
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string", "minLength": 1 },
         "type": { "type": "string" },
         "description": { "type": "string" }
@@ -744,6 +768,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string" },
         "notes": { "type": "string" },
         "url": { "type": "string" }

@@ -57,6 +57,10 @@ type Request struct {
 	StatusText   string `json:"statusText"`
 	ResourceType string `json:"resourceType"`
 	Ts           int64  `json:"ts"` // unix milliseconds
+	// Intercepted is set when the capture layer acted on the request (a test
+	// driver delayed it, answered it itself or failed it). The status, headers and
+	// body are then what the page saw, not what the server said.
+	Intercepted bool `json:"intercepted,omitempty"`
 
 	// Optional, fetch-on-demand payload material — the targets of properties[]
 	// extraction. Omitted from the wire when unpopulated.

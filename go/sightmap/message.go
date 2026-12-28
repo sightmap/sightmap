@@ -20,6 +20,7 @@ import (
 // view-scoped form, because a console record is not scoped to a page the way a
 // DOM element is.
 type MessageDef struct {
+	ID   string `json:"id,omitempty"` // SEP-0020
 	Name string `json:"name"`
 	// Level is compared case-insensitively for equality against the observed
 	// record's level. Match-any when empty.
@@ -60,6 +61,7 @@ type MessageDef struct {
 // attributes (function/file/line/column), e.g. "top.file" or "1.function";
 // Extract.Pattern optionally refines the resolved string.
 type MessagePropertyDef struct {
+	ID      string  `json:"id,omitempty"` // SEP-0020
 	Name    string  `json:"name"`
 	Extract Extract `json:"extract"`
 }
@@ -114,7 +116,9 @@ var KnownMessageLevels = []string{
 // match or a def declaring none), bringing MessageMatch to parity with
 // ComponentMatch and RequestMatch.
 type MessageMatch struct {
-	Name        string
+	Name string
+	// ID is the matched MessageDef's SEP-0020 id; "" when the sightmap declares none.
+	ID          string
 	Description string
 	Source      string
 	Tags        []string
@@ -160,6 +164,7 @@ func (c *Corpus) MessagesForRecord(rec Message) []MessageMatch {
 		}
 		out = append(out, MessageMatch{
 			Name:        m.Name,
+			ID:          m.ID,
 			Description: m.Description,
 			Source:      m.Source,
 			Tags:        m.Tags,

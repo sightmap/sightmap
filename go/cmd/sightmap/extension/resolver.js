@@ -111,13 +111,192 @@ export function activeComponentSet(globals, viewLists) {
   );
 }
 
-/** The component named `name` whose parent is `ownerAddress`, or null. */
-function childNamed(components, ownerAddress, name) {
-  return (
-    components.find(
-      (c) => parentAddress(c) === ownerAddress && c.name === name,
-    ) ?? null
-  );
+// ── View selection ────────────────────────────────────────────────────────────
+//
+// Ported from the Go loader (sightmap/corpus.go) so the overlay picks the same
+// view the CLI does. A hand-rolled matcher that only knew `*` and `**` treated
+// `:param` as literal text, so a view routed `/ui/:org/settings` never matched.
+
+/** Drop trailing slashes; the root stays "/" (Go normalizeRoutePath). */
+function normalizeRoutePath(p) {
+  const trimmed = (p ?? "").replace(/\/+$/, "");
+  return trimmed === "" ? "/" : trimmed;
+}
+
+/**
+ * One route segment as a regex body (Go routeSegBody): `*` and `:param` match
+ * exactly one segment; a `*` run inside a segment matches within it.
+ */
+function routeSegBody(seg) {
+  if (seg === "*" || seg.startsWith(":")) return "[^/]+";
+  return seg.replace(/[.+?()[\]{}\\|^$]/g, "\\$&").replace(/\*+/g, "[^/]*");
+}
+
+/** Whether a route's path part matches a URL path (Go matchRoutePath). */
+function matchRoutePath(pattern, pathname) {
+  const pat = normalizeRoutePath(pattern);
+  const path = normalizeRoutePath(pathname);
+  if (pat === "/") return path === "/";
+  let re = "^";
+  pat.split("/").forEach((seg, i) => {
+    if (i === 0 && seg === "") return; // leading slash
+    // A whole `**` segment matches zero or more segments, its slash included.
+    re += seg === "**" ? "(?:/.*)?" : "/" + routeSegBody(seg);
+  });
+  return new RegExp(re + "$").test(path);
+}
+
+/** Decode a query key or value as URLSearchParams does: `+` is a space. */
+function decodeQueryPart(s) {
+  return decodeURIComponent(s.replace(/\+/g, " "));
+}
+
+/**
+ * A URL's query values by key, first value kept, decoded as Go's
+ * url.ParseQuery does: a pair holding a malformed escape (`%zz`) or a `;` is
+ * dropped, where URLSearchParams would keep it. (An escape that is not UTF-8,
+ * `%FF`, still decodes differently: U+FFFD here, the raw byte in Go; a route
+ * cannot name such a value, so no condition can tell them apart.)
+ */
+function queryParams(search) {
+  const out = new Map();
+  for (const pair of search.split("&")) {
+    if (pair === "") continue;
+    const eq = pair.indexOf("=");
+    const rk = eq < 0 ? pair : pair.slice(0, eq);
+    const rv = eq < 0 ? "" : pair.slice(eq + 1);
+    if (pair.includes(";") || /%(?![0-9A-Fa-f]{2})/.test(rk + rv)) continue;
+    const key = new URLSearchParams("k=" + rk).get("k");
+    if (!out.has(key)) out.set(key, new URLSearchParams("v=" + rv).get("v"));
+  }
+  return out;
+}
+
+/**
+ * A route's query conditions (Go parseRouteQuery, SEP-0025), or null when the
+ * query part is malformed. Each is { key, kind, value?, re? }: kind "literal"
+ * (score 3), "glob" (a `*` inside the value, 3), "param" (`:name`, 2) or
+ * "any" (`*`, 1).
+ */
+function parseRouteQuery(raw) {
+  // A URL's query never holds a raw `#` (Go rejects it as route-query-invalid).
+  if (raw === "" || raw.includes("#")) return null;
+  const out = [];
+  const seen = new Set();
+  try {
+    for (const part of raw.split("&")) {
+      const eq = part.indexOf("=");
+      if (eq <= 0 || eq === part.length - 1) return null;
+      const rv = part.slice(eq + 1);
+      const key = decodeQueryPart(part.slice(0, eq));
+      if (seen.has(key)) return null;
+      seen.add(key);
+      if (rv.startsWith(":")) {
+        if (rv.length === 1) return null;
+        out.push({ key, kind: "param" });
+      } else if (rv.replace(/\*/g, "") === "") {
+        out.push({ key, kind: "any" });
+      } else if (rv.includes("*")) {
+        const body = rv
+          .split(/\*+/)
+          .map((p) => decodeQueryPart(p).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+          .join(".*");
+        out.push({ key, kind: "glob", re: new RegExp("^" + body + "$", "s") });
+      } else {
+        out.push({ key, kind: "literal", value: decodeQueryPart(rv) });
+      }
+    }
+  } catch {
+    return null; // a malformed percent-escape
+  }
+  return out;
+}
+
+/**
+ * Whether a route matches a URL path, which may carry a query string (Go
+ * MatchRoute). A condition reads its key's first value; a route without
+ * conditions matches whatever the query string holds.
+ */
+export function matchRoute(pattern, pathname) {
+  const [path, search = ""] = (pathname ?? "").split(/\?(.*)/s);
+  const q = pattern.indexOf("?");
+  if (!matchRoutePath(q < 0 ? pattern : pattern.slice(0, q), path)) return false;
+  if (q < 0) return true;
+  const conds = parseRouteQuery(pattern.slice(q + 1));
+  if (!conds) return false;
+  const params = queryParams(search);
+  return conds.every((c) => {
+    const v = params.get(c.key);
+    if (v === undefined) return false;
+    if (c.kind === "literal") return v === c.value;
+    if (c.kind === "glob") return c.re.test(v);
+    return true;
+  });
+}
+
+/**
+ * How specific a route is: literal 3, `:param` 2, `*` 1, `**` 0, plus each
+ * query condition as the segment it mirrors (Go routeSpecificity).
+ */
+export function routeSpecificity(pattern) {
+  const q = pattern.indexOf("?");
+  const pat = normalizeRoutePath(q < 0 ? pattern : pattern.slice(0, q));
+  let score = 0;
+  if (pat === "/") score = 1;
+  else
+    for (const seg of pat.split("/")) {
+      if (seg === "" || seg === "**") continue;
+      score += seg === "*" ? 1 : seg.startsWith(":") ? 2 : 3;
+    }
+  if (q >= 0) {
+    const weight = { literal: 3, glob: 3, param: 2, any: 1 };
+    for (const c of parseRouteQuery(pattern.slice(q + 1)) ?? []) score += weight[c.kind];
+  }
+  return score;
+}
+
+/**
+ * The view for a URL path (with its query string, if any): the most specific
+ * matching route, the first declared on a tie, or null (Go Corpus.ViewForURL).
+ * Exactly one view is active, so a generic route can't add its components to
+ * a page a specific route owns.
+ */
+export function viewForPath(views, pathname) {
+  let best = null;
+  let bestScore = -1;
+  for (const v of views ?? []) {
+    if (!matchRoute(v.route, pathname)) continue;
+    const s = routeSpecificity(v.route);
+    if (s > bestScore) {
+      bestScore = s;
+      best = v;
+    }
+  }
+  return best;
+}
+
+/**
+ * The declared component named `name` beneath `ownerAddress`, at any depth:
+ * a path segment resolves within the previous segment's matched subtree
+ * (SEP-0010), not only among its direct children. Shallower wins, so a direct
+ * child still shadows a deeper namesake; among equals, declaration order.
+ */
+function descendantNamed(components, ownerAddress, name) {
+  const prefix = ownerAddress + ADDRESS_SEP;
+  let best = null;
+  let bestDepth = Infinity;
+  for (const c of components) {
+    if (c.name !== name) continue;
+    const parent = parentAddress(c);
+    const beneath = ownerAddress === "" || parent === ownerAddress || parent.startsWith(prefix);
+    if (!beneath) continue;
+    const depth = (c.parentChain ?? []).length;
+    if (depth < bestDepth) {
+      best = c;
+      bestDepth = depth;
+    }
+  }
+  return best;
 }
 
 // ── Property extraction ───────────────────────────────────────────────────────
@@ -154,7 +333,7 @@ function resolvePathAll(el, path, components, ownerAddress, firstOnly = false) {
     const multi = !firstOnly && raw.endsWith("[]");
     const seg = multi ? raw.slice(0, -2) : raw;
     if (!seg) return [];
-    def = childNamed(components, addr, seg);
+    def = descendantNamed(components, addr, seg);
     if (!def || !def.selector) return [];
     const next = [];
     for (const c of cur) {
@@ -281,6 +460,9 @@ function resolveExtract(el, extract, components, ownerAddress) {
       return refine(e, normalizeText(rawTextOf(el)));
     case "dom.attr":
       return refine(e, el.getAttribute(e.path));
+    case "dom.has":
+      // Presence, as HTML reads a boolean attribute: an empty value is "true".
+      return e.path ? String(el.hasAttribute(e.path)) : null;
     case "dom.state":
       return refine(e, STATE_NAMES.includes(e.path) ? stateOf(el, e.path) : null);
     case "component.exists":

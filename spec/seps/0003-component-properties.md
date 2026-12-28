@@ -1,5 +1,5 @@
 ---
-sep: 0003
+sep: "0003"
 title: Component property extraction via `properties[]`
 author: Joel Webber (@joelgwebber)
 status: Accepted
@@ -325,6 +325,6 @@ The release playbook follows the same pattern as SEP-0001:
 - SEP-0002 (`$ref`) — the cross-view component-reference mechanism this field
   composes with
 - sightmap/go go-0025 — reference implementation of property extraction
-  (lidar-id-anchored DOM lookup, batched EvalJSON)
+  (a downstream tree producer's id-anchored DOM lookup, batched EvalJSON)
 - Playwright Locator API — prior art for element-scoped `textContent` vs
   `innerText` semantics

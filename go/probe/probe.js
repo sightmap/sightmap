@@ -1,18 +1,27 @@
 // This script injects sightmap ids and computes all component properties
 // in a single JavaScript execution, eliminating the need for multiple CDP calls.
-function computeCompProps(isLogicalRoot, useScrollOffset) {
+//
+// idPrefix is prepended to every id the run mints ("" for the top document,
+// "2_" for the page's third frame), so ids stay unique across the documents of
+// one page and an id alone says which frame holds the element. maxNodes caps
+// how many ids (elements plus text nodes) the run mints: past it the walk
+// stops and the result says so (truncated). 0 or absent means no cap.
+function computeCompProps(isLogicalRoot, useScrollOffset, idPrefix, maxNodes) {
     'use strict';
+    idPrefix = idPrefix || '';
+    maxNodes = maxNodes || 0;
 
     // NOTE: Sync these to cdp_components.go
     const ATTR_PREFIX = 'data-sightmap-';
     const SIGHTMAP_ATTR = ATTR_PREFIX + 'id';
     const TEXT_NODES_ATTR = ATTR_PREFIX + 'texts';
+    const XLINK_NS = 'http://www.w3.org/1999/xlink';
 
     /**
      * Generates a sequential sightmap id for an element.
      */
     function genSightmapId(element, idCounter) {
-        const id = idCounter.value.toString();
+        const id = idPrefix + idCounter.value.toString();
         idCounter.value++;
         return id;
     }
@@ -21,7 +30,7 @@ function computeCompProps(isLogicalRoot, useScrollOffset) {
      * Generates a sequential sightmap id for a text node.
      */
     function genTextSightmapId(textNode, fallbackCounter) {
-        const id = fallbackCounter.value.toString();
+        const id = idPrefix + fallbackCounter.value.toString();
         fallbackCounter.value++;
         return id;
     }
@@ -147,7 +156,8 @@ function computeCompProps(isLogicalRoot, useScrollOffset) {
      * Matches the existing isInteractiveElement() function in cdp_components.go
      */
     // computeState carries a control's CURRENT interactive state under the four
-    // SEP-0013 names, as "true"/"false" ("mixed" for an indeterminate checkbox).
+    // SEP-0013 names and `focused` (SEP-0028), as "true"/"false" ("mixed" for an
+    // indeterminate checkbox).
     // It reads native properties, not attributes: the checked attribute is the
     // initial state, and a valueless <button disabled> attribute is the empty
     // string. A name is present only when the element can have that state.
@@ -183,7 +193,45 @@ function computeCompProps(isLogicalRoot, useScrollOffset) {
             const v = aria('aria-expanded', ['true', 'false']);
             if (v) state.expanded = v;
         }
+        // The active element of the element's own document or shadow root
+        // (inside an iframe, that frame's document), whether or not the page or
+        // window is the one in the foreground. A shadow host whose descendant
+        // holds focus is its own tree's active element even when it could not
+        // take focus itself, so being active is enough to carry the state. The
+        // body and root element are the exception: they are the document's
+        // active element when nothing is focused, which says nothing, so they
+        // carry it only when they can take focus themselves (a tabindex).
+        const root = element.getRootNode && element.getRootNode();
+        const active = !!root && root.activeElement === element;
+        const fallback = element === element.ownerDocument.body ||
+            element === element.ownerDocument.documentElement;
+        if ((active && !fallback) || canTakeFocus(element, tag, type)) {
+            state.focused = String(active);
+        }
         return state;
+    }
+
+    // canTakeFocus: whether `focused` is carried on an element that is not its
+    // tree's active element. A natively focusable element has tabIndex >= 0 (a,
+    // area, button, iframe, input, select, summary, textarea, ...), and one with
+    // a tabindex attribute can be focused by script even at -1. A contenteditable
+    // host is focusable; the attribute check and the parent check keep the
+    // editable region's non-focusable descendants (which are isContentEditable
+    // too, and may carry the attribute themselves) out. An input of type=hidden
+    // never takes focus, even with a tabindex, and nor does a link without href
+    // (HTML href, or an SVG link's xlink:href); a disabled control is carried and
+    // reads "false".
+    function canTakeFocus(element, tag, type) {
+        if (tag === 'input' && type === 'hidden') return false;
+        if (element.hasAttribute('tabindex')) return true;
+        // tabIndex reads 0 on an <a> or <area> with no href, which cannot be
+        // focused. An SVG <a xlink:href> can (Chrome gives it tabIndex 0 too).
+        if ((tag === 'a' || tag === 'area') && !element.hasAttribute('href') &&
+            !element.hasAttributeNS(XLINK_NS, 'href')) return false;
+        if (typeof element.tabIndex === 'number' && element.tabIndex >= 0) return true;
+        if (!element.hasAttribute('contenteditable') || !element.isContentEditable) return false;
+        // Inside an editing host, a contenteditable element is not a host itself.
+        return !(element.parentElement && element.parentElement.isContentEditable);
     }
 
     function computeInteractivity(element) {
@@ -539,8 +587,15 @@ function computeCompProps(isLogicalRoot, useScrollOffset) {
         const idCounter = { value: 1 };
 
         // Single-pass DOM traversal: inject ids and compute properties simultaneously
+        let truncated = false;
         function procNode(node) {
             if (node.nodeType === Node.ELEMENT_NODE) {
+                // Past the cap nothing more is stamped: the subtree is left out
+                // whole, and the caller is told the document was cut short.
+                if (maxNodes > 0 && idCounter.value > maxNodes) {
+                    truncated = true;
+                    return;
+                }
                 // Generate sightmap id
                 const sightmapId = genSightmapId(node, idCounter);
                 node.setAttribute(SIGHTMAP_ATTR, sightmapId);
@@ -562,6 +617,13 @@ function computeCompProps(isLogicalRoot, useScrollOffset) {
                         childNode.nodeType === Node.TEXT_NODE &&
                         childNode.textContent &&
                         childNode.textContent.trim()) {
+
+                        // The cap holds for text nodes too, so a cut frame
+                        // never exceeds it by this element's text children.
+                        if (maxNodes > 0 && idCounter.value > maxNodes) {
+                            truncated = true;
+                            break;
+                        }
 
                         // Generate stable sightmap id for text node
                         const textSightmapId = genTextSightmapId(childNode, idCounter);
@@ -607,6 +669,8 @@ function computeCompProps(isLogicalRoot, useScrollOffset) {
         return {
             success: true,
             results: results,
+            truncated: truncated,
+            viewport: { width: window.innerWidth, height: window.innerHeight },
             debug: debugInfo.join('\n'),
         };
     } catch (error) {

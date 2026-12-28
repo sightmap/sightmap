@@ -1,5 +1,5 @@
 ---
-sep: 0001
+sep: "0001"
 title: Additive `dependencies[]` field on view + component entries
 author: Chip Lay (@chiplay)
 status: Rejected

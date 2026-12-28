@@ -20,6 +20,7 @@ import (
 // sibling View / component definition types are regularized onto the same
 // convention separately.
 type RequestDef struct {
+	ID          string               `json:"id,omitempty"` // SEP-0020
 	Name        string               `json:"name"`
 	Route       string               `json:"route,omitempty"`  // glob pattern; express-style ":param" segments match one segment
 	Method      string               `json:"method,omitempty"` // optional HTTP method filter; "" matches any method
@@ -51,6 +52,7 @@ type RequestDef struct {
 // from static corpus definitions alone treats every property as
 // declared-but-unavailable rather than an error.
 type RequestPropertyDef struct {
+	ID      string  `json:"id,omitempty"` // SEP-0020
 	Name    string  `json:"name"`
 	Extract Extract `json:"extract"`
 }
@@ -74,6 +76,7 @@ type Payload struct {
 
 // Field is one expected field in a Payload. Type and Description are free-text.
 type Field struct {
+	ID          string `json:"id,omitempty"` // SEP-0020
 	Name        string `json:"name"`
 	Type        string `json:"type,omitempty"`
 	Description string `json:"description,omitempty"`
@@ -82,34 +85,66 @@ type Field struct {
 // RequestsForURL returns every RequestDef whose route matches requestURL and
 // whose method matches. An empty RequestDef.Method matches any method; an empty
 // method argument matches any RequestDef. requestURL is the observed network
-// request's URL (the API endpoint being called), NOT the page URL; its query
-// string and fragment are ignored and trailing slashes are normalized away.
+// request's URL (the API endpoint being called), NOT the page URL; its
+// fragment is ignored, its query string is read only by a route's query
+// conditions (SEP-0025), and trailing slashes are normalized away.
 //
 // Global requests are returned first (corpus-file order), then view-scoped
 // requests in view-declaration order. All matches apply — there is no winner.
 func (c *Corpus) RequestsForURL(requestURL, method string) []RequestDef {
-	u, err := url.Parse(requestURL)
-	if err != nil {
+	path, q, ok := splitPageURL(requestURL)
+	if !ok {
 		return nil
 	}
-	path := normalizeRoutePath(u.Path)
 
 	var out []RequestDef
 	appendMatches := func(defs []RequestDef) {
 		for _, rd := range defs {
-			if !MatchRoute(rd.Route, path) {
-				continue
+			if rd.matches(path, q, method) {
+				out = append(out, rd)
 			}
-			if rd.Method != "" && method != "" && !strings.EqualFold(rd.Method, method) {
-				continue
-			}
-			out = append(out, rd)
 		}
 	}
 
 	appendMatches(c.Requests)
 	for i := range c.Views {
 		appendMatches(c.Views[i].Requests)
+	}
+	return out
+}
+
+// Matches reports whether the observed request (requestURL, method) is one this
+// RequestDef names: the rule RequestsForURL applies to every def in a corpus,
+// for a def held on its own (a consumer that acts on one request, such as an
+// interception rule, has a def and no corpus).
+func (d RequestDef) Matches(requestURL, method string) bool {
+	path, q, ok := splitPageURL(requestURL)
+	return ok && d.matches(path, q, method)
+}
+
+func (d RequestDef) matches(path string, q url.Values, method string) bool {
+	if !matchRouteURL(d.Route, path, q) {
+		return false
+	}
+	return d.Method == "" || method == "" || strings.EqualFold(d.Method, method)
+}
+
+// RequestsByName returns every RequestDef called name, global requests first
+// (corpus-file order), then view-scoped ones in view-declaration order. A name
+// is not required to be unique: one endpoint may be declared in several views.
+func (c *Corpus) RequestsByName(name string) []RequestDef {
+	var out []RequestDef
+	for _, rd := range c.Requests {
+		if rd.Name == name {
+			out = append(out, rd)
+		}
+	}
+	for i := range c.Views {
+		for _, rd := range c.Views[i].Requests {
+			if rd.Name == name {
+				out = append(out, rd)
+			}
+		}
 	}
 	return out
 }

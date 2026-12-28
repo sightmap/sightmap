@@ -78,6 +78,25 @@ func parseFlagsInterspersed(fs *flag.FlagSet, args []string) error {
 	return fs.Parse(append(flags, positionals...))
 }
 
+// foreground brings the connected tab to the front when it is hidden, before a
+// command that sends input to it. Chrome hit-tests and focuses only on the
+// visible tab, so a click or keystroke sent to a background one is accepted and
+// does nothing. It says so on stderr when it had to.
+func foreground(ctx context.Context, conn *browser.CDPConn) error {
+	moved, err := browser.EnsureVisible(ctx, conn)
+	if err != nil {
+		return err
+	}
+	if moved {
+		msg := "brought tab to front"
+		if id, err := browser.TargetID(ctx, conn); err == nil && id != "" {
+			msg = "brought tab " + id + " to front"
+		}
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	return nil
+}
+
 // ── click ─────────────────────────────────────────────────────────────────────
 
 func runClick(args []string) error {
@@ -87,6 +106,8 @@ func runClick(args []string) error {
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
 	xFlag := fs.Int("x", -1, "Absolute x coordinate (skips node lookup)")
 	yFlag := fs.Int("y", -1, "Absolute y coordinate (skips node lookup)")
+	settle := addSettleFlag(fs)
+	human := addHumanFlags(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -97,16 +118,24 @@ func runClick(args []string) error {
 		return err
 	}
 	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
+	defer human.start(conn, *sightmapDirFlag)()
+
+	if err := armSettle(ctx, conn, *settle); err != nil {
+		return err
+	}
 
 	if *xFlag >= 0 && *yFlag >= 0 {
 		if err := browser.ClickAt(ctx, conn, *xFlag, *yFlag); err != nil {
 			return err
 		}
 		fmt.Fprintf(os.Stderr, "clicked @ (%d,%d)\n", *xFlag, *yFlag)
-		return nil
+		return settleAfter(ctx, conn, *settle)
 	}
 	if fs.NArg() == 0 {
-		return fmt.Errorf("usage: browser click (COMPONENT-ID | 'ComponentQuery' | --x N --y N)")
+		return fmt.Errorf("usage: browser click (COMPONENT-ID | 'ComponentQuery' | --x N --y N) [--settle]")
 	}
 	node, err := resolveTarget(ctx, conn, *sightmapDirFlag, fs.Arg(0))
 	if err != nil {
@@ -122,10 +151,10 @@ func runClick(args []string) error {
 		fmt.Fprintf(os.Stderr, "clicked %s\n", fs.Arg(0))
 	}
 	// A click may trigger async (SPA) navigation that only settles after this
-	// returns. We deliberately do NOT wait here — waiting is the caller's explicit
-	// step: follow an action that should navigate with `wait-for --view/--component`
-	// (or --url), matching how Playwright/Selenium separate the act from the wait.
-	return nil
+	// returns. We do NOT wait unless asked: waiting is the caller's explicit step,
+	// either --settle (until the DOM is quiet) or `expect` (until a stated result
+	// holds), matching how Playwright/Selenium separate the act from the wait.
+	return settleAfter(ctx, conn, *settle)
 }
 
 // ── fill ──────────────────────────────────────────────────────────────────────
@@ -135,7 +164,9 @@ func runFill(args []string) error {
 	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
-	clearFlag := fs.Bool("clear", false, "Clear the field via JS before typing (use for React-controlled inputs)")
+	clearFlag := fs.Bool("clear", false, "Empty the field through its native value setter before typing (for React-controlled inputs where select-all does not stick)")
+	settle := addSettleFlag(fs)
+	human := addHumanFlags(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -149,6 +180,14 @@ func runFill(args []string) error {
 		return err
 	}
 	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
+	defer human.start(conn, *sightmapDirFlag)()
+
+	if err := armSettle(ctx, conn, *settle); err != nil {
+		return err
+	}
 
 	node, err := resolveTarget(ctx, conn, *sightmapDirFlag, fs.Arg(0))
 	if err != nil {
@@ -162,7 +201,7 @@ func runFill(args []string) error {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "filled %s = %q\n", fs.Arg(0), fs.Arg(1))
-	return nil
+	return settleAfter(ctx, conn, *settle)
 }
 
 // ── hover ─────────────────────────────────────────────────────────────────────
@@ -174,6 +213,7 @@ func runHover(args []string) error {
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
 	xFlag := fs.Int("x", -1, "Absolute x coordinate (skips node lookup)")
 	yFlag := fs.Int("y", -1, "Absolute y coordinate (skips node lookup)")
+	human := addHumanFlags(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -184,6 +224,10 @@ func runHover(args []string) error {
 		return err
 	}
 	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
+	defer human.start(conn, *sightmapDirFlag)()
 
 	if *xFlag >= 0 && *yFlag >= 0 {
 		if err := browser.HoverAt(ctx, conn, *xFlag, *yFlag); err != nil {
@@ -206,19 +250,19 @@ func runHover(args []string) error {
 	return nil
 }
 
-// ── keypress ──────────────────────────────────────────────────────────────────
+// ── focus / blur ──────────────────────────────────────────────────────────────
 
-func runKeyPress(args []string) error {
-	fs := flag.NewFlagSet("keypress", flag.ContinueOnError)
+func runFocus(args []string) error {
+	fs := flag.NewFlagSet("focus", flag.ContinueOnError)
 	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
-	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (keys session lookup)")
+	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
+	settle := addSettleFlag(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
-	if fs.NArg() == 0 {
-		return fmt.Errorf("usage: browser keypress KEY\n" +
-			"  KEY examples: Enter Tab Escape Backspace Delete ArrowUp ArrowDown Space")
+	if fs.NArg() != 1 {
+		return fmt.Errorf("usage: browser focus (COMPONENT-ID | 'ComponentQuery') [--settle]")
 	}
 
 	ctx := context.Background()
@@ -227,12 +271,133 @@ func runKeyPress(args []string) error {
 		return err
 	}
 	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
+	if err := armSettle(ctx, conn, *settle); err != nil {
+		return err
+	}
+	node, err := resolveTarget(ctx, conn, *sightmapDirFlag, fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	landed, err := browser.FocusLanded(ctx, conn, node)
+	if err != nil {
+		return err
+	}
+	if !landed {
+		return fmt.Errorf("%s could not take focus", actionLabel(fs.Arg(0), node))
+	}
+	fmt.Fprintf(os.Stderr, "focused %s\n", actionLabel(fs.Arg(0), node))
+	return settleAfter(ctx, conn, *settle)
+}
 
+func runBlur(args []string) error {
+	fs := flag.NewFlagSet("blur", flag.ContinueOnError)
+	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
+	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
+	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
+	settle := addSettleFlag(fs)
+	if err := parseFlagsInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() > 1 {
+		return fmt.Errorf("usage: browser blur ['ComponentQuery' | COMPONENT-ID] [--settle]")
+	}
+
+	ctx := context.Background()
+	conn, err := browser.Connect(resolveCDPAddr(*addrFlag, *sightmapDirFlag), *tabFlag)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
+	if err := armSettle(ctx, conn, *settle); err != nil {
+		return err
+	}
+
+	if fs.NArg() == 0 {
+		blurred, err := browser.BlurActive(ctx, conn)
+		if err != nil {
+			return err
+		}
+		if blurred {
+			fmt.Fprintln(os.Stderr, "blurred the focused element")
+		} else {
+			fmt.Fprintln(os.Stderr, "nothing to blur: no element has focus")
+		}
+		return settleAfter(ctx, conn, *settle)
+	}
+	node, err := resolveTarget(ctx, conn, *sightmapDirFlag, fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	blurred, err := browser.Blur(ctx, conn, node)
+	if err != nil {
+		return err
+	}
+	if blurred {
+		fmt.Fprintf(os.Stderr, "blurred %s\n", actionLabel(fs.Arg(0), node))
+	} else {
+		fmt.Fprintf(os.Stderr, "%s does not have focus: nothing to blur\n", actionLabel(fs.Arg(0), node))
+	}
+	return settleAfter(ctx, conn, *settle)
+}
+
+// ── keypress ──────────────────────────────────────────────────────────────────
+
+func runKeyPress(args []string) error {
+	fs := flag.NewFlagSet("keypress", flag.ContinueOnError)
+	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
+	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
+	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
+	settle := addSettleFlag(fs)
+	human := addHumanFlags(fs)
+	if err := parseFlagsInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() == 0 {
+		return fmt.Errorf("usage: browser keypress KEY | MODIFIER+...+KEY [COMPONENT-ID | 'ComponentQuery']\n" +
+			"  KEY: a character (c C 5 . ? [), a code name (KeyC Digit1 Period BracketLeft),\n" +
+			"       or a named key (Enter Tab Escape Space Backspace Delete Home End PageUp PageDown\n" +
+			"       ArrowUp ArrowDown ArrowLeft ArrowRight F1-F12)\n" +
+			"  MODIFIER: Shift Control|Ctrl Alt|Option Meta|Cmd|Command ControlOrMeta\n" +
+			"  examples: Escape  Shift+KeyV  Meta+K  Alt+Shift+P  Ctrl+r  ControlOrMeta+Enter\n" +
+			"  the optional target is given keyboard focus first, in whichever frame holds it")
+	}
+
+	ctx := context.Background()
+	conn, err := browser.Connect(resolveCDPAddr(*addrFlag, *sightmapDirFlag), *tabFlag)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
+
+	defer human.start(conn, *sightmapDirFlag)()
+
+	if err := armSettle(ctx, conn, *settle); err != nil {
+		return err
+	}
+
+	if fs.NArg() > 1 {
+		node, err := resolveTarget(ctx, conn, *sightmapDirFlag, fs.Arg(1))
+		if err != nil {
+			return err
+		}
+		if err := browser.Focus(ctx, conn, node); err != nil {
+			return err
+		}
+	}
 	if err := browser.KeyPress(ctx, conn, fs.Arg(0)); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "pressed %s\n", fs.Arg(0))
-	return nil
+	return settleAfter(ctx, conn, *settle)
 }
 
 // ── scroll ────────────────────────────────────────────────────────────────────
@@ -245,6 +410,7 @@ func runScroll(args []string) error {
 	compID := fs.String("component-id", "", "Component ID or 'ComponentQuery' to scroll into view first")
 	deltaX := fs.Int("delta-x", 0, "Horizontal scroll delta in pixels")
 	deltaY := fs.Int("delta-y", 0, "Vertical scroll delta in pixels")
+	human := addHumanFlags(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -258,6 +424,10 @@ func runScroll(args []string) error {
 		return err
 	}
 	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
+	defer human.start(conn, *sightmapDirFlag)()
 
 	if *compID != "" {
 		node, resolveErr := resolveTarget(ctx, conn, *sightmapDirFlag, *compID)
@@ -284,14 +454,58 @@ func runDrag(args []string) error {
 	fs := flag.NewFlagSet("drag", flag.ContinueOnError)
 	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
-	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (keys session lookup)")
+	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for component queries; keys session lookup)")
 	deltaX := fs.Int("delta-x", 0, "Horizontal drag delta in pixels")
 	deltaY := fs.Int("delta-y", 0, "Vertical drag delta in pixels")
+	toFlag := fs.String("to", "", "Drop on this component (probe id or component query) instead of moving by a delta")
+	toPos := fs.String("to-position", "center", "Where on the --to component to drop: above (4px inside its top edge), below (4px inside its bottom edge) or center")
+	steps := fs.Int("steps", browser.DefaultDragSteps, "Mouse moves between press and release, about 16ms apart")
+	fromOffset := fs.String("from-offset", "", "Press at X,Y pixels from the source's top-left corner (default: a point that is not an interactive child)")
+	hold := fs.Bool("hold", false, "Stop at the drop point with the button still down, so the page can be read mid-drag; end it with `drag --release`")
+	release := fs.Bool("release", false, "Let go of the drag held by --hold, where it was held")
+	settle := addSettleFlag(fs)
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
-	if fs.NArg() == 0 {
-		return fmt.Errorf("usage: browser drag COMPONENT-ID --delta-x N --delta-y N")
+	const usage = "usage: browser drag SOURCE (--to TARGET [--to-position above|below|center] | --delta-x N --delta-y N) [--steps N] [--from-offset X,Y] [--hold]\n" +
+		"       browser drag --release\n" +
+		"  --hold leaves the pointer down at the drop point: expect/get/screenshot then see the page mid-drag; --release drops it there"
+	if *release {
+		// --steps, --from-offset and --to-position shape a drag --release does not
+		// make; they have non-empty defaults, so ask whether they were given.
+		given := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+		if fs.NArg() != 0 || *hold || *toFlag != "" || *deltaX != 0 || *deltaY != 0 || given["steps"] || given["from-offset"] || given["to-position"] {
+			return fmt.Errorf("drag --release takes nothing else: it drops the held drag where it is\n%s", usage)
+		}
+		return runDragRelease(*addrFlag, *tabFlag, *sightmapDirFlag, *settle)
+	}
+	if *hold && *settle {
+		// The button stays down and nothing has been acted on yet to settle after:
+		// the settle belongs to the --release that lets go.
+		return fmt.Errorf("drag --hold takes no --settle: the page has nothing to settle until it is released (use --settle on `drag --release`)\n%s", usage)
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf(usage)
+	}
+	if *toFlag == "" && *deltaX == 0 && *deltaY == 0 {
+		return fmt.Errorf("drag: nowhere to drag to\n%s", usage)
+	}
+	if *toFlag != "" && (*deltaX != 0 || *deltaY != 0) {
+		return fmt.Errorf("drag: give --to or --delta-x/--delta-y, not both")
+	}
+	opts := browser.DragOptions{Steps: *steps, ToPosition: *toPos, DeltaX: *deltaX, DeltaY: *deltaY}
+	if *steps < 1 {
+		return fmt.Errorf("drag: --steps must be at least 1")
+	}
+	if *fromOffset != "" {
+		xs, ys, ok := strings.Cut(*fromOffset, ",")
+		x, errX := strconv.Atoi(strings.TrimSpace(xs))
+		y, errY := strconv.Atoi(strings.TrimSpace(ys))
+		if !ok || errX != nil || errY != nil {
+			return fmt.Errorf("drag: --from-offset wants X,Y in pixels, got %q", *fromOffset)
+		}
+		opts.FromOffset = &[2]int{x, y}
 	}
 
 	ctx := context.Background()
@@ -300,16 +514,59 @@ func runDrag(args []string) error {
 		return err
 	}
 	defer conn.Close()
+	if err := foreground(ctx, conn); err != nil {
+		return err
+	}
 
-	node, err := resolveNode(ctx, conn, fs.Arg(0))
+	if err := armSettle(ctx, conn, *settle); err != nil {
+		return err
+	}
+
+	var src *sightmap.ComponentNode
+	if *toFlag != "" {
+		src, opts.To, err = resolveTargetPair(ctx, conn, *sightmapDirFlag, fs.Arg(0), *toFlag)
+	} else {
+		src, err = resolveTarget(ctx, conn, *sightmapDirFlag, fs.Arg(0))
+	}
 	if err != nil {
 		return err
 	}
-	if err := browser.Drag(ctx, conn, node, *deltaX, *deltaY); err != nil {
+	if *hold {
+		x, y, err := browser.DragHold(ctx, conn, src, opts)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "holding %s at (%d,%d): the button is down; read the page, then `drag --release`\n", fs.Arg(0), x, y)
+		return nil
+	}
+	if err := browser.DragWith(ctx, conn, src, opts); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "dragged %s by (%d,%d)\n", fs.Arg(0), *deltaX, *deltaY)
-	return nil
+	if *toFlag != "" {
+		fmt.Fprintf(os.Stderr, "dragged %s to %s (%s) in %d steps\n", fs.Arg(0), *toFlag, *toPos, *steps)
+	} else {
+		fmt.Fprintf(os.Stderr, "dragged %s by (%d,%d) in %d steps\n", fs.Arg(0), *deltaX, *deltaY, *steps)
+	}
+	return settleAfter(ctx, conn, *settle)
+}
+
+// runDragRelease is `drag --release`: it drops a drag held by `drag --hold`.
+func runDragRelease(addr, tab, sightmapDir string, settle bool) error {
+	ctx := context.Background()
+	conn, err := browser.Connect(resolveCDPAddr(addr, sightmapDir), tab)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := armSettle(ctx, conn, settle); err != nil {
+		return err
+	}
+	x, y, err := browser.ReleaseDrag(ctx, conn)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "released the drag at (%d,%d)\n", x, y)
+	return settleAfter(ctx, conn, settle)
 }
 
 // ── wait-for ──────────────────────────────────────────────────────────────────
@@ -484,11 +741,15 @@ func runScreenshot(args []string) error {
 	componentFlag := fs.String("component", "", "Clip to the bounding box of this sightmap component (by name)")
 	selectorFlag := fs.String("selector", "", "Clip to the bounding box of elements matching this CSS selector")
 	expandPctFlag := fs.Float64("expand-pct", 0, "Grow the clip outward on all sides by this percent of its size (only with --component/--selector)")
+	fullPageFlag := fs.Bool("full-page", false, "Capture the whole scrollable page, not just the viewport")
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (for --component)")
 	if err := parseFlagsInterspersed(fs, args); err != nil {
 		return err
 	}
 
+	if *fullPageFlag && (*componentFlag != "" || *selectorFlag != "") {
+		return fmt.Errorf("screenshot: --full-page cannot be combined with --component or --selector")
+	}
 	if *componentFlag != "" && *selectorFlag != "" {
 		return fmt.Errorf("screenshot: pass only one of --component or --selector")
 	}
@@ -528,6 +789,7 @@ func runScreenshot(args []string) error {
 			PauseAnimations:  true,
 			StopLoading:      true,
 			Clip:             clip,
+			FullPage:         *fullPageFlag,
 		})
 		if err != nil {
 			return crashAnnotated(resolveCDPAddr(*addrFlag, *sightmapDirFlag), *tabFlag, fmt.Errorf("screenshot: %w", err))
@@ -547,6 +809,7 @@ func runScreenshot(args []string) error {
 			PauseAnimations: true,
 			StopLoading:     true,
 			Clip:            clip,
+			FullPage:        *fullPageFlag,
 		})
 		if err != nil {
 			if !*noRetryFlag && errors.Is(err, context.DeadlineExceeded) {
@@ -565,6 +828,7 @@ func runScreenshot(args []string) error {
 					PauseAnimations:  true,
 					StopLoading:      true,
 					Clip:             clip,
+					FullPage:         *fullPageFlag,
 				})
 				if err != nil {
 					return crashAnnotated(resolveCDPAddr(*addrFlag, *sightmapDirFlag), *tabFlag, fmt.Errorf("screenshot (JPEG fallback): %w", err))

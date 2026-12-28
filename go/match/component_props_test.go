@@ -85,6 +85,40 @@ func TestResolveRawText(t *testing.T) {
 	}
 }
 
+// TestDOMAttrReadsIdAndClassLikeSelectors: a native element (sightmap device,
+// a recorded session's mobile tree) carries its id only in Element.Id. A
+// component selected by [id^="menu.tab."] must also extract that id with
+// { from: dom.attr, path: id }, as it does on the web where id is also an
+// attribute.
+func TestDOMAttrReadsIdAndClassLikeSelectors(t *testing.T) {
+	tests := []struct {
+		name    string
+		id      string
+		classes []string
+		path    string
+		pattern string
+		want    string
+	}{
+		{"id, with a pattern", "menu.tab.bowls", nil, "id", `menu\.tab\.(.+)`, "bowls"},
+		{"one class", "menu.tab.bowls", []string{"pill"}, "class", "", "pill"},
+		{"several classes, space-separated", "menu.tab.bowls", []string{"pill", "wide"}, "class", "", "pill wide"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			defs := []sightmap.ComponentDef{{
+				Name:       "CategoryTab",
+				Selectors:  []string{`[id^="menu.tab."]`},
+				Properties: []sightmap.ComponentPropertyDef{{Name: "v", Extract: sightmap.Extract{From: sightmap.FromDOMAttr, Path: tc.path, Pattern: tc.pattern}}},
+			}}
+			tab := &sightmap.ComponentNode{Id: "5", Name: "Bowls", Element: &sightmap.Element{Tag: "button", Id: tc.id, Classes: tc.classes}}
+			res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(tab, "")
+			if v, ok := propVal(res[tab], "v"); !ok || v != tc.want {
+				t.Errorf("dom.attr %s = %q, %v; want %q", tc.path, v, ok, tc.want)
+			}
+		})
+	}
+}
+
 func propVal(cm *sightmap.ComponentMatch, name string) (string, bool) {
 	if cm == nil {
 		return "", false
@@ -338,22 +372,94 @@ func TestResolveDOMStatePrefersState(t *testing.T) {
 			{Name: "on", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "checked"}},
 			{Name: "off", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "disabled"}},
 			{Name: "open", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "expanded"}},
+			{Name: "focus", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "focused"}},
 		},
 	}}
 	box := &sightmap.ComponentNode{
 		Id:         "box",
-		State:      map[string]string{"checked": "false", "disabled": "true"},
+		State:      map[string]string{"checked": "false", "disabled": "true", "focused": "false"},
 		Properties: map[string]string{"checked": "true"},
 		Element:    &sightmap.Element{Tag: "input", Attrs: map[string]string{"type": "checkbox", "checked": "", "disabled": ""}},
 	}
 	res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(box, "")
-	for name, want := range map[string]string{"on": "false", "off": "true"} {
+	for name, want := range map[string]string{"on": "false", "off": "true", "focus": "false"} {
 		if v, ok := propVal(res[box], name); !ok || v != want {
 			t.Errorf("%s = %q, %v; want %q", name, v, ok, want)
 		}
 	}
 	if v, ok := propVal(res[box], "open"); ok {
 		t.Errorf("open = %q; want omitted (the node has no expanded state)", v)
+	}
+}
+
+// A node the probe did not report `focused` on (it cannot take focus) does not
+// read it from the accessibility layer's own focus flag either.
+func TestResolveDOMStateFocusedNotFromAX(t *testing.T) {
+	defs := []sightmap.ComponentDef{{
+		Name:       "Pane",
+		Selectors:  []string{"div"},
+		Properties: []sightmap.ComponentPropertyDef{{Name: "focus", Extract: sightmap.Extract{From: sightmap.FromDOMState, Path: "focused"}}},
+	}}
+	pane := &sightmap.ComponentNode{
+		Id:         "pane",
+		Properties: map[string]string{"focused": "true"},
+		Element:    &sightmap.Element{Tag: "div"},
+	}
+	res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(pane, "")
+	if v, ok := propVal(res[pane], "focus"); ok {
+		t.Errorf("focus = %q; want omitted", v)
+	}
+}
+
+// dom.has reads presence the way HTML reads a boolean attribute: an empty
+// value is "true", an absent attribute "false". dom.attr omits both.
+func TestResolveDOMHas(t *testing.T) {
+	defs := []sightmap.ComponentDef{{
+		Name:      "Row",
+		Selectors: []string{"li"},
+		Properties: []sightmap.ComponentPropertyDef{
+			{Name: "selected", Extract: sightmap.Extract{From: sightmap.FromDOMHas, Path: "data-selected"}},
+			{Name: "unread", Extract: sightmap.Extract{From: sightmap.FromDOMHas, Path: "data-unread"}},
+			{Name: "selected_attr", Extract: sightmap.Extract{From: sightmap.FromDOMAttr, Path: "data-selected"}},
+		},
+	}}
+	row := &sightmap.ComponentNode{
+		Id:      "row",
+		Element: &sightmap.Element{Tag: "li", Attrs: map[string]string{"data-selected": ""}},
+	}
+	res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(row, "")
+	for name, want := range map[string]string{"selected": "true", "unread": "false"} {
+		if v, ok := propVal(res[row], name); !ok || v != want {
+			t.Errorf("%s = %q, %v; want %q", name, v, ok, want)
+		}
+	}
+	if v, ok := propVal(res[row], "selected_attr"); ok {
+		t.Errorf("selected_attr = %q; want omitted (dom.attr drops an empty value)", v)
+	}
+	// It sees what the browser's hasAttribute sees: id and class in their own
+	// fields, and an SVG attribute under its camelCase capture spelling.
+	defs2 := []sightmap.ComponentDef{{
+		Name:      "Icon",
+		Selectors: []string{"svg"},
+		Properties: []sightmap.ComponentPropertyDef{
+			{Name: "has_id", Extract: sightmap.Extract{From: sightmap.FromDOMHas, Path: "id"}},
+			{Name: "has_class", Extract: sightmap.Extract{From: sightmap.FromDOMHas, Path: "class"}},
+			{Name: "has_viewbox", Extract: sightmap.Extract{From: sightmap.FromDOMHas, Path: "viewbox"}},
+		},
+	}}
+	icon := &sightmap.ComponentNode{
+		Id:      "icon",
+		Element: &sightmap.Element{Tag: "svg", Id: "logo", Classes: []string{"icon"}, Attrs: map[string]string{"viewBox": "0 0 24 24"}},
+	}
+	res2 := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs2}).Match(icon, "")
+	for _, name := range []string{"has_id", "has_class", "has_viewbox"} {
+		if v, ok := propVal(res2[icon], name); !ok || v != "true" {
+			t.Errorf("%s = %q, %v; want \"true\"", name, v, ok)
+		}
+	}
+	if !match.Withholds("block", sightmap.Extract{From: sightmap.FromDOMHas, Path: "data-x"}) ||
+		match.Withholds("mask", sightmap.Extract{From: sightmap.FromDOMHas, Path: "data-x"}) {
+		t.Error("dom.has: want withheld under block only")
 	}
 }
 
@@ -374,5 +480,36 @@ func TestResolveDOMStateEnabledControl(t *testing.T) {
 	res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(btn, "")
 	if v, ok := propVal(res[btn], "off"); !ok || v != "false" {
 		t.Errorf("off = %q, %v; want \"false\"", v, ok)
+	}
+}
+
+// Declared lists every property the matched definition declares, so a consumer
+// can tell a declared name that resolved to nothing (absent, or withheld by
+// privacy) from one the definition never declared.
+func TestComponentMatchDeclared(t *testing.T) {
+	defs := []sightmap.ComponentDef{{
+		Name:      "Field",
+		Selectors: []string{"[data-testid=field]"},
+		Properties: []sightmap.ComponentPropertyDef{
+			{Name: "label", Extract: sightmap.Extract{From: sightmap.FromDOMAttr, Path: "aria-label"}},
+			{Name: "value", Extract: sightmap.Extract{From: sightmap.FromDOMAttr, Path: "data-missing"}},
+		},
+	}, {
+		Name:      "Plain",
+		Selectors: []string{"[data-testid=plain]"},
+	}}
+	field := &sightmap.ComponentNode{Id: "f", Element: &sightmap.Element{Tag: "div", Attrs: map[string]string{"data-testid": "field", "aria-label": "Name"}}}
+	plain := &sightmap.ComponentNode{Id: "p", Element: &sightmap.Element{Tag: "div", Attrs: map[string]string{"data-testid": "plain"}}}
+	root := &sightmap.ComponentNode{Id: "r", Element: &sightmap.Element{Tag: "body"}, Children: []*sightmap.ComponentNode{field, plain}}
+
+	res := match.NewMatcher(&sightmap.Corpus{GlobalComponents: defs}).Match(root, "")
+	if got := res[field].Declared; len(got) != 2 || got[0] != "label" || got[1] != "value" {
+		t.Errorf("Declared = %v, want [label value]", got)
+	}
+	if _, ok := propVal(res[field], "value"); ok {
+		t.Error("value resolved, but its attribute is missing")
+	}
+	if got := res[plain].Declared; len(got) != 0 {
+		t.Errorf("a component with no properties declares %v", got)
 	}
 }

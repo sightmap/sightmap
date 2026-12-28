@@ -146,6 +146,9 @@ non-standard attributes (e.g. `value` on a `role="option"` `<li>`). `class` and
 `.classname` / `#id` use. Prefer `.classname` / `#id` when a full class or id is
 stable — they're the shortest forms — but reach for the attribute forms when only
 a fragment is stable, e.g. `[id^="issue_"]` for dynamic `issue_<uuid>` ids.
+An id with punctuation needs backslash escapes, single-quoted in YAML:
+`'#product\.1'` (unescaped, `#checkout.submit` means id `checkout` + class
+`submit`). A leading digit takes a hex escape: `'#\31 \.circle'` for `1.circle`.
 Verify any new selector with `sel-probe` regardless.
 
 **Pseudo-classes: `:not()`, `:is()`, `:where()`, `:has()` are supported**
@@ -206,8 +209,8 @@ sightmap browser navigate 'https://...'   # ✓ correct
 sightmap browser navigate --url 'https://'  # ✗ wrong — passes literal "--url" as URL
 ```
 
-**`browser fill` may append on React-controlled inputs.**
-If filling the same field multiple times accumulates text, use `browser eval` with the native value setter:
+**`browser fill` replaces the field's value, and errors when it can't.**
+It errors when the field is still empty or the old text was kept. Retry with `--clear`, or, if that also fails, use `browser eval` with the native value setter:
 ```bash
 sightmap browser eval 'var el = document.querySelector("INPUT_SELECTOR"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "new value"); el.dispatchEvent(new Event("input", {bubbles: true}))'
 ```
@@ -417,8 +420,9 @@ name + label discriminator beats a false-specific name.
 |--------|--------|-------------|
 | `dom.text` | — | the matched node's accessible name (the default), falling back to its rendered `innerText` when it has no accessible name, so role-less `<span>`s / custom elements resolve their visible value offline, not empty |
 | `dom.raw_text` | — | the node's own text nodes only: the escape when the accessible name welds in extra text |
-| `dom.attr` | attribute name | the value of that attribute on the matched node, as the markup states it |
-| `dom.state` | `checked` / `selected` / `disabled` / `expanded` | the control's *current* state, `"true"`/`"false"`; `dom.attr` with `checked` reads only the initial markup |
+| `dom.attr` | attribute name | the value of that attribute on the matched node, as the markup states it; an empty value (`data-selected=""`) is omitted. `id` and `class` read the element's id and classes wherever the consumer keeps them (on native trees, the platform identifier), as `[id=…]` does |
+| `dom.has` | attribute name | `"true"` if the node carries the attribute at all, even empty, else `"false"`: read a boolean attribute (`data-selected`, `data-unread`) this way |
+| `dom.state` | `checked` / `selected` / `disabled` / `expanded` / `focused` | the control's *current* state, `"true"`/`"false"`; `focused` is carried only on a node that can take focus, and is `"true"` when it is its document's active element; `dom.attr` with `checked` reads only the initial markup |
 | `component` | `Child.prop` | the extracted `prop` of a descendant *component* `Child` |
 | `component.exists` | `Child` | `"true"` if descendant component `Child` matched, else omitted (a boolean flag) |
 
@@ -473,6 +477,58 @@ deprecated: `validate` warns `extract-legacy-form` and names the object to write
 **Text deduplication (automatic):** If a property value exactly equals the
 accessible name, the accessible name is suppressed from the annotation. Use
 this to your advantage — a well-named property makes the annotation clean.
+
+---
+
+## Privacy, watch, and tags
+
+Three optional component fields carry intent for downstream tools. None of them
+changes matching or identity. Add them when you know the intent; don't guess.
+
+**`privacy: block | mask | unmask`** tells a capture tool (session replay,
+analytics) what content it may keep. It covers the element **and its subtree**,
+and the **nearest enclosing** declaration wins.
+
+```yaml
+- name: CheckoutForm
+  selector: '[data-component="CheckoutForm"]'
+  privacy: mask                    # structure kept, text/values/attributes withheld
+  children:
+    - name: CardNumberInput
+      selector: 'input[name="cc"]'
+      privacy: block               # nothing captured
+    - name: OrderTotal
+      selector: '.order-total'
+      privacy: unmask              # the one value that is safe to keep
+```
+
+- Omitting `privacy` says nothing; the consumer's default applies. Don't add
+  `unmask` "to be safe"; it exists only to carve a safe field out of a `mask`.
+- **It governs your `properties:` too.** A value read from a `block`/`mask` node
+  is dropped, and so is that node's AX `value` in the snapshot. Under `mask`,
+  `component.exists` and `dom.state` still resolve, so read a masked toggle with
+  `{ from: dom.state, path: checked }`, not its text. `validate` warns
+  `extract-privacy-withheld` when a property reads content its own component's
+  privacy withholds.
+- `class`, `style`, and `id` survive `mask`. If one of them holds user data, use
+  `block`.
+
+**`watch: true`** asks a capture tool to report when the component **becomes
+visible**, even if nobody interacts with it. Use it for components whose
+*appearance* is the signal: empty states, error banners, upsells. It applies to
+the declaring component only, never its children.
+
+```yaml
+- name: NoResultsMessage
+  selector: '.search-empty'
+  watch: true
+```
+
+**`tags: [..]`** are open-vocabulary labels (`defect`, `checkout`) on views,
+components, requests, messages, and signals. Tags resolve as a **union** across
+every applicable definition (every matching ancestor component, every matching
+view), so tag the broad container rather than each child. `snapshot` prints a
+page's view tags on a `tags:` line under the view header.
 
 ---
 
@@ -543,11 +599,31 @@ or header is even captured depends on the runtime layer. `status`, `method`, and
 `duration` are already-structured request identity and need no `properties:`
 declaration.
 
+**URL properties.** A `:name` segment in a request **or view** route binds that
+segment as a property with no declaration (`route: /api/orders/:order_id` gives
+`order_id="123"`). Read a query value with `{ from: url.query, path: KEY }`, or
+rename a binding with `{ from: url.path, path: order_id }`. Binding names must
+match `^[a-z][a-z0-9_]*$`: `:orderId` still matches but binds nothing
+(`validate` warns `route-param-unbound`), so prefer snake_case params when you
+author the route. Binding never changes what the route matches.
+
+```yaml
+views:
+  - name: ProductDetail
+    route: /shop/p/:product_id      # binds product_id
+    properties:
+      - name: variant
+        extract: { from: url.query, path: variant }
+```
+
 ### `messages:` — name a console/exception pattern
 
 A `messages:` entry classifies console output and runtime exceptions by `level`
-and/or a `message` regex. An exception folds in as an ERROR/`exception`-level
-record — there is no separate entity.
+and/or a `message` regex. An uncaught exception arrives with level `exception`,
+**not** `error`, so `level: ERROR` won't match it; write `level: EXCEPTION`.
+There is no separate exception entity. Message `tags:` union across every entry a
+record matches, so a classification survives even when two entries both match
+(which `validate` warns about as `message-conflict`).
 
 ```yaml
 version: 1
@@ -573,6 +649,44 @@ messages:
       - name: origin_fn
         extract: { from: stack, path: top.function }   # <frame>.<attr>; frame = top|<index>, attr = function|file|line|column
 ```
+
+---
+
+## Environments and origins
+
+When a corpus has to say *where* things run (a consumer compiles per deploy
+target, or the app spans hosts), declare file-root `environments` and shared
+`origins`, then reference them by name from views and requests. Skip this
+entirely for a single-host app; a corpus with neither field is fine.
+
+```yaml
+version: 1
+environments:
+  - name: android-prod
+    platform: android
+    app_id: com.acme.app
+    backend: prod                   # borrows prod's origins
+  - name: preview
+    origins: { app: 'https://deploy-preview-*--acme.netlify.app', api: https://api.staging.acme.com }
+  - name: prod
+    origins: { app: https://app.acme.com, api: https://api.acme.com }
+origins:
+  facebook: https://www.facebook.com   # same host in every environment
+views:
+  - name: OrderHistory
+    route: /orders/history
+    origins: [app]
+    requests:
+      - name: ListOrders
+        route: /orders
+        origins: [api]              # never inherited from the view
+```
+
+- Absent or empty lists mean unconstrained; don't write `[]`.
+- These are metadata only. They never change what a route matches, and `url:`
+  must not stand in for an origin.
+- Keep the definitions in one file (e.g. `.sightmap/environments.yaml`). On a
+  duplicate name the first file by path wins, with a warning.
 
 ---
 
@@ -663,6 +777,14 @@ in the URL counts as a separator: `/app/x%2Fy%2Fz` is five segments, not three,
 and a `/app/*/*` route won't match it (use `/app/**`). When several views match,
 the most specific wins; ties go to the first-declared view.
 
+**Query conditions.** When one path is several screens told apart by a query
+parameter (`/profile?section=gift-cards`, `/page?id=101`), end the route in
+conditions: `?KEY=VALUE` requires that first value, `?KEY=:name` or `?KEY=*`
+only that the key is present; join several with `&`. Each scores like a path
+segment, so `/profile?section=gift-cards` beats `/profile` on that URL and
+`/profile` keeps the rest. Only add a condition for a key that changes the
+screen, never for tracking or UI-state parameters.
+
 **Keep routes specific.** A `route:` glob should identify *this* view, not every
 page. A catch-all like `/lightning/**` or `/**` that matches every URL is a smell:
 as you map more pages they all collapse onto the one view, and — worse —
@@ -672,6 +794,10 @@ new page looks structurally different (its Guide is mostly *different*
 components), give it its own view with a narrower route and demote or drop the
 catch-all. Matching every page is the problem, not the goal — don't keep an
 over-general route just because it "matches."
+
+**Declare partial-wildcard catch-alls last.** A segment that mixes a wildcard
+with literal text (`*-settings`, `messages**`) scores as a literal, so
+`/*-settings` *ties* `/account-settings` and whichever is declared first wins. Put such a fallback after every exact view it backs up.
 
 ### Step 1b — Snap and read coverage
 

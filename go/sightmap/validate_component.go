@@ -49,7 +49,7 @@ func checkComponentProperties(c *Corpus) []ValidationError {
 			if p.Extract.IsLegacy() {
 				errs = append(errs, legacyExtractWarning(comp.Name, p.Name, p.Extract))
 			}
-			if msg := privacyWithholds(comp.Privacy, p.Extract); msg != "" {
+			if msg := privacyWithholds(comp.Privacy, p.Extract, comp.Selectors); msg != "" {
 				errs = append(errs, ValidationError{
 					Component: comp.Name,
 					Code:      "extract-privacy-withheld",
@@ -63,6 +63,18 @@ func checkComponentProperties(c *Corpus) []ValidationError {
 	return errs
 }
 
+// ValidateComponentExtract reports whether e is a valid component property
+// directive (SEP-0017), as Validate checks every component property: nil when it
+// is, else a ValidationError carrying the same code and message Validate would
+// report. It checks the directive alone; ResolveComponentRead additionally
+// resolves a PATH against the corpus.
+func ValidateComponentExtract(e Extract) error {
+	if code, msg := checkComponentExtract(e); msg != "" {
+		return ValidationError{Code: code, Severity: SeverityError, Message: msg}
+	}
+	return nil
+}
+
 // checkComponentExtract returns a diagnostic code and message when e is not a
 // valid component directive, else ("", "").
 func checkComponentExtract(e Extract) (code, msg string) {
@@ -73,10 +85,13 @@ func checkComponentExtract(e Extract) (code, msg string) {
 		}
 		return invalid, "extract has no from"
 	}
-	if e.joinSet && e.From != FromComponent {
+	// joinSet records a join key the corpus wrote, even as ""; an Extract built in
+	// Go has no such record, so a non-empty Join counts as set.
+	joinSet := e.joinSet || e.Join != ""
+	if joinSet && e.From != FromComponent {
 		return "extract-join-invalid", fmt.Sprintf("join is only valid with from: %s", FromComponent)
 	}
-	if e.joinSet && e.Join == "" {
+	if joinSet && e.Join == "" {
 		return "extract-join-invalid", "join must be a non-empty string"
 	}
 	switch e.From {
@@ -87,6 +102,13 @@ func checkComponentExtract(e Extract) (code, msg string) {
 	case FromDOMAttr:
 		if e.Path == "" {
 			return invalid, "from: dom.attr requires path: an attribute name"
+		}
+	case FromDOMHas:
+		if e.Path == "" {
+			return invalid, "from: dom.has requires path: an attribute name"
+		}
+		if e.Pattern != "" {
+			return invalid, "from: dom.has takes no pattern"
 		}
 	case FromDOMState:
 		if !containsString(StateNames, e.Path) {
@@ -104,10 +126,10 @@ func checkComponentExtract(e Extract) (code, msg string) {
 		if prop := e.Path[dot+1:]; !propertyNameRe.MatchString(prop) {
 			return invalid, fmt.Sprintf("invalid referenced property name %q in %q", prop, e.Path)
 		}
-		if multi && !e.joinSet {
+		if multi && !joinSet {
 			return invalid, fmt.Sprintf("path %q is multi-valued (Name[]), so it requires join; array-valued results are reserved", e.Path)
 		}
-		if !multi && e.joinSet {
+		if !multi && joinSet {
 			return "extract-join-invalid", fmt.Sprintf("join needs a multi-valued segment to collect, written Name[] (e.g. %s)", suggestMulti(e.Path))
 		}
 	case FromComponentExists:
@@ -131,20 +153,22 @@ func checkComponentExtract(e Extract) (code, msg string) {
 // privacyWithholds returns a fix hint when a component's own privacy guarantees
 // that a capture consumer withholds a read from source (SEP-0009, per SEP-0017),
 // else "". A warning, not an error: a consumer that captures no content ignores
-// privacy and still resolves the value.
-func privacyWithholds(privacy string, e Extract) string {
+// privacy and still resolves the value. selectors are the component's; a
+// dom.text read under mask on a form control may still resolve its accessible
+// name, so it is not guaranteed withheld there.
+func privacyWithholds(privacy string, e Extract, selectors []string) string {
 	const hint = "change the component's privacy to extract it"
 	switch e.From {
 	case FromDOMText, FromDOMRawText:
-		if privacy == "block" || privacy == "mask" {
+		if privacy == "block" || (privacy == "mask" && !(e.From == FromDOMText && selectsFormControls(selectors))) {
 			return hint
 		}
 	case FromDOMAttr:
 		// SEP-0009 retains the interactive-state attributes under mask.
-		if privacy == "block" || (privacy == "mask" && !containsString(StateNames, e.Path)) {
+		if privacy == "block" || (privacy == "mask" && !containsString(StateAttrNames, e.Path)) {
 			return hint
 		}
-	case FromDOMState:
+	case FromDOMState, FromDOMHas:
 		if privacy == "block" {
 			return hint
 		}
@@ -201,4 +225,26 @@ func checkComponentPath(path string) string {
 		}
 	}
 	return ""
+}
+
+// selectsFormControls reports whether every selector's subject names an input,
+// textarea or select element, whose accessible name SEP-0009 may let through
+// under mask. Only the tag is judged: whether a given element qualifies (its
+// type, role and labels) is decided at match time.
+func selectsFormControls(selectors []string) bool {
+	if len(selectors) == 0 {
+		return false
+	}
+	for _, s := range selectors {
+		ps, err := ParseSightmapSelector(s)
+		if err != nil || len(ps.Parts) == 0 {
+			return false
+		}
+		switch strings.ToLower(ps.Parts[len(ps.Parts)-1].Tag) {
+		case "input", "textarea", "select":
+		default:
+			return false
+		}
+	}
+	return true
 }

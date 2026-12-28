@@ -57,18 +57,20 @@ func runBrowserStart(args []string) error {
 		}
 	}
 
+	// Detached mode: re-exec ourselves as a background daemon and return once it
+	// is serving, so the launching shell is never held. Must come before any of
+	// the launch work below — the re-exec'd child does all of that — and before
+	// attach, whose session blocks just as a launched one does (the attach daemon
+	// writes the same session file, so readiness is checked the same way).
+	if *detachFlag {
+		return startDetached(args, *sightmapDir, *logFileFlag)
+	}
+
 	// Attach mode: hand off to the degraded, browser-not-owned path. It shares the
 	// devtools server + collector with the owned-launch path below but skips the
 	// launch/profile/extension machinery entirely.
 	if *attachFlag != "" {
 		return runAttachedSession(*attachFlag, *sightmapDir, *portFlag, *urlFlag)
-	}
-
-	// Detached mode: re-exec ourselves as a background daemon and return once it
-	// is serving, so the launching shell is never held. Must come before any of
-	// the launch work below — the re-exec'd child does all of that.
-	if *detachFlag {
-		return startDetached(args, *sightmapDir, *logFileFlag)
 	}
 
 	// Resolve profile early so the existing-Chrome check can match it.
@@ -142,7 +144,8 @@ func runBrowserStart(args []string) error {
 
 	// ── Start sightmap HTTP server in background ──────────────────────────────
 	siteName := filepath.Base(cwd())
-	srv, collectorPtr, err := startDevtoolsServer(*sightmapDir, siteName, resolvedServerPort)
+	srv, collectorPtr, err := startDevtoolsServer(*sightmapDir, siteName, resolvedServerPort,
+		fmt.Sprintf("127.0.0.1:%d", resolvedCDPPort))
 	if err != nil {
 		return fmt.Errorf("start: %w", err)
 	}
@@ -179,6 +182,11 @@ func runBrowserStart(args []string) error {
 		"--disable-backgrounding-occluded-windows",
 		"--disable-renderer-backgrounding",
 		"--disable-background-timer-throttling",
+		// Native WebMCP (document.modelContext), so a page's tools are there for
+		// `browser mcp` and in-browser agents. Google Chrome ships it off behind a
+		// flag; Chrome for Testing already has it on. Turn it off with
+		// --chrome-flag=--disable-features=WebMCP.
+		"--enable-features=WebMCP,WebMCPContinuations",
 	}
 	// Headless auto-detection: on Linux with no display, a non-headless Chrome
 	// dies with "Missing X server or $DISPLAY". Default to headless so a headless
@@ -237,6 +245,7 @@ func runBrowserStart(args []string) error {
 	// Start the console/network collector against the now-ready session and
 	// publish it to the devtools handlers registered above.
 	collector := browser.NewCollector(cdpAddr)
+	collector.IgnoreServerPort(resolvedServerPort)
 	collector.Start()
 	collectorPtr.Store(collector)
 	defer collector.Stop()
@@ -349,8 +358,9 @@ func runBrowserStart(args []string) error {
 // hot-reloaded from sightmapDir) and the devtools query surface (network/console).
 // It returns the running server plus the collector pointer the devtools handlers
 // read from — the caller Stores the live collector into it once the CDP session
-// is ready. Both the owned-launch and --attach paths share this.
-func startDevtoolsServer(sightmapDir, siteName string, serverPort int) (*http.Server, *atomic.Pointer[browser.Collector], error) {
+// is ready. Both the owned-launch and --attach paths share this. cdpAddr is the
+// session's Chrome, which /capture observes.
+func startDevtoolsServer(sightmapDir, siteName string, serverPort int, cdpAddr string) (*http.Server, *atomic.Pointer[browser.Collector], error) {
 	compiled, err := loadServedSightmap(sightmapDir, siteName)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "start: sightmap load warning: %v\n", err)
@@ -396,6 +406,9 @@ func startDevtoolsServer(sightmapDir, siteName string, serverPort int) (*http.Se
 	// ready; the handlers return 503 until then.
 	collectorPtr := &atomic.Pointer[browser.Collector]{}
 	registerDevtoolsHandlers(mux, collectorPtr, sightmapDir)
+	registerCursorHandler(mux)
+	registerInputHandler(mux)
+	registerCaptureHandler(mux, sightmapDir, cdpAddr)
 
 	// Bind the sightmap server on the IPv4 loopback (not the ":port" wildcard) so
 	// it shares an address family with Chrome's CDP and with FindFreePort's probe.
@@ -430,7 +443,11 @@ func startDevtoolsServer(sightmapDir, siteName string, serverPort int) (*http.Se
 // tears down (it setsid's into its own session).
 func startDetached(args []string, sightmapDir, logFile string) error {
 	// Idempotent: if a live daemon already owns this corpus, don't spawn another.
-	if info, err := browser.ReadSessionInfo(sightmapDir); err == nil && info.Port > 0 && isPortAlive(info.Port) {
+	// An attached browser outlives its daemon, so a live CDP port alone is not
+	// a live daemon there: require the server too, or a reaped attach daemon
+	// could never be restarted with --detach.
+	if info, err := browser.ReadSessionInfo(sightmapDir); err == nil && info.Port > 0 && isPortAlive(info.Port) &&
+		(!info.Attached || (info.ServerPort > 0 && serverAlive(info.ServerPort))) {
 		fmt.Fprintf(os.Stderr, "● already running  cdp=%d  server=%d  (see 'sightmap browser status')\n", info.Port, info.ServerPort)
 		return nil
 	}
@@ -654,12 +671,13 @@ func runAttachedSession(attachAddr, sightmapDir string, serverPortFlag int, urlF
 	}
 
 	siteName := filepath.Base(cwd())
-	srv, collectorPtr, err := startDevtoolsServer(sightmapDir, siteName, resolvedServerPort)
+	srv, collectorPtr, err := startDevtoolsServer(sightmapDir, siteName, resolvedServerPort, cdpAddr)
 	if err != nil {
 		return fmt.Errorf("start --attach: %w", err)
 	}
 
 	collector := browser.NewCollector(cdpAddr)
+	collector.IgnoreServerPort(resolvedServerPort)
 	collector.Start()
 	collectorPtr.Store(collector)
 	defer collector.Stop()

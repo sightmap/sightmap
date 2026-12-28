@@ -1,6 +1,7 @@
 package extract
 
 import (
+	"reflect"
 	"testing"
 )
 
@@ -470,5 +471,26 @@ func TestNodeStateAXWins(t *testing.T) {
 	}
 	if nodeState(nil, map[string]string{"focusable": "true"}) != nil {
 		t.Error("nodeState() with no state names should be nil")
+	}
+}
+
+// `focused` is the probe's alone: the AX tree's focus flag does not follow the
+// document-active-element rule, so it never adds or overrides the state.
+func TestNodeStateFocusedIsProbeOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		probe, ax map[string]string
+		want      map[string]string
+	}{
+		{"probe false, AX true", map[string]string{"focused": "false"}, map[string]string{"focused": "true"}, map[string]string{"focused": "false"}},
+		{"probe true", map[string]string{"focused": "true"}, nil, map[string]string{"focused": "true"}},
+		{"AX alone adds nothing", nil, map[string]string{"focused": "true"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := nodeState(tc.probe, tc.ax)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("nodeState(%v, %v) = %v, want %v", tc.probe, tc.ax, got, tc.want)
+			}
+		})
 	}
 }

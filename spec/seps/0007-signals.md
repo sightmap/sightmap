@@ -1,5 +1,5 @@
 ---
-sep: 0007
+sep: "0007"
 title: Signals — composing a named, tagged classification from existing entities
 author: Clint Ayres (@jurassix)
 status: Draft

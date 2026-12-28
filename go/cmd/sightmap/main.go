@@ -4,6 +4,7 @@
 //
 //	sightmap atlas <subcommand>     find and install corpora from the community atlas
 //	sightmap browser <subcommand>   manage the Chrome session
+//	sightmap device <subcommand>    drive an app in the local iOS Simulator
 //	sightmap snapshot [flags]       observe: annotated component tree + coverage
 //	sightmap capture [flags]        persist a capture into the matched view's set
 //	sightmap sel-probe [flags] SEL  validate a CSS selector against the live page
@@ -42,6 +43,8 @@ func main() {
 		err = runInit(args)
 	case "browser":
 		err = runBrowser(args)
+	case "device":
+		err = runDevice(args)
 	case "inspect":
 		err = runInspect(args)
 	case "explain":
@@ -62,6 +65,8 @@ func main() {
 		err = runGap(args)
 	case "coverage":
 		err = runCoverage(args)
+	case "match":
+		err = runMatch(args)
 	case "multi-coverage", "multi_coverage":
 		err = runMultiCoverage(args)
 	case "capture-novelty", "capture_novelty":
@@ -118,8 +123,12 @@ Commands:
   browser start [--headless] [--port N] [--url URL]   start Chrome session + sightmap server
   browser stop / status / navigate / eval             session management
   browser click / fill / hover / keypress / scroll     interact with page elements
+  browser focus / blur                                 move keyboard focus to / off an element
   browser drag / wait-for / dialog                     more interactions
   browser tabs list/new/close/resize                   tab management
+
+  device start [--app PATH] [--device NAME] [--detach] start an iOS Simulator session (macOS)
+  device snapshot / click / fill / scroll / console    drive and observe it ('sightmap device help')
 
   report        [--sightmap-dir DIR]                              per-view coverage health table + T2 quality
   stats          [--sightmap-dir DIR] [--json]                    corpus totals + per-view component/request counts
@@ -128,6 +137,7 @@ Commands:
   inspect        [--url URL] [--out FILE] [--sightmap-dir DIR]  raw DOM tree for selector authoring
   explain        [--snap FILE] [--id ID | --grep STR | SELECTOR] [--sightmap-dir DIR]  one node's facts, candidates, tier + owner, ancestors
   coverage       [--sightmap-dir DIR] [FILE.snap ...]            offline T1/T2/T3 check
+  match          [--sightmap-dir DIR] FILE.snap|DIR ...          JSONL per capture: view by URL, components, unmatched regions, conflicts
   multi-coverage [--sightmap-dir DIR] [FILE.snap ...]            cross-page coverage matrix
   capture-novelty [--sightmap-dir DIR] FILE.snap               does a capture add new components/slots vs its view set?
   capture-prune [--dry-run] (<view> | --all)                   drop captures subsumed by the rest of their view set

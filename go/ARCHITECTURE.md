@@ -56,6 +56,7 @@ Live (browser-dependent):
 | Package | Responsibility |
 |---|---|
 | `browser` | The Chrome layer: process launch + session file (`launcher.go`), tabs (`tabs.go`), the CDP connection (`cdp.go`), and every interaction primitive (`Click`/`Fill`/`Screenshot`/`EvalJSON`/`ExtractComponents`/…). A caller can own the whole browser lifecycle through this package. |
+| `device` | The iOS Simulator layer, the native counterpart of `browser`: the embedded Swift helper (accessibility tree + input), `simctl` lifecycle, the tree normalizer onto `ComponentNode`, view selection and annotation through `match` + `coverage`, target resolution, the session daemon, console and run log. |
 | `observe` **(planned)** | The live-acquisition operation. Composes `browser` + `sightmap` (Corpus) + `match` + `coverage` + `render` into one annotated observation of a page. This is the "connect → extract → match → annotate" flow that ~10 commands copy-paste today. |
 | `authoring` **(planned)** | The bespoke live-DOM scans used only while authoring: candidate-selector discovery (`suggest`) and link/URL-pattern discovery (`discover`). |
 
@@ -109,6 +110,7 @@ read (it uses no bespoke DOM JS). This is why callers never need a
 | Command | Surface | Subsystems |
 |---|---|---|
 | `browser *` (start/stop/status/navigate/eval/click/fill/…/tabs) | browser-use | `browser` |
+| `device *` (start/stop/status/snapshot/click/fill/scroll/console/run/…) | device-use | `device` (→ `match`, `coverage`, `compquery`) |
 | `snapshot` | browser-use | `browser` → `observe` (→ `match`, `coverage`, `render`) |
 | `screenshot` | browser-use | `browser` |
 | `console` / `network` **(planned .12)** | browser-use | `browser` |
@@ -132,7 +134,7 @@ The command surface splits cleanly along the two agent skills:
 
 - **Browser-use** (`sightmap-browser` skill — the drive → observe → act loop,
   no corpus authoring): `navigate`, `snapshot`, `screenshot`, `click` / `fill` /
-  `hover` / `scroll` / `keypress` / `drag` / `wait-for` / `dialog`, `eval`, and
+  `hover` / `scroll` / `keypress` / `focus` / `blur` / `drag` / `wait-for` / `dialog`, `eval`, and
   (planned) `console` / `network`. **`snapshot` is a browser-use tool** — it is
   the default page-observation primitive and yields the component ids the
   interaction commands act on.
@@ -173,7 +175,7 @@ Intentional differences:
   `subtext-live` naming is expected to be revisited on that side (those tools are
   not yet formally launched).
 - **`capture` overlap.** Sightmap `capture` = persist a snapshot into a view
-  set. Subtext `capture_status` = whether Fullstory session recording is active.
+  set. Subtext `capture_status` = whether session recording is active.
   Different namespaces (our CLI vs their MCP); tolerated, called out here so docs
   don't conflate them.
 - **Exceptions are not a separate tool.** Both siblings fold uncaught exceptions

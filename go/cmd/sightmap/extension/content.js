@@ -131,13 +131,192 @@ function activeComponentSet(globals, viewLists) {
   );
 }
 
-/** The component named `name` whose parent is `ownerAddress`, or null. */
-function childNamed(components, ownerAddress, name) {
-  return (
-    components.find(
-      (c) => parentAddress(c) === ownerAddress && c.name === name,
-    ) ?? null
-  );
+// ── View selection ────────────────────────────────────────────────────────────
+//
+// Ported from the Go loader (sightmap/corpus.go) so the overlay picks the same
+// view the CLI does. A hand-rolled matcher that only knew `*` and `**` treated
+// `:param` as literal text, so a view routed `/ui/:org/settings` never matched.
+
+/** Drop trailing slashes; the root stays "/" (Go normalizeRoutePath). */
+function normalizeRoutePath(p) {
+  const trimmed = (p ?? "").replace(/\/+$/, "");
+  return trimmed === "" ? "/" : trimmed;
+}
+
+/**
+ * One route segment as a regex body (Go routeSegBody): `*` and `:param` match
+ * exactly one segment; a `*` run inside a segment matches within it.
+ */
+function routeSegBody(seg) {
+  if (seg === "*" || seg.startsWith(":")) return "[^/]+";
+  return seg.replace(/[.+?()[\]{}\\|^$]/g, "\\$&").replace(/\*+/g, "[^/]*");
+}
+
+/** Whether a route's path part matches a URL path (Go matchRoutePath). */
+function matchRoutePath(pattern, pathname) {
+  const pat = normalizeRoutePath(pattern);
+  const path = normalizeRoutePath(pathname);
+  if (pat === "/") return path === "/";
+  let re = "^";
+  pat.split("/").forEach((seg, i) => {
+    if (i === 0 && seg === "") return; // leading slash
+    // A whole `**` segment matches zero or more segments, its slash included.
+    re += seg === "**" ? "(?:/.*)?" : "/" + routeSegBody(seg);
+  });
+  return new RegExp(re + "$").test(path);
+}
+
+/** Decode a query key or value as URLSearchParams does: `+` is a space. */
+function decodeQueryPart(s) {
+  return decodeURIComponent(s.replace(/\+/g, " "));
+}
+
+/**
+ * A URL's query values by key, first value kept, decoded as Go's
+ * url.ParseQuery does: a pair holding a malformed escape (`%zz`) or a `;` is
+ * dropped, where URLSearchParams would keep it. (An escape that is not UTF-8,
+ * `%FF`, still decodes differently: U+FFFD here, the raw byte in Go; a route
+ * cannot name such a value, so no condition can tell them apart.)
+ */
+function queryParams(search) {
+  const out = new Map();
+  for (const pair of search.split("&")) {
+    if (pair === "") continue;
+    const eq = pair.indexOf("=");
+    const rk = eq < 0 ? pair : pair.slice(0, eq);
+    const rv = eq < 0 ? "" : pair.slice(eq + 1);
+    if (pair.includes(";") || /%(?![0-9A-Fa-f]{2})/.test(rk + rv)) continue;
+    const key = new URLSearchParams("k=" + rk).get("k");
+    if (!out.has(key)) out.set(key, new URLSearchParams("v=" + rv).get("v"));
+  }
+  return out;
+}
+
+/**
+ * A route's query conditions (Go parseRouteQuery, SEP-0025), or null when the
+ * query part is malformed. Each is { key, kind, value?, re? }: kind "literal"
+ * (score 3), "glob" (a `*` inside the value, 3), "param" (`:name`, 2) or
+ * "any" (`*`, 1).
+ */
+function parseRouteQuery(raw) {
+  // A URL's query never holds a raw `#` (Go rejects it as route-query-invalid).
+  if (raw === "" || raw.includes("#")) return null;
+  const out = [];
+  const seen = new Set();
+  try {
+    for (const part of raw.split("&")) {
+      const eq = part.indexOf("=");
+      if (eq <= 0 || eq === part.length - 1) return null;
+      const rv = part.slice(eq + 1);
+      const key = decodeQueryPart(part.slice(0, eq));
+      if (seen.has(key)) return null;
+      seen.add(key);
+      if (rv.startsWith(":")) {
+        if (rv.length === 1) return null;
+        out.push({ key, kind: "param" });
+      } else if (rv.replace(/\*/g, "") === "") {
+        out.push({ key, kind: "any" });
+      } else if (rv.includes("*")) {
+        const body = rv
+          .split(/\*+/)
+          .map((p) => decodeQueryPart(p).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+          .join(".*");
+        out.push({ key, kind: "glob", re: new RegExp("^" + body + "$", "s") });
+      } else {
+        out.push({ key, kind: "literal", value: decodeQueryPart(rv) });
+      }
+    }
+  } catch {
+    return null; // a malformed percent-escape
+  }
+  return out;
+}
+
+/**
+ * Whether a route matches a URL path, which may carry a query string (Go
+ * MatchRoute). A condition reads its key's first value; a route without
+ * conditions matches whatever the query string holds.
+ */
+function matchRoute(pattern, pathname) {
+  const [path, search = ""] = (pathname ?? "").split(/\?(.*)/s);
+  const q = pattern.indexOf("?");
+  if (!matchRoutePath(q < 0 ? pattern : pattern.slice(0, q), path)) return false;
+  if (q < 0) return true;
+  const conds = parseRouteQuery(pattern.slice(q + 1));
+  if (!conds) return false;
+  const params = queryParams(search);
+  return conds.every((c) => {
+    const v = params.get(c.key);
+    if (v === undefined) return false;
+    if (c.kind === "literal") return v === c.value;
+    if (c.kind === "glob") return c.re.test(v);
+    return true;
+  });
+}
+
+/**
+ * How specific a route is: literal 3, `:param` 2, `*` 1, `**` 0, plus each
+ * query condition as the segment it mirrors (Go routeSpecificity).
+ */
+function routeSpecificity(pattern) {
+  const q = pattern.indexOf("?");
+  const pat = normalizeRoutePath(q < 0 ? pattern : pattern.slice(0, q));
+  let score = 0;
+  if (pat === "/") score = 1;
+  else
+    for (const seg of pat.split("/")) {
+      if (seg === "" || seg === "**") continue;
+      score += seg === "*" ? 1 : seg.startsWith(":") ? 2 : 3;
+    }
+  if (q >= 0) {
+    const weight = { literal: 3, glob: 3, param: 2, any: 1 };
+    for (const c of parseRouteQuery(pattern.slice(q + 1)) ?? []) score += weight[c.kind];
+  }
+  return score;
+}
+
+/**
+ * The view for a URL path (with its query string, if any): the most specific
+ * matching route, the first declared on a tie, or null (Go Corpus.ViewForURL).
+ * Exactly one view is active, so a generic route can't add its components to
+ * a page a specific route owns.
+ */
+function viewForPath(views, pathname) {
+  let best = null;
+  let bestScore = -1;
+  for (const v of views ?? []) {
+    if (!matchRoute(v.route, pathname)) continue;
+    const s = routeSpecificity(v.route);
+    if (s > bestScore) {
+      bestScore = s;
+      best = v;
+    }
+  }
+  return best;
+}
+
+/**
+ * The declared component named `name` beneath `ownerAddress`, at any depth:
+ * a path segment resolves within the previous segment's matched subtree
+ * (SEP-0010), not only among its direct children. Shallower wins, so a direct
+ * child still shadows a deeper namesake; among equals, declaration order.
+ */
+function descendantNamed(components, ownerAddress, name) {
+  const prefix = ownerAddress + ADDRESS_SEP;
+  let best = null;
+  let bestDepth = Infinity;
+  for (const c of components) {
+    if (c.name !== name) continue;
+    const parent = parentAddress(c);
+    const beneath = ownerAddress === "" || parent === ownerAddress || parent.startsWith(prefix);
+    if (!beneath) continue;
+    const depth = (c.parentChain ?? []).length;
+    if (depth < bestDepth) {
+      best = c;
+      bestDepth = depth;
+    }
+  }
+  return best;
 }
 
 // ── Property extraction ───────────────────────────────────────────────────────
@@ -174,7 +353,7 @@ function resolvePathAll(el, path, components, ownerAddress, firstOnly = false) {
     const multi = !firstOnly && raw.endsWith("[]");
     const seg = multi ? raw.slice(0, -2) : raw;
     if (!seg) return [];
-    def = childNamed(components, addr, seg);
+    def = descendantNamed(components, addr, seg);
     if (!def || !def.selector) return [];
     const next = [];
     for (const c of cur) {
@@ -301,6 +480,9 @@ function resolveExtract(el, extract, components, ownerAddress) {
       return refine(e, normalizeText(rawTextOf(el)));
     case "dom.attr":
       return refine(e, el.getAttribute(e.path));
+    case "dom.has":
+      // Presence, as HTML reads a boolean attribute: an empty value is "true".
+      return e.path ? String(el.hasAttribute(e.path)) : null;
     case "dom.state":
       return refine(e, STATE_NAMES.includes(e.path) ? stateOf(el, e.path) : null);
     case "component.exists":
@@ -510,19 +692,6 @@ const POLL_MS = 4000; // check for sightmap version changes every 4s (via backgr
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
-// matchRoute — mirrors tools/lib/loader.js for client-side view selection
-function matchRoute(pattern, pathname) {
-  const re =
-    "^" +
-    pattern
-      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-      .replace(/\*\*/g, "\x01")
-      .replace(/\*/g, "[^/]+")
-      .replace(/\x01/g, ".*") +
-    "$";
-  return new RegExp(re).test(pathname);
-}
-
 const state = {
   /** @type {import("./types.js").FlatComponent[]} globals always-active */
   globals: [],
@@ -562,15 +731,12 @@ function normalizeComp(c) {
  * sign-in map of 104 components has 54 distinct names, so 50 of them vanished
  * before matching, and a click resolved two levels deep instead of six. Globals
  * are still subsumed by name; see activeComponentSet.
+ *
+ * One view is active, chosen as the CLI chooses it (viewForPath).
  */
 function activeComponents() {
-  const pathname = location.pathname;
-  return activeComponentSet(
-    state.globals,
-    state.views
-      .filter((v) => matchRoute(v.route, pathname))
-      .map((v) => v.components),
-  );
+  const view = viewForPath(state.views, location.pathname + location.search);
+  return activeComponentSet(state.globals, view ? [view.components] : []);
 }
 
 /**
@@ -687,7 +853,16 @@ async function fetchVersionValue() {
   return resp.version;
 }
 
-async function fetchSightmap() {
+// Concurrent callers share one load: with the side panel already open at page
+// load, setOverlayVisible(true) polls while init() fetches the corpus itself.
+let sightmapLoad = null;
+function fetchSightmap() {
+  return (sightmapLoad ??= loadSightmap().finally(() => {
+    sightmapLoad = null;
+  }));
+}
+
+async function loadSightmap() {
   const data = await fetchSightmapData();
   if (!data) return false; // server unreachable — retry on next poll
   const corpus = data.corpus ?? {};
@@ -722,6 +897,12 @@ async function fetchSightmap() {
 }
 
 async function pollVersion() {
+  // The corpus is only used while the overlay is shown (hover, click and input
+  // capture all return early when it is hidden), and it is shown only while the
+  // side panel is open. A CDP-driven or headless session never opens the panel,
+  // so polling there would be a request every few seconds that nothing reads, in
+  // the page's network log. setOverlayVisible(true) polls once to catch up.
+  if (!state.enabled) return;
   // Keep retrying until we have a non-empty corpus. state.version is only set
   // once a load succeeded WITH components, so this also covers the "server
   // answered empty at startup" case that used to stick permanently.
@@ -951,9 +1132,10 @@ function emitEvent(eventType, target) {
 
 // ── Event listeners ───────────────────────────────────────────────────────────
 
-function attachListeners() {
-  document.addEventListener("mousemove", onMouseMove, { passive: true });
-  document.addEventListener("mouseleave", onMouseLeave, { passive: true });
+/** Binds the document listeners; aborting `signal` removes them all. */
+function attachListeners(signal) {
+  document.addEventListener("mousemove", onMouseMove, { passive: true, signal });
+  document.addEventListener("mouseleave", onMouseLeave, { passive: true, signal });
 
   // Click capture (useCapture=true to see all clicks before stopPropagation)
   document.addEventListener(
@@ -965,7 +1147,7 @@ function attachListeners() {
       if (!state.enabled) return;
       emitEvent("click", e.target);
     },
-    true,
+    { capture: true, signal },
   );
 
   // Input capture
@@ -975,21 +1157,27 @@ function attachListeners() {
       if (!state.enabled) return;
       emitEvent("input", e.target);
     },
-    true,
+    { capture: true, signal },
   );
 
   // Alt+S — toggle overlay.
   // Use e.code (physical key): on macOS, holding Option rewrites e.key to a
   // composed glyph (Option+S → "ß"), so e.key checks never fire.
-  document.addEventListener("keydown", (e) => {
-    if (e.altKey && e.code === "KeyS") {
-      state.enabled = !state.enabled;
-      if (!state.enabled) clearOverlay();
-      console.log(
-        `[sightmap] overlay ${state.enabled ? "enabled" : "disabled"}`,
-      );
-    }
-  });
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.altKey && e.code === "KeyS") {
+        // Ask the background to apply it to every frame of this tab (this one
+        // included, via the overlay-visible handler), so the frames stay in sync.
+        const value = !state.enabled;
+        chrome.runtime
+          .sendMessage({ type: "toggle-overlay", value })
+          .catch(() => {});
+        console.log(`[sightmap] overlay ${value ? "enabled" : "disabled"}`);
+      }
+    },
+    { signal },
+  );
 }
 
 // ── Overlay visibility (controlled by side panel open/close) ─────────────────
@@ -997,6 +1185,7 @@ function attachListeners() {
 function setOverlayVisible(v) {
   state.enabled = v;
   if (!v) clearOverlay();
+  else pollVersion(); // the interval skipped its ticks while hidden: catch up now
   // Show or hide the floating pill inversely: pill when panel is closed
   const pill = document.getElementById("__sightmap-pill");
   if (pill) pill.style.display = v ? "none" : "flex";
@@ -1013,8 +1202,20 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (window.__sightmapOverlayLoaded) return;
   window.__sightmapOverlayLoaded = true;
 
-  ensureOverlay();
-  attachListeners();
+  // Torn down by the next arm(), so re-arming never stacks listeners: after a
+  // document.open() the old ones are already gone and this is a no-op, but a
+  // page that swaps documentElement without it leaves them live.
+  let armed = null;
+  let armedObserver = null;
+
+  arm();
+  // A frame the page fills with document.open()/write() after we injected (an
+  // MCP Apps host's sandboxed view, written into an about:blank iframe) keeps
+  // this script's world but erases the overlay nodes and every document/window
+  // listener. Re-arm when the document's root is replaced.
+  new MutationObserver(() => {
+    if (state.overlayEl && !state.overlayEl.isConnected && document.documentElement) arm();
+  }).observe(document, { childList: true });
 
   // Re-resolve and re-render the overlay for the current hoverTarget.
   // Called when the DOM or viewport changes so the bounding box stays in sync.
@@ -1033,29 +1234,47 @@ chrome.runtime.onMessage.addListener((msg) => {
     }
   }
 
-  // DOM mutations — handles removal, new nodes shifting element positions,
-  // and conditional re-renders (SPA navigation, Preact reconciliation).
-  // Debounced so rapid batched mutations don't cause continuous re-resolution.
-  let mutationRaf = null;
-  new MutationObserver(() => {
-    if (!state.hoverTarget) return;
-    if (mutationRaf) return;
-    mutationRaf = requestAnimationFrame(() => {
-      mutationRaf = null;
-      refreshOverlay();
-    });
-  }).observe(document.body, { childList: true, subtree: true });
+  /** Overlay nodes and every listener, for this document (again after a document.open). */
+  function arm() {
+    armed?.abort();
+    armedObserver?.disconnect();
+    armed = new AbortController();
+    const { signal } = armed;
+    state.overlayEl = null;
+    state.tooltipEl = null;
+    state.hoverTarget = null;
+    ensureOverlay();
+    attachListeners(signal);
 
-  // Scroll — element positions change relative to the fixed overlay boxes.
-  // Use capture so we catch scrolls on any scrollable container, not just window.
-  window.addEventListener(
-    "scroll",
-    () => {
+    // DOM mutations — handles removal, new nodes shifting element positions,
+    // and conditional re-renders (SPA navigation, Preact reconciliation).
+    // Debounced so rapid batched mutations don't cause continuous re-resolution.
+    // Observes the root, not body: a document being written has no body yet.
+    let mutationRaf = null;
+    armedObserver = new MutationObserver(() => {
       if (!state.hoverTarget) return;
-      requestAnimationFrame(refreshOverlay);
-    },
-    { passive: true, capture: true },
-  );
+      if (mutationRaf) return;
+      mutationRaf = requestAnimationFrame(() => {
+        mutationRaf = null;
+        refreshOverlay();
+      });
+    });
+    armedObserver.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+
+    // Scroll — element positions change relative to the fixed overlay boxes.
+    // Use capture so we catch scrolls on any scrollable container, not just window.
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (!state.hoverTarget) return;
+        requestAnimationFrame(refreshOverlay);
+      },
+      { passive: true, capture: true, signal },
+    );
+  }
 
   // Overlay starts hidden — enabled only when side panel is open
   state.enabled = false;

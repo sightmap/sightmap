@@ -127,6 +127,7 @@ same loop.
 | [docs/reference.md](docs/reference.md) | Authoring reference — coverage model, component model, the outer loop, full tool reference, lint rules, quality checklist |
 | [../skills/sightmap-authoring/SKILL.md](../skills/sightmap-authoring/SKILL.md) | Authoring skill — building/maintaining a corpus (agent workflow) |
 | [../skills/sightmap-browser/SKILL.md](../skills/sightmap-browser/SKILL.md) | Browser skill — driving a live session and interacting via a corpus |
+| [../skills/sightmap-device/SKILL.md](../skills/sightmap-device/SKILL.md) | Device skill — driving an iOS app in the Simulator via a corpus |
 
 ---
 
@@ -155,9 +156,9 @@ selector matching, and browser-side component extraction. Its goals:
 
 | Package | Description |
 |---|---|
-| `comps/` | `ComponentNode`, `SelectorPart`, `Bounds` types and tree operations |
-| `sel/` | CSS selector string parsing and single-node `SelectorPart` matching |
-| `match/` | NFA sightmap rule matching against component trees |
+| `sightmap/` | The spec model: corpus loading and validation, `ComponentNode`/`Element`/`SelectorPart`/`Bounds` and tree operations, match result types, and selector parsing and single-node matching |
+| `match/` | NFA sightmap rule matching against component trees (`NewMatcher`) |
+| `compquery/` | The component-query DSL (`ProductCard[name^="Weber"]`) |
 | `extract/` | A11Y merge and tree-build logic (no browser dependency) |
 | `browser/` | Thin `Page` interface and direct-CDP adapter |
 | `probe/` | Canonical `cdp-probe.js` (embedded; downstream consumers import from here) |

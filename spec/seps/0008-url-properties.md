@@ -1,5 +1,5 @@
 ---
-sep: 0008
+sep: "0008"
 title: URL properties on views and requests
 author: Clint Ayres (@jurassix)
 status: Accepted

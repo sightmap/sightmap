@@ -1,0 +1,10 @@
+{
+ "Burrito.RootView": "RootView",
+ "SwiftUI.(unknown context at $1dade99d4).PresentedSceneValueInputModifier": "PresentedSceneValueInputModifier",
+ "SwiftUI.ModifiedContent<SwiftUI.AnyView, SwiftUI.RootModifier>": "ModifiedContent<AnyView, RootModifier>",
+ "SwiftUI.ModifiedContent<Burrito.RootView, SwiftUI._EnvironmentKeyWritingModifier<Swift.Optional<Burrito.AppState>>>": "ModifiedContent<RootView, _EnvironmentKeyWritingModifier<Optional<AppState>>>",
+ "SwiftUI.ButtonActionModifier<SwiftUI.ModifierGesture<SwiftUI.GestureLabelModifier<()>, SwiftUI.ModifierGesture<SwiftUI.CallbacksGesture<SwiftUI.FailedCallbacks<()>>, SwiftUI._ButtonGesture>>>": "ButtonActionModifier<ModifierGesture<GestureLabelModifier<Void>, ModifierGesture<CallbacksGesture<FailedCallbacks<Void>>, _ButtonGesture>>>",
+ "SwiftUI.ModifiedContent<(extension in SwiftUI):SwiftUI.Image.Resolved, SwiftUI.AccessibilityImageModifier>": "ModifiedContent<Resolved, AccessibilityImageModifier>",
+ "Swift.Array<(id: Swift.String, title: Swift.String)>": "Array<(String, String)>",
+ "SwiftUI.TraitTransformerModifier<SwiftUI.ListSeparatorConfiguration.RowKey>": "TraitTransformerModifier<ListSeparatorConfiguration.RowKey>"
+}

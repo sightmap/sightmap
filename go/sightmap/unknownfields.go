@@ -22,25 +22,25 @@ import (
 // stability/access/snapshots/url/properties are all recognized here.
 
 var (
-	fileRootFields    = set("version", "environments", "origins", "url", "memory", "views", "components", "requests", "messages", "signals", "snapshots")
-	viewFields        = set("name", "route", "environments", "origins", "url", "stability", "access", "description", "source", "memory", "tags", "properties", "components", "requests")
-	componentFields   = set("name", "selector", "source", "description", "stability", "memory", "tags", "watch", "privacy", "properties", "children")
-	refFields         = set("$ref")
-	requestFields     = set("name", "route", "method", "environments", "origins", "description", "source", "request", "response", "headers", "memory", "tags", "properties")
+	fileRootFields    = set("version", "environments", "origins", "url", "memory", "views", "components", "definitions", "requests", "messages", "signals", "snapshots")
+	viewFields        = set("id", "name", "route", "environments", "origins", "url", "stability", "access", "description", "source", "memory", "tags", "properties", "components", "requests")
+	componentFields   = set("id", "name", "selector", "source", "description", "stability", "memory", "tags", "watch", "privacy", "properties", "children")
+	refFields         = set("id", "$ref")
+	requestFields     = set("id", "name", "route", "method", "environments", "origins", "description", "source", "request", "response", "headers", "memory", "tags", "properties")
 	payloadFields     = set("fields")
-	fieldFields       = set("name", "type", "description")
-	propertyFields    = set("name", "extract")
-	urlPropertyFields = set("name", "extract")
+	fieldFields       = set("id", "name", "type", "description")
+	propertyFields    = set("id", "name", "extract")
+	urlPropertyFields = set("id", "name", "extract")
 
 	accessFields   = set("status", "reason")
-	snapshotFields = set("name", "notes", "url")
+	snapshotFields = set("id", "name", "notes", "url")
 
-	requestPropertyFields = set("name", "extract", "source", "field", "pattern")
-	messageFields         = set("name", "level", "message", "description", "source", "tags", "properties")
-	signalFields          = set("name", "ref", "tags")
-	messagePropertyFields = set("name", "extract", "source", "field", "pattern")
+	requestPropertyFields = set("id", "name", "extract", "source", "field", "pattern")
+	messageFields         = set("id", "name", "level", "message", "description", "source", "tags", "properties")
+	signalFields          = set("id", "name", "ref", "tags")
+	messagePropertyFields = set("id", "name", "extract", "source", "field", "pattern")
 	extractFields         = set("from", "path", "pattern", "join")
-	environmentFields     = set("name", "platform", "app_id", "build_type", "backend", "origins")
+	environmentFields     = set("id", "name", "platform", "app_id", "build_type", "backend", "origins")
 )
 
 func set(keys ...string) map[string]bool {
@@ -138,6 +138,7 @@ func walkFile(node *yaml.Node, file string, out *[]ValidationError) {
 	forEachItem(v["environments"], func(n *yaml.Node) { walkEnvironment(n, file, out) })
 	forEachItem(v["views"], func(n *yaml.Node) { walkView(n, file, out) })
 	forEachItem(v["components"], func(n *yaml.Node) { walkComponentOrRef(n, file, out) })
+	forEachItem(v["definitions"], func(n *yaml.Node) { walkComponentOrRef(n, file, out) })
 	forEachItem(v["requests"], func(n *yaml.Node) { walkRequest(n, file, out) })
 	forEachItem(v["messages"], func(n *yaml.Node) { walkMessage(n, file, out) })
 	forEachItem(v["signals"], func(n *yaml.Node) { checkKeys(n, signalFields, file, out) })

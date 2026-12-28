@@ -79,6 +79,12 @@
             ]
           },
           {
+            "group": "iOS Simulator",
+            "pages": [
+              "cli/device"
+            ]
+          },
+          {
             "group": "Capture and coverage",
             "pages": [
               "cli/capture",
@@ -128,6 +134,8 @@
               "spec/views",
               "spec/components",
               "spec/requests",
+              "spec/messages",
+              "spec/environments",
               "spec/memory",
               "spec/conformance"
             ]

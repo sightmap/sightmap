@@ -16,9 +16,29 @@ identity for native mobile elements).
 | Classes | []string | `classes` | CSS class list in document order |
 | Attrs | map[string]string | `attrs` | Attribute key→value pairs |
 | AttrOps | map[string]string | `attrOps` | Operator for each Attrs entry where not `"="`. See operators below |
+| RepeatAttrs | []AttrTest | `repeatAttrs` | Further tests on an attribute name already in Attrs, and a repeated `#id`. See below |
 | Not | \*SelectorPart | `not` | If non-nil, the element must NOT match this sub-selector (`:not()`) |
+| Is | []\*SelectorPart | `is` | Alternatives of the first `:is()`/`:where()` on this compound |
+| AndIs | [][]\*SelectorPart | `andIs` | Alternatives of each further `:is()`/`:where()` on the same compound |
 
 All fields are `omitempty` — absent from JSON when zero/nil.
+
+### Repeated tests in one compound
+
+CSS requires every test in a compound to hold, so a name tested twice keeps
+both tests rather than the last. `Attrs`/`AttrOps` hold the first test on each
+attribute name; every further test goes in `RepeatAttrs`, as does a second
+`#id` (`#a#a` matches, `#a#b` matches nothing). `Is` holds the first
+`:is()`/`:where()` list and `AndIs` each further one; the element must match at
+least one alternative of every list.
+
+**AttrTest**
+
+| Field | Type | JSON key | Description |
+|---|---|---|---|
+| Key | string | `key` | Attribute name, lowercase (`"id"` for a repeated `#id`) |
+| Op | string | `op` | One of the operators below |
+| Value | string | `value` | Compared value; absent for `"[]"` |
 
 ### Attribute operators
 
@@ -40,7 +60,7 @@ All others produce a parse error at `sightmap validate` time.
 | Pseudo-class | Notes |
 |---|---|
 | `:not(sel)` | Negation — element must NOT match `sel` |
-| `:is(sel, ...)` | Matches if element matches any of the alternatives |
+| `:is(sel, ...)` | Matches if element matches any of the alternatives. Several on one compound are ANDed (see AndIs) |
 | `:where(sel, ...)` | Same as `:is()` (zero specificity; treated identically here) |
 | `:has(sel)` | Matches if a descendant satisfies `sel` |
 
@@ -74,7 +94,7 @@ Viewport bounding box in pixels.
 | Text | string | `text` | post-merge | Rendered text content (`innerText`, `textContent` fallback), normalized to a single clean shape (whitespace runs collapsed, ends trimmed). Present for role-less nodes that have no accessible name; the fallback source for `from: dom.text`. Omitted when empty. |
 | Value | string | `value` | post-merge | Current value for form controls. |
 | Properties | map[string]string | `properties` | post-merge | Additional A11Y properties (`aria-*` etc.). |
-| State | map[string]string | `state` | post-merge | Current interactive state under the SEP-0013 names (`checked`, `selected`, `disabled`, `expanded`), `"true"`/`"false"` (`"mixed"` for an indeterminate checkbox). Probe native properties, overlaid by the A11Y tree. Read by `from: dom.state`; never merged into `Element.Attrs`. |
+| State | map[string]string | `state` | post-merge | Current interactive state under the SEP-0013 names (`checked`, `selected`, `disabled`, `expanded`) and `focused` (SEP-0028), `"true"`/`"false"` (`"mixed"` for an indeterminate checkbox). Probe native properties, overlaid by the A11Y tree, except `focused`, which is the probe's alone (`element.getRootNode().activeElement === element`, on a node that can take focus). Read by `from: dom.state`; never merged into `Element.Attrs`. |
 | Element | \*Element | `element` | pre-merge | Observed element identity (tag/id/classes/attrs). Nil for virtual nodes. Matched against `SelectorPart` patterns. |
 | Bounds | \*Bounds | `bounds` | pre-merge | Viewport bounding box. |
 | IsVisible | bool | `isVisible` | pre-merge | Effective visibility, computed in-browser via `Element.checkVisibility` — false when the element or any ancestor is hidden (`display:none`, `visibility:hidden`, `opacity:0`, `content-visibility`). |
@@ -82,9 +102,10 @@ Viewport bounding box in pixels.
 | InViewport | bool | `inViewport` | pre-merge | Bounds intersect the viewport. |
 | IsIgnored | bool | `isIgnored` | post-merge | A11Y tree marks this node as ignored. |
 | NthChild | int | `nthChild` | pre-merge | 1-based position among parent's children. |
+| FrameURL | string | `frameUrl` | pre-merge | Set only on the root of a child frame's document, which is the single child of its owning `<iframe>` node: the URL the document is matched at (its own; an `about:blank`/`about:srcdoc` document takes its parent's). A matcher treats the subtree as a page of its own. Omitted elsewhere. |
 | Children | []\*ComponentNode | `children` | pre-merge | Direct children in document order. |
 
-`omitempty` applies to: `Properties`, `State`, `Element`, `Bounds`, `Children`.
+`omitempty` applies to: `Properties`, `State`, `Element`, `Bounds`, `FrameURL`, `Children`.
 
 ### Element
 

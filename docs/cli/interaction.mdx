@@ -4,11 +4,19 @@ sidebarTitle: "Interaction"
 description: "Click, fill, scroll, and screenshot a live page by probe ID, component query, or coordinates."
 ---
 
-Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `click`, `fill`, `hover`, `keypress`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
+Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `back`, `forward`, `click`, `fill`, `hover`, `focus`, `blur`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `storage`, `expect`, `watch` and `run` read, check, record and script it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
 
 <Note>
 All commands on this page except `tabs` subcommands resolve a session with `--addr` (default `localhost:7892`) and `--tab`. Pass `--tab` whenever two or more content tabs are open. Session lifecycle commands are documented under [Browser sessions](/cli/browser).
 </Note>
+
+## Iframes
+
+Probe IDs and component queries reach into iframes, including cross-origin and nested ones. An ID minted in a frame carries the frame's prefix (`2_26`; the top document's IDs are bare numbers), and `click`, `fill`, `hover`, `drag`, `keypress`, `scroll`, `wait-for` (`--component` and `--selector`), `bounds` and `screenshot --component` resolve it to the frame that holds the element. Boxes are in top-page coordinates. A click's point is computed from the live layout right before the event is sent, after the element is scrolled into view, and `click` refuses (`covered by another element`) when something in the page is drawn over the frame at that point. `drag` measures its start and drop points the same way and checks the drop target the same way, but the source and the target must be in the same document or in frames of one process: the pointer is sent to one process and cannot be carried into another. See [Iframes](/cli/capture#iframes) for how snapshots include frames and match them.
+
+## Background tabs
+
+Chrome is reported to deliver mouse and focus events only to the visible tab, accepting them on a background one and doing nothing. So `click`, `fill`, `hover`, `keypress`, `scroll` and `drag` first bring the target tab to the front when it is hidden (as [`browser front`](/cli/browser) does), and say so on stderr: `brought tab TAB to front`. The tab stays in front afterward.
 
 ## Component queries
 
@@ -22,11 +30,13 @@ Queries match component names and extracted property values, not DOM selectors:
 | `ProductCard[sku=12345]` | a `ProductCard` whose `sku` property equals `12345` |
 | `ProductCard[name^="Weber"]` | property prefix (`^=`) |
 | `ProductCard[name*="grill" i]` | property substring (`*=`); trailing ` i` makes the comparison case-insensitive |
+| `Row[state_type!=canceled]` | property differs (`!=`); also true when the property is absent |
+| `Row[count>=2]` | ordering (`>=`, `<=`, `>`, `<`): numeric when both sides are plain decimal numbers, else string order (so ISO dates work: `Row[due<2026-01-01]`) |
 | `ProductCard[sku=12345][badge=Sale]` | all predicates must hold |
 | `LoginForm UserNameInput` | whitespace is a descendant chain; the last component is the target |
 | `FulfillmentTileButton#1` | occurrence index `#N` (0-based) |
 
-The only predicate operators are `=` (exact), `^=` (prefix), and `*=` (substring). Quote values that contain spaces. `--sightmap-dir` (default `.sightmap`) selects the corpus that resolves the query.
+The predicate operators are `=` (exact), `^=` (prefix), `*=` (substring), `!=`, and the orderings `>=`, `<=`, `>`, `<`. An ordering reads both sides as numbers only when each is a plain decimal (an integer or a decimal fraction, with an optional sign and exponent); `Inf`, `NaN` and hex are strings, and two integers compare exactly even above 2^53. A component that lacks a property never satisfies `=`, `^=`, `*=` or an ordering. `!=` reads a missing property as empty, because sightmap omits a property whose value is empty: `[note!=""]` is false without a `note`, and `[note!=x]` is true. Quote values that contain spaces. `--sightmap-dir` (default `.sightmap`) selects the corpus that resolves the query.
 
 A query that matches zero or several components returns an error. For an ambiguous query, the CLI lists each candidate and its properties so you can add a predicate or `#N` index:
 
@@ -36,15 +46,15 @@ sightmap browser: query FulfillmentTileButton is ambiguous: 2 components match. 
   #1  id=118  FulfillmentTileButton label="Delivery"
 ```
 
-<Warning>
-Property predicates depend on `properties:` extraction. The Go CLI implements `properties:`, but it is a draft extension rather than part of Sightmap spec v1. A component without properties can be addressed only by name or `#N` index.
-</Warning>
+<Note>
+Property predicates filter on the component's declared [`properties:`](/spec/components#properties). A component without properties can be addressed only by name or `#N` index, and a property withheld by [`privacy`](/spec/components#privacy) is absent, so a predicate on it matches nothing.
+</Note>
 
 ---
 
 ### `browser click`
 
-Clicks an element. The target is a probe ID, a component query, or raw `--x` and `--y` coordinates. Before dispatching, it scrolls the target to the center of the viewport and verifies that its center is the top-most element there. It **errors** instead of silently doing nothing when the target cannot be positioned in the viewport, or is `covered by another element` (an open overlay or modal). On success it echoes a confirmation with the real post-scroll coordinates, e.g. `clicked CartNavButton @ (674,30)`. A click may trigger navigation that settles **after** the command returns (client-side SPA routing is asynchronous); `click` does not wait for it. Follow an action that should navigate with an explicit [`wait-for`](#browser-wait-for) on the destination — the same act-then-wait split Playwright and Selenium use. (`--x`/`--y` coordinate clicks skip the scroll-and-verify step.)
+Clicks an element. The target is a probe ID, a component query, or raw `--x` and `--y` coordinates. Before dispatching, it waits (up to 2 seconds) for the target to stop moving, so a button in a drawer that is still sliding in is clicked where it comes to rest, then scrolls the target to the center of the viewport and verifies that its center is the top-most element there. It **errors** instead of silently doing nothing when the target cannot be positioned in the viewport, or is `covered by another element` (an open overlay or modal). On success it echoes a confirmation with the real post-scroll coordinates, e.g. `clicked CartNavButton @ (674,30)`. A click may trigger navigation that settles **after** the command returns (client-side SPA routing is asynchronous); `click` does not wait for it. Follow an action that should navigate with an explicit [`wait-for`](#browser-wait-for) on the destination — the same act-then-wait split Playwright and Selenium use. (`--x`/`--y` coordinate clicks skip the scroll-and-verify step.)
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -66,12 +76,16 @@ Off-screen targets can be missed. Scroll the element into view first with `brows
 
 ### `browser fill`
 
-Types a value into an input. Takes two positionals: the target (probe ID or component query) and the value. After typing it reads the value back and **errors** when a non-empty value was typed but the field is still empty — the signature of a React-controlled input where plain typing doesn't stick; retry with `--clear`, which clears via the native value setter first. On success it echoes `filled TARGET = "value"` to stderr.
+Replaces the value of an input, textarea or contenteditable by typing. Takes two positionals: the target (probe ID or component query) and the value. It selects the field's whole content through the DOM first, then types real key events. After typing it reads the value back and **errors** when the field is still empty (a React-controlled input where plain typing doesn't stick) or when the old value was not replaced (the field now holds old and new text); retry with `--clear`, which empties the field through its native value setter first. On success it echoes `filled TARGET = "value"` to stderr.
+
+`fill` also **errors** when the click meant to focus the field left focus on the page (`clicking "N" did not focus it`), rather than typing into nothing; with `--clear`, a field that took no focus is reported as `the field did not take focus` instead of a raw `JS exception`.
+
+Inputs whose value is not typed characters — `date`, `time`, `datetime-local`, `month`, `week`, `color` and `range` — are not typed into: Chrome routes keystrokes into a date control's segmented year/month/day editor, which mangles them. `fill` sets their value whole, the way a script would with the native setter, fires `input` and `change`, and reads it back. Give the value in the format the control stores (`2027-04-16` for a date, `14:45` for a time, `#ff0000` for a color); a value the control does not take (a date it cannot parse, a color that is not `#rrggbb`, a range value that is not a number) is an error, and a range given a number outside its `min`/`max` holds the nearest bound, as the control clamps it, and a disabled or read-only control is refused. This works inside iframes too.
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--addr` | `localhost:7892` | CDP address |
-| `--clear` | off | Clear the field via JS before typing (use for React-controlled inputs) |
+| `--clear` | off | Empty the field through its native value setter before typing (for React-controlled inputs where select-all does not stick) |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir (for component queries) |
 | `--tab` | the lone content tab | Target tab ID (from `browser start` output) |
 
@@ -80,7 +94,7 @@ sightmap browser fill --clear SearchInput 'garden hose'
 ```
 
 <Tip>
-React-controlled inputs may append instead of replace. Pass `--clear`, or set the value through the native setter with `browser eval`:
+If `fill` reports that the old value was not replaced, pass `--clear`, or set the value through the native setter with `browser eval`:
 
 ```bash
 sightmap browser eval 'var el = document.querySelector("INPUT_SELECTOR"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "new value"); el.dispatchEvent(new Event("input", {bubbles: true}))'
@@ -91,7 +105,7 @@ sightmap browser eval 'var el = document.querySelector("INPUT_SELECTOR"); Object
 
 ### `browser hover`
 
-Moves the pointer over an element, such as a menu or tooltip trigger. It accepts the same targets as `click`: a probe ID, component query, or `--x` and `--y`. On success it echoes a confirmation to stderr.
+Moves the pointer over an element and leaves it there, for what a page shows only while something is hovered: a menu or tooltip trigger, or a card's quick-add button. It accepts the same targets as `click`: a probe ID, component query, or `--x` and `--y`. It reaches the target the way `click` does: it waits for it to stop moving, scrolls it into view, and **errors** when its center is `covered by another element` rather than moving the pointer to a point the page never sees. A popover that opens over its own trigger's center makes a second hover on that trigger an error; hover something else first, or `--x`/`--y` coordinates skip the check. On success it echoes a confirmation to stderr.
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -107,18 +121,246 @@ sightmap browser hover 'AccountMenu'
 
 ---
 
-### `browser keypress`
+### `browser back` and `browser forward`
 
-Sends a key event to the focused element. Click or fill a field first when it needs focus. The key name is a positional argument, such as `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `ArrowUp`, `ArrowDown`, or `Space`. On success it echoes `pressed KEY` to stderr.
+Moves the tab one entry through its session history and waits until the page has arrived: the requested history entry is the current one and the document is complete, whether the entry was a full page load, a `pushState` route or a restored page. Follow with `expect --url` to check where it landed, which is how "Back returns to the list" or "a replaced URL is skipped by Back" is written without `history.back()` in an `eval`. Arrival is read from the browser's history, not from the URL, so two entries at the same URL are told apart; a page that redirects on arrival (an auth guard sending Back to `/login`) still arrives, and the command prints the URL the page is at. If the page never arrives it says what it waited for and where the page was. It fails, rather than waiting, when the history has no entry that way. Both are `run` steps and take `--settle`.
+
+```bash
+sightmap browser back --settle
+sightmap browser expect --url /my-issues/assigned
+```
+
+---
+
+### `browser focus` and `browser blur`
+
+`focus` gives one element keyboard focus without a click or a key, in whichever frame holds it, scrolling it into view first. Afterwards it is its document's `document.activeElement`, so `expect --focused` reads it. It takes an ID or a component query and echoes `focused TARGET` to stderr. When focus did not land (the element has no `tabindex`, is disabled, or is hidden), it says `TARGET could not take focus` and exits non-zero. `keypress` and `keys --focus` stay lenient: they focus the element as a convenience and send the keys either way.
+
+`blur` takes focus away. With a target, it blurs that element only if it is the focused element of its own document (or shadow root); otherwise it does nothing, says `TARGET does not have focus: nothing to blur` on stderr and exits `0`, so it cannot disturb the element that does hold focus. With no target it blurs whatever element of the top document is focused (an iframe that holds focus counts as that element). Afterwards the document's active element is its `body`.
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--addr` | `localhost:7892` | CDP address |
+| `--sightmap-dir` | `.sightmap` | Path to the `.sightmap/` dir (for a component query target) |
+| `--tab` | the lone content tab | Target tab ID (from `browser start` output) |
+| `--settle` | off | Wait until the DOM is quiet afterwards |
+
+```bash
+sightmap browser focus 'NoteField'
+sightmap browser expect 'NoteField' --focused
+sightmap browser blur 'NoteField'
+sightmap browser blur                # whatever is focused
+```
+
+---
+
+### `browser keypress`
+
+Sends a key, or a Playwright-style chord, to the focused element. Click or fill a field first when it needs focus, or pass a target after the key and it is focused first, in whichever frame holds it. The key is a positional argument in the form `KEY` or `MODIFIER+...+KEY`.
+
+- **Modifiers:** `Shift`, `Control` (`Ctrl`), `Alt` (`Option`), `Meta` (`Cmd`, `Command`), and `ControlOrMeta` (Meta on macOS, Control elsewhere, chosen by the machine running the CLI).
+- **Keys:** a character (`c`, `C`, `5`, `.`, `?`), a code name (`KeyC`, `Digit1`, `Period`, `BracketLeft`), or one of `Enter`, `Tab`, `Escape`, `Space`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `F1`–`F12`. A name outside this list is an error and nothing is sent.
+- **Text:** a character is typed only when no Control, Meta, or Alt is held, so `Meta+K` does not insert a `k`.
+
+On success it echoes `pressed KEY` to stderr.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--addr` | `localhost:7892` | CDP address |
+| `--sightmap-dir` | `.sightmap` | Path to the `.sightmap/` dir (for a component query target) |
 | `--tab` | the lone content tab | Target tab ID (from `browser start` output) |
 
 ```bash
 sightmap browser fill SearchInput 'garden hose'
 sightmap browser keypress Enter
+sightmap browser keypress Shift+KeyV
+sightmap browser keypress ControlOrMeta+K
+sightmap browser keypress ArrowDown 'DateWindows'   # focus the target first
+```
+
+---
+
+### `browser keys`
+
+Presses a sequence of keys and types text in one call, in the order given. Each `KEY` is a key or chord as for `keypress`; each `--type TEXT` types text one character at a time, at its place among the keys. `--focus QUERY` gives a component keyboard focus first. On success it echoes `pressed ...` to stderr.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--addr` | `localhost:7892` | CDP address |
+| `--delay-ms` | `50` | Pause between keys, so key handlers and sequence timers see them apart |
+| `--focus` | none | Component query (or probe ID) to focus first |
+| `--settle` | off | After the last key, wait until the page settles (see [Settling](#settling-after-an-action)) |
+| `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir (for `--focus`) |
+| `--tab` | the lone content tab | Target tab ID |
+| `--type` | none | Text to type; repeatable |
+
+```bash
+sightmap browser keys g m
+sightmap browser keys f --type Labels Enter --type Bug Enter
+```
+
+---
+
+### `browser get`
+
+Prints what the corpus says about the live page, so a check needs no `eval`. Each argument is a component query; each match prints as one JSON line with its component name, extracted properties, text (cut to 80 characters), visibility, and whether it holds keyboard focus. A property the corpus defines wins over a built-in of the same name (`text`, `visible`, `focused`, `value`, `style:…`). `value` is a form control's live value (input, textarea, select, contenteditable), what the user typed rather than the markup's initial attribute (a select reads the text of its selected option, not the option's `value` attribute); a component that wraps a control reads the first control inside it, and a control under `privacy: block` or `mask`, or a password input, reads nothing. A component whose definition declares a `value` property owns that name: if the property resolves to nothing, `value` reads nothing rather than falling back to the control. `style:CSS-PROPERTY` (`style:color`, `style:font-weight`, `style:opacity`, `style:--custom`) is the element's computed style; `expect --prop style:color=red` compares colours by what they are (`red`, `#f00` and `rgb(255 0 0)` are one colour, `bold` is `700`, `0.50` is `0.5`, `16px` is `16`), and the numeric forms (`style:font-size>=14`) read a pixel length as a number. List conditions (`--seq`, `--set`, `--contains`, `--order`) compare `style:` fields as the raw text the page reports, while `--prop` compares by meaning. `get page` prints the URL and title and `get clipboard` the clipboard's text as `{"text": ...}`; neither needs a corpus match. `get clipboard` reads the machine's clipboard through the page, not only text the page copied, and in a `run` script `--as NAME` keeps the text as `$NAME`. A query that matches nothing is an error that says what the page has instead, for example `8 IssueRow on the page; identifier is "WEB-130", ...`.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--addr` | `localhost:7892` | CDP address |
+| `--count` | off | Print only how many components match |
+| `--limit` | `25` | Print at most N matches (0 for all); the rest are counted on stderr |
+| `--props` | all | Comma-separated properties to print (`text`, `visible`, `focused`, `value`, `style:CSS-PROPERTY` and the box work too; `Component.property`, such as `Row.group`, is a property of the nearest enclosing component of that name) |
+| `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
+| `--tab` | the lone content tab | Target tab ID |
+
+`Component.property` reads the *nearest* enclosing component of that name: `Row.group` of an `Icon` is the group of the closest `Row` above it. Only ancestors count, so `Row.group` on a `Row` itself reads absent. A query's own ancestor part is wider: `Row[group=x] Icon` matches an `Icon` under *any* enclosing `Row` whose group is `x`. With nested same-name components, a query on an ancestor can therefore match a row that sits inside another row, while that row's `Row.group` is the inner row's own.
+
+```bash
+sightmap browser get 'IssueRow[identifier=WEB-143]' --props status,priority
+sightmap browser get IssueRow --count
+sightmap browser get page
+sightmap browser get clipboard
+```
+
+---
+
+### `browser expect`
+
+Waits until every condition holds, then exits `0`. On timeout it exits `1` and prints each failed condition with what the page showed, for example `want IssueRow[identifier=WEB-130] group="status:done"; saw group "status:todo"`. With a query and no other condition it waits for the component to be present. `--prop`, `--text`, `--count`, `--gone` and `--focused` need a query; `--url`, `--title` and `--clipboard` do not.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--addr` | `localhost:7892` | CDP address |
+| `--body-has` | none | With `--request`: the request body (JSON, or a form) has `KEY=VALUE` (`KEY.PATH` for nested, `KEY` alone for present). Repeatable |
+| `--clipboard` | none | The clipboard's text equals this. The page's origin is granted clipboard access first; `--clipboard ''` checks it is empty. It reads the machine's clipboard, not only what the page copied. `get clipboard` prints it |
+| `--console` | none | `LEVEL` (`error`, `warn`, `log`, `info`, `debug`, `any`): the page logged a message at that level; `error` includes uncaught exceptions. Waits for at least one, or for `--count` |
+| `--console-text` | none | With `--console`: the message contains this text. Repeatable |
+| `--count` | none | How many components match: `N`, `>=N` or `<=N`; with `--request` or `--console`, how many requests or messages (passes as soon as it holds; `--for MS` keeps checking) |
+| `--focused` | off | The single match holds keyboard focus |
+| `--gone` | off | No component matches |
+| `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. `NAME` may be `style:CSS-PROPERTY`, where `=` and `!=` compare colours, numbers and font weights by meaning, or `Component.property` (`--prop Row.group=todo`), a property of the nearest enclosing component of that name; a match with no such ancestor reads as absent. Repeatable |
+| `--request` | none | `METHOD /path/*`: the page sent a matching request (`*` matches any run). Waits for at least one, or for `--count` |
+| `--since` | `navigate` | With `--request` or `--console`, the window: `navigate` (the tab's last page load), `step` (the last action in a `run` script), `run` (the start of the script) or `start` (this command) |
+| `--session` | off | With `--storage` and `--storage-absent`: read `sessionStorage` instead of `localStorage` |
+| `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
+| `--storage` | none | `KEY=VALUE`: web storage holds `VALUE` under `KEY` (`KEY.PATH` reads into a JSON value; `KEY` alone means present). Repeatable |
+| `--storage-absent` | none | `KEY`: nothing is stored under `KEY` (or the JSON path into it). Repeatable |
+| `--tab` | the lone content tab | Target tab ID |
+| `--text` | none | Substring of every match's text. Repeatable |
+| `--timeout-ms` | `5000` | How long to wait |
+| `--title` | none | `document.title` equals this |
+| `--url` | none | The page path (no origin, query or fragment) equals this, or matches it as a glob where `*` matches any run of characters |
+
+```bash
+sightmap browser expect 'IssueRow[identifier=WEB-120]' --prop group='status:done'
+sightmap browser expect Toast --text 'Reverted.'
+sightmap browser expect PropertyPicker --gone
+sightmap browser expect --url '/team/*/active'
+sightmap browser expect --clipboard 'https://app.test/issue/WEB-1'
+sightmap browser expect --request 'PATCH /api/issues/*' --body-has status=done --count 1             # waits for the write
+sightmap browser expect --request 'PATCH /api/issues/*' --body-has status=done --count 1 --for 500   # then: still just one
+sightmap browser expect --request 'POST /api/*' --count 0 --for 500                                  # nothing sent
+```
+
+`--request` asserts what the page *sent*, from the session's network collector, so "one write per edit" and "no request when the value did not change" need no `eval`. The collector's buffers are not cleared on navigation, so the window is explicit: by default requests since the tab's last page load (it starts when a main-frame navigation commits, so a client-side route change does not start a new one, and neither does a navigation that is aborted or turns into a download), `--since step` for what the last action of a [`run`](#browser-run) script sent, or `--since run` for everything since the script began. `--count N` passes as soon as N requests match, so `--count 1` is "at least one so far": follow it with `--count 1 --for 500` to see that no second write arrives. Successful scripts, images and fonts count too. If the session's buffer has dropped requests from inside the window (the buffers keep about 1000), a check that only fails on more matches (`--count 0`, `<=N`, an exact count) does not pass: it fails as inconclusive and says how many were dropped; a check the remaining requests already prove (`>=1` found) still passes. A failure lists the requests it did see and says whether the method and URL or the body fell short. It needs a running session (`browser start`).
+
+`--console LEVEL` asserts what the page logged in the same way, from the session's console collector, with the same `--since` windows (the default is the tab's last page load): `expect --console error --count 0 --since run` as the last step of a script is "no console errors anywhere in it", and `--console warn --console-text deprecated --count 1` waits for one message. The same truncated-history rule applies: if the console buffer (about 1000 messages) has dropped messages from the window, `--count 0`, `<=N` and an exact count fail as inconclusive and say how many were dropped, since the message that would have failed the check may be one of them. A failure prints the messages it found.
+
+---
+
+### `browser watch`
+
+Stays attached and prints one JSON line each time the component state its queries read changes, until `SIGINT`/`SIGTERM` (or `--for`). It records a session's component state as a timeline for later review; it is not a wait (that is `expect`) and not a one-off read (that is `get`). Queries are exactly what `get` takes, including `#N`.
+
+```bash
+sightmap browser watch 'TodoRow' 'NewTodo' --props text,checked,value --for 60s > timeline.jsonl
+```
+
+Every line is a JSON object with the Unix-millisecond time `at`, flushed as it is written:
+
+| Line | When |
+|------|------|
+| `{"at":N,"start":true}` | First. |
+| `{"at":N,"query":"TodoRow","rows":[{"text":"Milk"}]}` (`,"fresh":true,"prev":M` after a discontinuity) | A sample: the query's matches in document order, each projected as `get --props` would (the `--props` list is shared by every query; a component lacks the props it does not define). Printed for every query on the first read, then only for a query whose rows changed since its last printed sample. Values are strings; a null or absent prop is left out. `rows` of `[]` means the query was read and matched nothing. `at` is the midpoint of the read. |
+| `{"at":N,"gap":true,"reason":"...","last":M}` | The page could not be read (a navigation in flight, no corpus match yet, the target closed). Printed once per outage, never as a sample with empty rows. When reads succeed again every query prints a fresh sample even if unchanged, since nothing is known across a gap; so does a replaced document. |
+| `{"at":N,"end":true,"last":M}` | Last, on a clean stop (exit `0`). |
+
+Every sample of a batch that follows a discontinuity (the very first read, the first read after a gap, the first read on a replaced document such as a reload, or a Back or Forward to a page the browser restores from its back/forward cache, even when its rows equal the old ones) carries `"fresh":true` and, when a read had succeeded before, `"prev":M`, the midpoint of that last good read. A consumer must not derive an appear, vanish or change across a fresh batch: rows `[a,b]` before a reload and `[]` after it are not an edge. An ordinary change-driven sample carries neither field.
+
+`last` on a `gap` and on `end` is the midpoint of the last successful read of all the queries, the time up to which the printed samples are known to describe the page. End a coverage interval there, not at the failed read or the stop signal: the page may have changed in between. It is left out when no read had succeeded. All the samples of one read carry the same `at` (one extraction serves every query), and after a gap the recovery batch, one sample per query, shares one `at` and starts the next interval.
+
+`text`, `value` (what is typed into a form control; masked and blocked components omit it), `visible` and `focused` work in `--props` as in `get`; a corpus property of the same name wins. So does `Component.property` (`--props Row.group`), a property of the nearest enclosing component of that name; a row leaves it out when it has no such ancestor.
+
+**How it reads.** The page runs a persistent observer (a `MutationObserver` on the document and open shadow roots, plus capture-phase `input`, `change`, `focus`, `blur`, `click`, `keydown`, `keyup`, `transitionend`, `animationend`, `popstate` and `hashchange` listeners, since an input's `.value` changes without a mutation record). After a change `watch` waits for about 15 ms of calm (never more than 100 ms of continuous churn), extracts the components once, answers every query from that one extraction, and checks that the page did not change during the read; if it did, it reads again (up to 5 times). So every state that lasts longer than one read is sampled, and a state shorter than a read (tens of milliseconds on a large page) can be missed. A change that no mutation or event shows, such as a computed style, is caught by a re-read after `--heartbeat` with no change.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--addr` | `localhost:7892` | CDP address |
+| `--for` | until a signal | Stop after this duration (`30s`, `5m`) |
+| `--heartbeat` | `250ms` | Re-read after this long with no change seen |
+| `--props` | component, all properties, text | Comma-separated properties for every query |
+| `--props-for` | none | `QUERY=a,b,c`: properties for that query on top of `--props` (QUERY exactly as given; repeatable). Rows then carry only the shared list plus the query's own |
+| `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
+| `--tab` | the lone content tab | Target tab ID |
+
+### `browser storage`
+
+`storage get KEY` prints the value the page's `localStorage` holds under `KEY` (`--session`: `sessionStorage`); with no key it lists them. A stored JSON value can be read into with `KEY.path` (`prefs.sort.order`, `prefs.cols.0`), and a key that itself contains dots (`app.draft`) is tried whole before it is split, so it wins over a path into a shorter key. A missing key is an error that says what is stored. `--as NAME` keeps the value for later `run` steps.
+
+`expect --storage KEY=VALUE` and `--storage-absent KEY` wait for it, with the usual timeout, `--for` and `want …; saw …` failure, so a saved draft, a persisted display option or a remembered choice is checked without `eval`.
+
+```bash
+sightmap browser storage get app.draft
+sightmap browser expect --storage prefs.sort.order=desc --storage-absent app.draft
+sightmap browser expect --session --storage wizard.step=2
+```
+
+---
+
+### `browser run`
+
+Runs browser subcommands from a file (or `-` for stdin), one per line, against one session. A step is a subcommand without the `sightmap browser` prefix. Blank lines and `#` comments are skipped; quotes, a trailing `\` continuation and `$VARS` work as in `sh`. A `navigate` path such as `/inbox` resolves against the current page's origin. Every step name is checked before the first one runs. The run stops at the first failing step and prints its line, the failure, and the page's URL and title.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--addr` | `localhost:7892` | CDP address, passed to every step |
+| `--keep-going` | off | Run every step and report all failures |
+| `--quiet` | off | Print only failures and the summary |
+| `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir, passed to every step |
+| `--tab` | the lone content tab | Target tab ID, passed to every step |
+
+Steps: `navigate`, `back`, `forward`, `click`, `fill`, `hover`, `focus`, `blur`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `get`, `storage`, `expect`, `eval`, `screenshot`, `dialog`, `intercept`.
+
+```bash
+sightmap browser run - <<'EOF'
+navigate /my-issues/assigned --settle
+keys j
+expect 'IssueRow[identifier=WEB-130]' --prop focused=true
+EOF
+```
+
+---
+
+### Settling after an action
+
+`navigate`, `back`, `forward`, `click`, `fill`, `focus`, `blur`, `keypress`, `keys` and `drag` take `--settle`. After acting, the command waits until the DOM, including open shadow roots, has been quiet for 300 ms with no `fetch` or `XMLHttpRequest` in flight, for at most 5 seconds, and prints `settled in Nms` (or that the page was still changing) to stderr. Use it instead of a fixed `sleep`; to wait for a specific result, use `expect`. A page that animates or polls never goes quiet and runs to the 5 second cap. If the action navigates to another document (a key press or click that routes to a new page), the wait starts again on the new document within the same 5 seconds, instead of failing.
+
+---
+
+### Human-like input (`--human`)
+
+`click`, `hover`, `fill`, `keys`, `keypress` and `scroll` take `--human` and `--seed N`, for sessions that are recorded and analysed as if a person had driven them. `--human` changes how an action is carried out, never what it does: the target, the hit test and the checks after it are the same, and without the flag nothing changes. The commands run slower, by about a second for a click and about a tenth of a second per typed character.
+
+- **Pointer:** `click`, `hover` and `fill` move the pointer from where the last command left it to a point inside the target (near the centre, never on the edge), along a curved, eased path whose duration follows Fitts's law. A long move sometimes overshoots and comes back. The session remembers where the pointer was left, so each command starts from there; the first command of a session starts a few hundred pixels away.
+- **Click:** pauses on arrival, then presses and holds the button. A hover can reveal a control where the pointer was heading (a quick-add button on a product card): on arrival the click checks that the control it aimed at is still under the pointer and, if not, moves to another point of the target where it is.
+- **Scroll:** a target the page has to scroll to is reached in eased flicks of a few hundred pixels instead of one jump, and `scroll --delta-y` scrolls the same way. A target inside a scrolling container of its own, or in a frame, is scrolled to in one jump, as without the flag.
+- **Typing:** `fill`, `keys --type` and `keys` with named keys wait a varying time between keys, longer after a space or punctuation and with the odd hesitation, and hold each key down for a moment.
+- **`--seed N`:** everything random comes from the seed, so a run moves the same way each time. With no seed (or `0`) it is taken from the clock.
+
+```bash
+sightmap browser click 'AddToCartButton' --human
+sightmap browser fill 'SearchInput' "red shoes" --human --seed 7
 ```
 
 ---
@@ -152,10 +394,21 @@ Drags an element by pixel deltas. The target is a positional probe ID from snaps
 | `--addr` | `localhost:7892` | CDP address |
 | `--delta-x` | `0` | Horizontal drag delta in pixels |
 | `--delta-y` | `0` | Vertical drag delta in pixels |
+| `--hold` | off | Stop at the drop point with the button still down, so the page can be read mid-drag |
+| `--release` | off | Let go of the drag held by `--hold`, where it was held. Takes no other argument (not `--steps`, `--from-offset` or `--to-position` either); `--settle` is allowed |
 | `--tab` | the lone content tab | Target tab ID (from `browser start` output) |
 
 ```bash
 sightmap browser drag 214 --delta-x 120 --delta-y 0
+```
+
+`--hold` is for what a page shows only *during* a drag: a hint, a highlighted drop column, a drop line. The button stays down in the browser after the command returns, so `expect`, `get` and `screenshot` (separate commands, or steps of a `run` script) see the page as it is mid-drag, and `drag --release` drops it at the held point. A second `--hold` is refused while one is held, as is a plain `drag`, which would press and release under it (`a drag is held; release it first`); a held drag ends when the page reloads. `--hold` takes no `--settle`: put it on `drag --release`. It does not work for a source in a frame of another process.
+
+```bash
+sightmap browser drag 'IssueCard#0' --to 'Column[group=done]' --hold
+sightmap browser expect Hint --text 'Ordered by priority'
+sightmap browser expect 'Column[group=done]' --prop highlighted=true
+sightmap browser drag --release
 ```
 
 ---
@@ -214,6 +467,7 @@ Captures the current viewport as a PNG. If the PNG attempt times out, the comman
 | `--component` | none | Clip to the bounding box of this Sightmap component (by name) |
 | `--selector` | none | Clip to the bounding box of elements matching this CSS selector |
 | `--expand-pct` | `0` | Grow the clip outward on all sides by this percent of its size (only with `--component`/`--selector`) |
+| `--full-page` | off | Capture the whole scrollable page instead of the viewport (not with `--component`/`--selector`) |
 | `--timeout-ms` | `15000` | Timeout in milliseconds for each attempt |
 | `--jpeg` | off | Capture JPEG without attempting PNG |
 | `--quality` | `80` | JPEG quality from 0 to 100; ignored for PNG |
@@ -275,6 +529,81 @@ viewport: 1440x900
     "inViewport": true
   }
 ]
+```
+
+---
+
+### `browser intercept`
+
+Makes a request fail, run slow, or answer with a stub, with no hook in the app. Name a request from the corpus's `requests:` and the rule applies to the traffic that request matches (its route and method, by the same matching the [network log](/cli/devtools) uses to classify requests), in every tab, now and later. Use it to check a condition such as "`AddTodo` fails with a 5xx" or "`ListTodos` takes two seconds".
+
+Rules belong to the session. They survive navigation and new tabs, and last until the session ends, `intercept clear` removes them, or a `--times` count is spent (after any `--skip`). Rules apply to requests made after `add` returns. A request no rule names is never held up.
+
+<Note>
+A rule applies at once to every tab open when you add it. A tab opened afterwards is covered from the session's next tab poll, about 2 seconds later, so its very first requests can slip through. To cover a fresh tab's startup requests, open the tab first, then add the rule, then navigate or reload the tab.
+</Note>
+
+| Subcommand | Description |
+|------------|-------------|
+| `intercept add REQUEST [flags]` | Add a rule for a corpus request name; prints the rule's id on stdout |
+| `intercept add --url GLOB [--method M] [flags]` | The same for a route glob such as `/api/search*`, for traffic the corpus does not name |
+| `intercept list [--json]` | List the rules with their effect, matches left, and hits so far |
+| `intercept clear [ID]` | Remove one rule, or every rule with no ID. Requests it is still delaying are released at once |
+
+Effect flags for `add`. Give at least one:
+
+| Flag | Description |
+|------|-------------|
+| `--status N` | Answer with this status, without reaching the server. With no body, the answer is `{"error":"<status text>"}`, so a page that parses every response as JSON still can |
+| `--body JSON` / `--body-file F` | Answer with this body; alone it means status `200`. A body that is not JSON needs `--content-type` |
+| `--content-type T` | Content type of the body (default `application/json`) |
+| `--delay MS` | Hold the request this many milliseconds. Alone, the real request then goes through unchanged. With `--status` or `--body`, the stub arrives late |
+| `--abort` | Fail the request at the network level, as a dropped connection does: the page's `fetch` rejects. Cannot be combined with a status or body |
+| `--times N` | Apply to the next N matching requests only, then stop (default: every one) |
+| `--skip N` | Let the first N matching requests through untouched, then apply the rule, with `--times M` to the following M. `--skip 1 --times 1` fails only the second call, as when an action and its undo are the same request |
+
+When several rules match one request, the newest wins, so a check can layer a fault over a standing delay and clear it again. A request a rule is skipping is handled as though that rule did not name it, so an older rule for the same request can still act on it. The reverse holds too: an older rule's skip is used up only by requests that reach it, so when a newer rule acts on a request, the older rule's skip is not spent on it. A CORS preflight is never intercepted.
+
+```bash
+sightmap browser intercept add AddTodo --status 500
+sightmap browser intercept add ListTodos --delay 2000 --times 3
+sightmap browser intercept add --url '/api/search*' --method GET --body '{"results":[]}'
+sightmap browser intercept list
+```
+
+```text
+icpt-1  AddTodo       POST /api/todos: answer 500 (33-byte body)      hits 0
+icpt-2  ListTodos     GET /api/todos: delay 2000ms, times 3 (3 left)  hits 0
+icpt-3  /api/search*  GET /api/search*: answer 200 (14-byte body)     hits 0
+```
+
+To fail only the second `AddTodo`, clear the standing rule first: an older rule for the same request would otherwise fail the first one too.
+
+```bash
+sightmap browser intercept clear
+sightmap browser intercept add AddTodo --status 500 --skip 1 --times 1
+sightmap browser intercept list
+```
+
+```text
+icpt-4  AddTodo       POST /api/todos: answer 500 (33-byte body), skip 1 (1 left), times 1 (1 left)  hits 0
+```
+
+`add` prints the id alone on stdout, so a script can keep it: `ID=$(sightmap browser intercept add AddTodo --abort)`. A name the corpus lacks is refused with the names it has:
+
+```text
+sightmap browser: intercept: no request named "Nope" in the corpus (known: AddTodo, ListTodos)
+```
+
+An intercepted request still shows in [`network list`](/cli/devtools) with the status the page saw, marked `intercepted`, so a check can read "`AddTodo` answered 500" from the log. All three verbs are `browser run` steps:
+
+```bash
+sightmap browser run - <<'EOF'
+intercept add AddTodo --status 500
+click AddTodoButton --settle
+expect Toast --text 'Could not add'
+intercept clear
+EOF
 ```
 
 ---

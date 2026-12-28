@@ -24,6 +24,12 @@ type Corpus struct {
 	// (from components.yaml), with children already flattened.
 	GlobalComponents []ComponentDef `json:"globals,omitempty"`
 
+	// Definitions is the flat list of file-root `definitions:` (SEP-0019):
+	// components addressable by $ref but never matched on their own. Views
+	// already carry each referenced definition expanded in place, so matching
+	// never consults this list; it exists for validation, lint and search.
+	Definitions []ComponentDef `json:"-"`
+
 	// Views contains per-route component lists, with $refs expanded and
 	// children flattened.
 	Views []ViewDef `json:"views,omitempty"`
@@ -76,6 +82,7 @@ func (a Access) IsOpen() bool {
 
 // ViewDef is a per-URL-pattern view definition from the sightmap corpus.
 type ViewDef struct {
+	ID         string         `json:"id,omitempty"` // SEP-0020
 	Name       string         `json:"name"`
 	Route      string         `json:"route,omitempty"`
 	Memory     []string       `json:"memory,omitempty"`
@@ -87,7 +94,7 @@ type ViewDef struct {
 	Tags []string `json:"tags,omitempty"`
 	// Environments and Origins name where this view runs (SEP-0014). Empty
 	// means unconstrained. They are metadata for consumers and never narrow
-	// ViewForURL, which matches on the path alone.
+	// ViewForURL, which matches on the route alone.
 	Environments []string `json:"environments,omitempty"`
 	Origins      []string `json:"origins,omitempty"`
 	// Properties are named values read from the matched URL (SEP-0008). A :name
@@ -107,6 +114,7 @@ type ViewDef struct {
 // Extract.From is url.path (a segment bound by a :name in the view's route) or
 // url.query (a query-string parameter).
 type URLPropertyDef struct {
+	ID      string  `json:"id,omitempty"` // SEP-0020
 	Name    string  `json:"name"`
 	Extract Extract `json:"extract"`
 }
@@ -123,6 +131,7 @@ func (c *Corpus) ViewByName(name string) *ViewDef {
 
 // Snapshot represents a named snapshot of a view with optional reproduction notes.
 type Snapshot struct {
+	ID    string // Stable identity across versions (SEP-0020)
 	Name  string // Snapshot name (e.g., "base", "with-modal-open")
 	Notes string // Optional notes on how to reproduce this snapshot state
 	URL   string // Optional representative URL for this snapshot; falls back to the view's URL
@@ -154,7 +163,14 @@ func (v *ViewDef) SnapBasename() string {
 // view components first, then global components that don't collide on name.
 // Returns GlobalComponents only if no view matches.
 func (c *Corpus) ComponentsForURL(pageURL string) []ComponentDef {
-	v := c.ViewForURL(pageURL)
+	return c.ComponentsForView(c.ViewForURL(pageURL))
+}
+
+// ComponentsForView returns the merged flat component list for view v, chosen
+// some way other than by URL (a native screen has none): v's components first,
+// then global components that don't collide on name. A nil v yields
+// GlobalComponents.
+func (c *Corpus) ComponentsForView(v *ViewDef) []ComponentDef {
 	if v == nil {
 		return c.GlobalComponents
 	}
@@ -175,8 +191,8 @@ func (c *Corpus) ComponentsForURL(pageURL string) []ComponentDef {
 	return result
 }
 
-// AllComponents returns every component definition in the corpus — GlobalComponents plus
-// every View's Components — deduped by first-seen name. View lists include $ref-expanded
+// AllComponents returns every component definition in the corpus — GlobalComponents,
+// file-root Definitions (SEP-0019), and every View's Components — deduped by first-seen name. View lists include $ref-expanded
 // globals, so a global reused in a view would otherwise appear twice; the first occurrence
 // (global list first, then views in corpus order) wins. Route is not considered — this is
 // for a whole-corpus consumer (a linter, a coverage report, an upload payload builder), not
@@ -194,6 +210,9 @@ func (c *Corpus) AllComponents() []ComponentDef {
 	for _, gc := range c.GlobalComponents {
 		add(gc)
 	}
+	for _, dc := range c.Definitions {
+		add(dc)
+	}
 	for _, v := range c.Views {
 		for _, vc := range v.Components {
 			add(vc)
@@ -203,20 +222,32 @@ func (c *Corpus) AllComponents() []ComponentDef {
 }
 
 // ViewForURL returns the View whose route most specifically matches pageURL's
-// path, or nil if no view matches. Specificity follows the spec's per-segment
-// scoring (literal > :param > * > **); when scores tie, the first-declared view
-// wins. The returned View is a copy.
+// path and query conditions (SEP-0025), or nil if no view matches. Specificity
+// follows the spec's per-segment scoring (literal > :param > * > **), with each
+// query condition scored as the segment it mirrors; when scores tie, the
+// first-declared view wins. The returned View is a copy.
 func (c *Corpus) ViewForURL(pageURL string) *ViewDef {
-	u, err := url.Parse(pageURL)
-	if err != nil {
+	best := c.ViewIndexForURL(pageURL)
+	if best < 0 {
 		return nil
 	}
-	path := normalizeRoutePath(u.Path)
+	v := c.Views[best] // copy so caller doesn't share Corpus internals
+	return &v
+}
+
+// ViewIndexForURL is the index in Views of the view ViewForURL returns, or
+// -1 when none matches: a stable key for what a URL selects (ViewForURL
+// returns a fresh copy each call).
+func (c *Corpus) ViewIndexForURL(pageURL string) int {
+	path, q, ok := splitPageURL(pageURL)
+	if !ok {
+		return -1
+	}
 
 	best := -1
 	bestScore := -1
 	for i := range c.Views {
-		if !MatchRoute(c.Views[i].Route, path) {
+		if !matchRouteURL(c.Views[i].Route, path, q) {
 			continue
 		}
 		if s := routeSpecificity(c.Views[i].Route); s > bestScore {
@@ -224,11 +255,7 @@ func (c *Corpus) ViewForURL(pageURL string) *ViewDef {
 			best = i
 		}
 	}
-	if best < 0 {
-		return nil
-	}
-	v := c.Views[best] // copy so caller doesn't share Corpus internals
-	return &v
+	return best
 }
 
 // TiedViews returns the names of the views that tie for the most specific match
@@ -237,15 +264,14 @@ func (c *Corpus) ViewForURL(pageURL string) *ViewDef {
 // depends on the exact URL, so it can't be caught statically). Length 0 or 1
 // means no conflict. Names are in declaration order.
 func (c *Corpus) TiedViews(pageURL string) []string {
-	u, err := url.Parse(pageURL)
-	if err != nil {
+	path, q, ok := splitPageURL(pageURL)
+	if !ok {
 		return nil
 	}
-	path := normalizeRoutePath(u.Path)
 	topScore := -1
 	var names []string
 	for i := range c.Views {
-		if !MatchRoute(c.Views[i].Route, path) {
+		if !matchRouteURL(c.Views[i].Route, path, q) {
 			continue
 		}
 		s := routeSpecificity(c.Views[i].Route)
@@ -273,9 +299,57 @@ func (c *Corpus) TiedViews(pageURL string) []string {
 //     "/admin/**" matches "/admin", "/admin/x", and "/admin/x/y"
 //   - a "**" glued into a segment (e.g. "/foo**") is treated as a regular *,
 //     matching within that one segment only
+//
+// A pattern may end in query conditions (PATH?KEY=VALUE&KEY=:name, SEP-0025),
+// read against the query string of path ("/profile?section=gift-cards"). A
+// path with no query string meets no condition. A fragment ("#...") on path is
+// ignored.
+//
+// A path without a leading slash is a page name (see splitPageURL), not a URL
+// path: it is matched as if rooted, so "/Shop" matches "Shop" and
+// "/Shop?tab=x" matches "Shop?tab=x". Matching stays case-sensitive.
 func MatchRoute(pattern, path string) bool {
+	path, _, _ = strings.Cut(path, "#")
+	p, rawQuery, _ := strings.Cut(path, "?")
+	q, _ := url.ParseQuery(rawQuery)
+	return matchRouteURL(pattern, p, q)
+}
+
+// matchRoutePath reports whether a route's path part matches a URL path. A path
+// that is a page name (see splitPageURL) is rooted first, so "/Shop" matches
+// "Shop".
+func matchRoutePath(pattern, path string) bool {
 	re := regexp.MustCompile(routeToRegex(normalizeRoutePath(pattern)))
+	if isPageName(path) {
+		path = "/" + path
+	}
 	return re.MatchString(normalizeRoutePath(path))
+}
+
+// splitPageURL splits a page URL into the path to match routes against and the
+// query values its conditions read (SEP-0025). A page URL is a page name unless
+// it starts with "/" or contains "://". A page name is split as reported, with no
+// URL parsing, so that ":", "%" and spaces in a screen name are ordinary
+// characters; its fragment is dropped, and what follows its first "?" is its
+// query string, exactly as for a URL path. ok is false when a URL does not parse.
+func splitPageURL(pageURL string) (path string, q url.Values, ok bool) {
+	if !strings.HasPrefix(pageURL, "/") && !strings.Contains(pageURL, "://") {
+		name, _, _ := strings.Cut(pageURL, "#")
+		name, rawQuery, _ := strings.Cut(name, "?")
+		q, _ = url.ParseQuery(rawQuery)
+		return name, q, true
+	}
+	u, err := url.Parse(pageURL)
+	if err != nil {
+		return "", nil, false
+	}
+	return u.Path, u.Query(), true
+}
+
+// isPageName reports whether path, as returned by splitPageURL, is a page name.
+// The empty path (a bare origin) is the root, not a page name.
+func isPageName(path string) bool {
+	return path != "" && path[0] != '/'
 }
 
 // normalizeRoutePath strips a trailing slash from a URL path or route pattern so
@@ -348,8 +422,22 @@ func routeSegBody(seg string) string {
 
 // routeSpecificity scores a route pattern per the spec's most-specific-wins
 // table: literal segments score 3, :param 2, `*` 1, and `**` or empty 0. The
-// score is summed over segments; the root route "/" scores 1.
+// score is summed over segments; the root route "/" scores 1. Each query
+// condition adds the score of the segment it mirrors (SEP-0025): a literal
+// value 3, KEY=:name 2, KEY=* 1.
 func routeSpecificity(pattern string) int {
+	p, rawQuery, hasQuery := splitRoute(pattern)
+	score := pathSpecificity(p)
+	if hasQuery {
+		conds, _ := parseRouteQuery(rawQuery)
+		for _, c := range conds {
+			score += c.score()
+		}
+	}
+	return score
+}
+
+func pathSpecificity(pattern string) int {
 	pattern = normalizeRoutePath(pattern)
 	if pattern == "/" {
 		return 1
@@ -379,15 +467,14 @@ func routeSpecificity(pattern string) int {
 // win identity. Matching follows TiedViews: same parse, same path normalization,
 // so all three agree on trailing slashes and param segments.
 func (c *Corpus) TagsForURL(pageURL string) []string {
-	u, err := url.Parse(pageURL)
-	if err != nil {
+	path, q, ok := splitPageURL(pageURL)
+	if !ok {
 		return nil
 	}
-	path := normalizeRoutePath(u.Path)
 	seen := map[string]bool{}
 	var out []string
 	for i := range c.Views {
-		if !MatchRoute(c.Views[i].Route, path) {
+		if !matchRouteURL(c.Views[i].Route, path, q) {
 			continue
 		}
 		for _, t := range c.Views[i].Tags {

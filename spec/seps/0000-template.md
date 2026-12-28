@@ -1,5 +1,5 @@
 ---
-sep: 0000
+sep: "0000"  # keep the quotes: unquoted, YAML reads 0021 as octal 17
 title: <Short, descriptive title>
 author: <Your Name> (@github-handle)
 status: Draft

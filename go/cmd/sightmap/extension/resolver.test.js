@@ -77,6 +77,19 @@ describe("extractProperties", () => {
     expect(extractProperties(document.getElementById("b"), props, [])).toEqual({ off: "false" });
   });
 
+  test("dom.has reads an empty boolean attribute as present", () => {
+    document.body.innerHTML = '<li id="r" data-selected="">row</li>';
+    const props = [
+      { name: "selected", extract: { from: "dom.has", path: "data-selected" } },
+      { name: "unread", extract: { from: "dom.has", path: "data-unread" } },
+      { name: "attr", extract: { from: "dom.attr", path: "data-selected" } },
+    ];
+    expect(extractProperties(document.getElementById("r"), props, [])).toEqual({
+      selected: "true",
+      unread: "false",
+    });
+  });
+
   test("the extract object resolves every source with pattern and join", () => {
     document.body.innerHTML =
       '<div id="card" data-sku="A1">Add to cart · $10.95' +
@@ -306,6 +319,121 @@ describe("activeComponentSet", () => {
   });
 });
 
+// The cases below are Go's (sightmap/route_test.go): the overlay must pick the
+// view the CLI picks.
+describe("matchRoute", () => {
+  test.each([
+    // Trailing slashes on either side don't matter; the root is never empty.
+    ["/*/projects", "/acme/projects/", true],
+    ["/*/projects/", "/acme/projects", true],
+    ["/settings", "/settings/", true],
+    ["/", "/", true],
+    ["/", "", true],
+    // :param matches exactly one segment, like *.
+    ["/api/users/:id/orders", "/api/users/42/orders", true],
+    ["/api/users/:id/orders", "/api/users/42/orders/", true],
+    ["/api/users/:id", "/api/users/42/extra", false],
+    ["/ui/:org/settings/profile", "/ui/acme/settings/profile", true],
+    ["/users/*", "/users/42/edit", false],
+    ["/users/*", "/users/42", true],
+    // A whole ** segment matches zero or more segments, segment-bounded.
+    ["/admin/**", "/admin", true],
+    ["/admin/**", "/admin/users/42/edit", true],
+    ["/admin/**", "/adminx", false],
+    ["/a/**/b", "/a/b", true],
+    ["/a/**/b", "/a/x/y/b", true],
+    ["/a/**/b", "/a/b/c", false],
+    ["/**/foo", "/x/y/foo", true],
+    ["/**", "/", true],
+    // A * run inside a segment stays within it.
+    ["/messages**", "/messages-archive", true],
+    ["/messages**", "/messages/compose", false],
+    // Regex metacharacters in a literal segment are literal.
+    ["/a.b", "/axb", false],
+    // Query conditions (SEP-0025): first value, decoded, case-sensitive.
+    ["/profile?section=gift-cards", "/profile?section=gift-cards", true],
+    ["/profile?section=gift-cards", "/profile?utm=x&section=gift-cards", true],
+    ["/profile?section=gift-cards", "/profile?section=x&section=gift-cards", false],
+    ["/profile?section=gift-cards", "/profile?section=Gift-Cards", false],
+    ["/profile?section=gift-cards", "/profile", false],
+    ["/profile/?section=gift-cards", "/profile/?section=gift-cards", true],
+    ["/page?id=7&lang=en", "/page?lang=en&id=7", true],
+    ["/page?id=7&lang=en", "/page?id=7", false],
+    ["/page?id=:id", "/page?id=", true],
+    ["/page?id=:id", "/page", false],
+    ["/page?id=*", "/page?id=101", true],
+    ["/graphs?type=sparkline*", "/graphs?type=sparkline-weekly", true],
+    ["/graphs?type=sparkline*", "/graphs?type=bar", false],
+    ["/graphs?type=%2A", "/graphs?type=*", true],
+    ["/search?q=a+b", "/search?q=a%20b", true],
+    ["/search?q=a%2Bb", "/search?q=a+b", false],
+    ["/profile", "/profile?section=gift-cards", true],
+    ["/profile?section", "/profile?section=x", false],
+    ["/page?id=1&id=2", "/page?id=1", false],
+    // As Go's url.ParseQuery: a pair with a malformed escape or a ";" is
+    // dropped. A route may hold neither
+    // a raw "#" nor a non-UTF-8 escape.
+    ["/page?id=:id", "/page?id=%zz", false],
+    ["/page?id=:id", "/page?id=1;x=2", false],
+    ["/page?lang=en", "/page?id=%zz&lang=en", true],
+    ["/page?id=:id", "/page?id=%FF", true],
+    ["/page?id=1#top", "/page?id=1", false],
+    ["/page?id=%FF", "/page?id=%FF", false],
+    ["/page?id=%23top", "/page?id=%23top", true],
+  ])("matchRoute(%j, %j) = %j", (pattern, path, want) => {
+    expect(matchRoute(pattern, path)).toBe(want);
+  });
+});
+
+describe("viewForPath", () => {
+  // Generic routes first, so a first-match implementation picks wrong.
+  const views = [
+    { name: "Generic", route: "/users/*" },
+    { name: "Specific", route: "/users/me" },
+    { name: "Param", route: "/users/:id/edit" },
+    { name: "Tree", route: "/admin/**" },
+    { name: "Root", route: "/" },
+    { name: "WildOrg", route: "/ui/*/settings" },
+    { name: "ParamOrg", route: "/ui/:org/settings" },
+  ];
+  test.each([
+    ["/users/me", "Specific"],
+    ["/users/42", "Generic"],
+    ["/users/42/edit", "Param"],
+    ["/admin/foo/bar", "Tree"],
+    ["/", "Root"],
+    ["/users/me/", "Specific"],
+    ["/ui/acme/settings", "ParamOrg"], // :param outranks *
+    ["/nope/nowhere", null],
+  ])("viewForPath(%j) = %j", (path, want) => {
+    expect(viewForPath(views, path)?.name ?? null).toBe(want);
+  });
+
+  test("query conditions outrank the bare path (SEP-0025)", () => {
+    const profile = [
+      { name: "Page", route: "/en-us/:page" },
+      { name: "ProfileMenu", route: "/en-us/profile" },
+      { name: "GiftCards", route: "/en-us/profile?section=gift-cards" },
+      { name: "Admin", route: "/users/admin" },
+      { name: "Tabbed", route: "/users/*?tab=:t" },
+      { name: "Billing", route: "/users/*?tab=billing" },
+    ];
+    expect(viewForPath(profile, "/en-us/profile?section=gift-cards").name).toBe("GiftCards");
+    expect(viewForPath(profile, "/en-us/profile?section=other").name).toBe("ProfileMenu");
+    expect(viewForPath(profile, "/en-us/menu?section=gift-cards").name).toBe("Page");
+    expect(viewForPath(profile, "/users/admin?tab=x").name).toBe("Admin"); // 6 = 6, first declared
+    expect(viewForPath(profile, "/users/admin?tab=billing").name).toBe("Billing"); // 7 > 6
+  });
+
+  test("ties go to the first declared view", () => {
+    const tied = [
+      { name: "First", route: "/x/:a" },
+      { name: "Second", route: "/x/:b" },
+    ];
+    expect(viewForPath(tied, "/x/1").name).toBe("First");
+  });
+});
+
 describe("resolveElement", () => {
   afterEach(() => {
     document.body.innerHTML = "";
@@ -489,6 +617,56 @@ describe("extractProperties owner scoping", () => {
       "Card",
     );
     expect(result).toEqual({});
+  });
+
+  test("a PATH segment resolves among descendants, not only children", () => {
+    // A card's name sits two levels down (Card > Body > Wrap > Title); SEP-0010
+    // resolves each segment within the previous segment's matched subtree, as
+    // the CLI does, so `Title.name` reads it.
+    document.body.innerHTML =
+      '<a class="card"><div class="body"><div class="wrap"><p class="title">Unnamed · sZnSLn</p></div></div></a>';
+    const components = [
+      { name: "Card", parentChain: [], selector: ".card" },
+      { name: "Body", parentChain: ["Card"], selector: ".body" },
+      { name: "Wrap", parentChain: ["Card", "Body"], selector: ".wrap" },
+      {
+        name: "Title",
+        parentChain: ["Card", "Body", "Wrap"],
+        selector: ".title",
+        properties: [{ name: "name", extract: "text" }],
+      },
+    ];
+    const result = extractProperties(
+      document.querySelector(".card"),
+      [{ name: "name", extract: "Title.name" }],
+      components,
+      "Card",
+    );
+    expect(result).toEqual({ name: "Unnamed · sZnSLn" });
+  });
+
+  test("a direct child shadows a deeper namesake", () => {
+    document.body.innerHTML =
+      '<div class="card"><span class="label">Direct</span><div class="body"><span class="deep">Deep</span></div></div>';
+    const components = [
+      { name: "Card", parentChain: [], selector: ".card" },
+      { name: "Body", parentChain: ["Card"], selector: ".body" },
+      { name: "Label", parentChain: ["Card", "Body"], selector: ".deep" },
+      { name: "Label", parentChain: ["Card"], selector: ".label" },
+    ];
+    const result = extractProperties(
+      document.querySelector(".card"),
+      [{ name: "label", extract: "Label.text" }],
+      components,
+      "Card",
+    );
+    expect(result).toEqual({});
+    const withProp = components.map((c) =>
+      c.name === "Label" ? { ...c, properties: [{ name: "text", extract: "text" }] } : c,
+    );
+    expect(
+      extractProperties(document.querySelector(".card"), [{ name: "label", extract: "Label.text" }], withProp, "Card"),
+    ).toEqual({ label: "Direct" });
   });
 });
 

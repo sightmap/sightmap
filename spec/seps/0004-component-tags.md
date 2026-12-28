@@ -1,5 +1,5 @@
 ---
-sep: 0004
+sep: "0004"
 title: Authored classification tags via `tags[]`
 author: Clint Ayres (@jurassix)
 status: Accepted

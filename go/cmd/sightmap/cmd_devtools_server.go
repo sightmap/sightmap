@@ -8,8 +8,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -21,6 +24,41 @@ import (
 // maxInjectBytes caps a persisted script's size. Generous enough for a bundled
 // runtime while refusing a pathological upload.
 const maxInjectBytes = 16 << 20 // 16 MiB
+
+// maxInterceptBytes caps a rule's JSON, which carries its stub body.
+const maxInterceptBytes = 8 << 20 // 8 MiB
+
+// networkFilterFromQuery reads /devtools/network's query parameters: type, url
+// (substring), filter (regular expression), tab, method, limit, static=1 to
+// include successful static requests, since=navigate (only requests since the
+// tab's page load) and since_ts=MS (only requests observed at or after that
+// unix-millisecond time).
+func networkFilterFromQuery(q url.Values) (browser.NetworkFilter, error) {
+	f := browser.NetworkFilter{
+		ResourceType:  q.Get("type"),
+		URLSubstr:     q.Get("url"),
+		Tab:           q.Get("tab"),
+		Method:        q.Get("method"),
+		Limit:         atoiDefault(q.Get("limit"), 0),
+		IncludeStatic: q.Get("static") == "1",
+		SinceTs:       int64(atoiDefault(q.Get("since_ts"), 0)),
+	}
+	switch since := q.Get("since"); since {
+	case "":
+	case "navigate":
+		f.SinceNavigation = true
+	default:
+		return f, fmt.Errorf("invalid since %q (want navigate)", since)
+	}
+	if expr := q.Get("filter"); expr != "" {
+		re, err := regexp.Compile(expr)
+		if err != nil {
+			return f, fmt.Errorf("invalid filter: %w", err)
+		}
+		f.URLPattern = re
+	}
+	return f, nil
+}
 
 // registerDevtoolsHandlers wires the /devtools/* endpoints onto mux. The
 // collector is supplied via ptr because it is created only after Chrome is
@@ -58,12 +96,15 @@ func registerDevtoolsHandlers(mux *http.ServeMux, ptr *atomic.Pointer[browser.Co
 			return
 		}
 		q := r.URL.Query()
-		entries, dropped := c.Console(browser.ConsoleFilter{
-			Level: q.Get("level"),
-			Tab:   q.Get("tab"),
-			Limit: atoiDefault(q.Get("limit"), 0),
+		entries, drops := c.ConsoleRead(browser.ConsoleFilter{
+			Level:           q.Get("level"),
+			Tab:             q.Get("tab"),
+			Limit:           atoiDefault(q.Get("limit"), 0),
+			Errors:          q.Get("errors") == "1",
+			SinceNavigation: q.Get("since") == "navigate",
+			SinceTs:         int64(atoiDefault(q.Get("since_ts"), 0)),
 		})
-		writeJSON(w, map[string]any{"entries": annotateConsole(corpusNow(), entries), "dropped": dropped})
+		writeJSON(w, map[string]any{"entries": annotateConsole(corpusNow(), entries), "dropped": drops.Total, "droppedInWindow": drops.InWindow})
 	})
 
 	mux.HandleFunc("/devtools/network", func(w http.ResponseWriter, r *http.Request) {
@@ -72,13 +113,13 @@ func registerDevtoolsHandlers(mux *http.ServeMux, ptr *atomic.Pointer[browser.Co
 			return
 		}
 		q := r.URL.Query()
-		entries, dropped := c.Network(browser.NetworkFilter{
-			ResourceType: q.Get("type"),
-			URLSubstr:    q.Get("url"),
-			Tab:          q.Get("tab"),
-			Limit:        atoiDefault(q.Get("limit"), 0),
-		})
-		writeJSON(w, map[string]any{"entries": annotateNetwork(corpusNow(), entries), "dropped": dropped})
+		f, err := networkFilterFromQuery(q)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		entries, drops := c.Network(f)
+		writeJSON(w, map[string]any{"entries": annotateNetwork(corpusNow(), entries), "dropped": drops.Main, "droppedStatic": drops.Static, "droppedInWindow": drops.InWindow})
 	})
 
 	// Persistent script injection. POST registers a script (raw body) and returns
@@ -129,6 +170,65 @@ func registerDevtoolsHandlers(mux *http.ServeMux, ptr *atomic.Pointer[browser.Co
 				return
 			}
 			writeJSON(w, map[string]any{"removed": id})
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
+	// Request interception. POST registers a rule (an InterceptSpec as JSON) and
+	// returns it with its id; GET lists the rules; DELETE?id= clears one, or all
+	// of them with no id. The collector holds the table for the same reason it
+	// holds persisted scripts: a rule must outlive any per-command connection.
+	// A named request is resolved here against the corpus loaded fresh, the one
+	// the network log classifies with, so a rule fires on the traffic the log
+	// shows under that name.
+	mux.HandleFunc("/intercept", func(w http.ResponseWriter, r *http.Request) {
+		// A rule makes the driven app fail or lie, so a page in the browser must not
+		// be able to add or clear one: a text/plain POST skips the CORS preflight,
+		// but the browser still stamps it with the page's Origin (see fromWebPage).
+		if r.Method != http.MethodGet && fromWebPage(r) {
+			http.Error(w, "intercept rules are for local tools, not web pages", http.StatusForbidden)
+			return
+		}
+		c, ok := load(w)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		switch r.Method {
+		case http.MethodGet:
+			writeJSON(w, map[string]any{"rules": c.Intercepts()})
+		case http.MethodPost:
+			var spec browser.InterceptSpec
+			if err := json.NewDecoder(io.LimitReader(r.Body, maxInterceptBytes)).Decode(&spec); err != nil {
+				http.Error(w, "bad rule: "+err.Error(), http.StatusBadRequest)
+				return
+			}
+			rule, err := browser.NewInterceptRule(corpusNow(), spec)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			// A rule that is added but not yet live in every tab is still
+			// registered (the tab poll retries), so report it with the rule.
+			_, addErr := c.AddIntercept(ctx, rule)
+			out := map[string]any{"rule": rule}
+			if addErr != nil {
+				out["warning"] = addErr.Error()
+			}
+			writeJSON(w, out)
+		case http.MethodDelete:
+			n, err := c.ClearIntercepts(ctx, r.URL.Query().Get("id"))
+			if n == 0 && r.URL.Query().Get("id") != "" {
+				http.Error(w, "no such rule id", http.StatusNotFound)
+				return
+			}
+			out := map[string]any{"removed": n}
+			if err != nil {
+				out["warning"] = err.Error()
+			}
+			writeJSON(w, out)
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		}

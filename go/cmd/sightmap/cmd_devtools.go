@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -71,11 +72,22 @@ type networkEntry struct {
 type consoleResult struct {
 	Entries []consoleEntry `json:"entries"`
 	Dropped int            `json:"dropped"`
+	// DroppedInWindow counts the dropped messages that fell inside the query's own
+	// window, at a level it could have matched: a count over that window is a floor
+	// when it is not 0.
+	DroppedInWindow int `json:"droppedInWindow"`
 }
 
 type networkResult struct {
 	Entries []networkEntry `json:"entries"`
 	Dropped int            `json:"dropped"`
+	// DroppedStatic counts the static ring's drops; the daemon reports it only
+	// to a query that asked for static requests.
+	DroppedStatic int `json:"droppedStatic"`
+	// DroppedInWindow counts the dropped entries that fell inside the query's own
+	// window (its tab, and since the page load or time it named): a count over
+	// that window is a floor when it is not 0.
+	DroppedInWindow int `json:"droppedInWindow"`
 }
 
 // annotateConsole / annotateNetwork project each observed record together with
@@ -226,7 +238,7 @@ func runConsoleList(args []string) error {
 			}
 		}
 	}
-	reportDropped(res.Dropped, "console")
+	reportDropped(os.Stdout, res.Dropped, "console")
 	return nil
 }
 
@@ -281,18 +293,36 @@ func runNetworkList(args []string) error {
 	fs := flag.NewFlagSet("network list", flag.ContinueOnError)
 	rtype := fs.String("type", "", "Filter by resource type (Document, XHR, Fetch, Stylesheet, Image, Script, Font, ...)")
 	urlSub := fs.String("url", "", "Filter by URL substring")
+	urlRe := fs.String("filter", "", "Filter by URL regular expression (Go syntax, unanchored)")
+	static := fs.Bool("static", false, "Include successful static requests (scripts, styles, images, fonts, ...), hidden by default; a static --type implies it")
 	tab := fs.String("tab", "", "Filter by tab ID")
+	method := fs.String("method", "", "Filter by HTTP method (GET, POST, PATCH, ...)")
+	path := fs.String("path", "", "Filter by URL path, where * matches any run: /api/issues/* (as in `browser expect --request`)")
+	since := fs.String("since", "", "Only requests since the tab's last page load (navigate); the buffer is otherwise not cleared on navigation")
 	limit := fs.Int("limit", 0, "Show only the most recent N requests (0 = all)")
 	sightmapDir := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (keys session lookup)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if _, err := regexp.Compile(*urlRe); err != nil {
+		return fmt.Errorf("network list: --filter: %w", err)
+	}
+	if *since != "" && *since != "navigate" {
+		return fmt.Errorf("network list: --since wants navigate, got %q", *since)
+	}
 	q := url.Values{}
+	setNonEmpty(q, "method", *method)
+	setNonEmpty(q, "since", *since)
 	setNonEmpty(q, "type", *rtype)
 	setNonEmpty(q, "url", *urlSub)
+	setNonEmpty(q, "filter", *urlRe)
 	setNonEmpty(q, "tab", *tab)
-	if *limit > 0 {
+	// The path glob runs here, so the daemon's limit would cut the list before it.
+	if *limit > 0 && *path == "" {
 		q.Set("limit", strconv.Itoa(*limit))
+	}
+	if *static {
+		q.Set("static", "1")
 	}
 	body, err := devtoolsGet(*sightmapDir, "/devtools/network", q)
 	if err != nil {
@@ -302,15 +332,40 @@ func runNetworkList(args []string) error {
 	if err := json.Unmarshal(body, &res); err != nil {
 		return fmt.Errorf("parse response: %w", err)
 	}
-	if len(res.Entries) == 0 {
-		fmt.Println("No network requests captured.")
-	} else {
+	if *path != "" {
+		kept := res.Entries[:0]
 		for _, e := range res.Entries {
-			fmt.Printf("[%d] %s %s %s → %s (%s)%s\n", e.Index, matchSlot(e.Matches), e.Method, e.URL, statusStr(e.Request), e.ResourceType, propsSlot(e.Props))
+			if requestURLMatches(e.URL, *path) {
+				kept = append(kept, e)
+			}
+		}
+		res.Entries = kept
+		if *limit > 0 && len(res.Entries) > *limit {
+			res.Entries = res.Entries[len(res.Entries)-*limit:]
 		}
 	}
-	reportDropped(res.Dropped, "network")
+	printNetworkList(os.Stdout, res, *static)
 	return nil
+}
+
+// printNetworkList renders a `network list` result. The server reports the static
+// ring's drops only when the query covered it (--static or a static --type):
+// otherwise they describe entries the listing was never going to show. When
+// nothing matched and --static was off, it says the static requests were not
+// searched, since a `--filter '\.js$'` without it finds nothing.
+func printNetworkList(w io.Writer, res networkResult, static bool) {
+	if len(res.Entries) == 0 {
+		fmt.Fprintln(w, "No network requests captured.")
+		if !static {
+			fmt.Fprintln(w, "(successful static requests are hidden; pass --static to search them too)")
+		}
+	} else {
+		for _, e := range res.Entries {
+			fmt.Fprintf(w, "[%d] %s %s %s → %s (%s)%s\n", e.Index, matchSlot(e.Matches), e.Method, e.URL, statusStr(e.Request), e.ResourceType+interceptedSlot(e.Request), propsSlot(e.Props))
+		}
+	}
+	reportDropped(w, res.Dropped, "network")
+	reportDropped(w, res.DroppedStatic, "static network")
 }
 
 func runNetworkGet(args []string) error {
@@ -326,7 +381,8 @@ func runNetworkGet(args []string) error {
 		return err
 	}
 
-	body, err := devtoolsGet(*sightmapDir, "/devtools/network", nil)
+	// An index may name a hidden static request, so ask for both rings.
+	body, err := devtoolsGet(*sightmapDir, "/devtools/network", url.Values{"static": {"1"}})
 	if err != nil {
 		return err
 	}
@@ -349,6 +405,9 @@ func runNetworkGet(args []string) error {
 	fmt.Printf("URL: %s\n", entry.URL)
 	fmt.Printf("Resource Type: %s\n", entry.ResourceType)
 	fmt.Printf("Status: %s\n", statusStr(entry.Request))
+	if entry.Intercepted {
+		fmt.Println("Intercepted: true (the status and body are what the page saw, set by an intercept rule)")
+	}
 	fmt.Printf("Tab: %s\n", entry.Tab)
 	if len(entry.Matches) > 0 {
 		fmt.Printf("Matches: %s\n", strings.Join(entry.Matches, ", "))
@@ -419,16 +478,28 @@ func printBodyPreview(b []byte) {
 	fmt.Printf("Response Body:\n%s\n", string(b))
 }
 
+// interceptedSlot marks a list line whose request a rule acted on, so a status
+// the server never sent is not read as the server's.
+func interceptedSlot(e sightmap.Request) string {
+	if e.Intercepted {
+		return ", intercepted"
+	}
+	return ""
+}
+
 func statusStr(e sightmap.Request) string {
 	if e.Status == 0 {
+		if e.Intercepted && e.StatusText != "" {
+			return e.StatusText // a request a rule failed: no response will come
+		}
 		return "pending"
 	}
 	return fmt.Sprintf("%d %s", e.Status, e.StatusText)
 }
 
-func reportDropped(n int, stream string) {
+func reportDropped(w io.Writer, n int, stream string) {
 	if n > 0 {
-		fmt.Printf("(%d earlier %s entries dropped — buffer overflowed)\n", n, stream)
+		fmt.Fprintf(w, "(%d earlier %s entries dropped — buffer overflowed)\n", n, stream)
 	}
 }
 

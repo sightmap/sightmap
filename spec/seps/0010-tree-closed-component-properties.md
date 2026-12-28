@@ -1,5 +1,5 @@
 ---
-sep: 0010
+sep: "0010"
 title: Tree-closed component property extraction
 author: Joel Webber (@joelgwebber)
 status: Accepted

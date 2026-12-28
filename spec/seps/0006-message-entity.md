@@ -1,5 +1,5 @@
 ---
-sep: 0006
+sep: "0006"
 title: A console/exception message entity (`messages[]`)
 author: Clint Ayres (@jurassix)
 status: Accepted

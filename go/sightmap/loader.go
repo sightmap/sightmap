@@ -44,6 +44,7 @@ type rawFile struct {
 	Origins      map[string]string `yaml:"origins"`
 	Memory       []string          `yaml:"memory"`
 	Components   []rawComponent    `yaml:"components"`
+	Definitions  []rawComponent    `yaml:"definitions"`
 	Views        []rawView         `yaml:"views"`
 	Requests     []rawRequest      `yaml:"requests"`
 	Messages     []rawMessage      `yaml:"messages"`
@@ -53,6 +54,7 @@ type rawFile struct {
 }
 
 type rawEnvironment struct {
+	ID        string            `yaml:"id"`
 	Name      string            `yaml:"name"`
 	Platform  string            `yaml:"platform"`
 	AppID     string            `yaml:"app_id"`
@@ -62,12 +64,14 @@ type rawEnvironment struct {
 }
 
 type rawSignal struct {
+	ID   string   `yaml:"id"`
 	Name string   `yaml:"name"`
 	Ref  string   `yaml:"ref"`
 	Tags []string `yaml:"tags"`
 }
 
 type rawMessage struct {
+	ID          string               `yaml:"id"`
 	Name        string               `yaml:"name"`
 	Level       string               `yaml:"level"`
 	Message     string               `yaml:"message"`
@@ -78,6 +82,7 @@ type rawMessage struct {
 }
 
 type rawMessageProperty struct {
+	ID      string     `yaml:"id"`
 	Name    string     `yaml:"name"`
 	Extract rawExtract `yaml:"extract"`
 	Source  string     `yaml:"source"`
@@ -86,12 +91,14 @@ type rawMessageProperty struct {
 }
 
 type rawSnapshot struct {
+	ID    string `yaml:"id"`
 	Name  string `yaml:"name"`
 	Notes string `yaml:"notes"`
 	URL   string `yaml:"url"`
 }
 
 type rawView struct {
+	ID          string           `yaml:"id"`
 	Name        string           `yaml:"name"`
 	Route       string           `yaml:"route"`
 	URL         string           `yaml:"url"`
@@ -116,11 +123,13 @@ type rawAccess struct {
 }
 
 type rawProperty struct {
+	ID      string     `yaml:"id"`
 	Name    string     `yaml:"name"`
 	Extract rawExtract `yaml:"extract"`
 }
 
 type rawRequest struct {
+	ID           string               `yaml:"id"`
 	Name         string               `yaml:"name"`
 	Route        string               `yaml:"route"`
 	Method       string               `yaml:"method"`
@@ -144,17 +153,19 @@ func toURLPropertyDefs(raws []rawURLProperty) []URLPropertyDef {
 	}
 	out := make([]URLPropertyDef, 0, len(raws))
 	for _, rp := range raws {
-		out = append(out, URLPropertyDef{Name: rp.Name, Extract: rp.Extract.url()})
+		out = append(out, URLPropertyDef{ID: rp.ID, Name: rp.Name, Extract: rp.Extract.url()})
 	}
 	return out
 }
 
 type rawURLProperty struct {
+	ID      string     `yaml:"id"`
 	Name    string     `yaml:"name"`
 	Extract rawExtract `yaml:"extract"`
 }
 
 type rawRequestProperty struct {
+	ID      string     `yaml:"id"`
 	Name    string     `yaml:"name"`
 	Extract rawExtract `yaml:"extract"`
 	Source  string     `yaml:"source"`
@@ -167,12 +178,14 @@ type rawPayload struct {
 }
 
 type rawField struct {
+	ID          string `yaml:"id"`
 	Name        string `yaml:"name"`
 	Type        string `yaml:"type"`
 	Description string `yaml:"description"`
 }
 
 type rawComponent struct {
+	ID          string         `yaml:"id"`
 	Name        string         `yaml:"name"`
 	Ref         string         `yaml:"$ref"`
 	Selector    rawSelector    `yaml:"selector"`
@@ -237,6 +250,7 @@ func loadDir(path string) (*Corpus, error) {
 
 	var memory []string
 	var globalRaws []rawComponent
+	var definitionRaws []rawComponent
 	var globalRequestRaws []rawRequest
 	var messageRaws []rawMessage
 	var signalRaws []rawSignal
@@ -247,6 +261,7 @@ func loadDir(path string) (*Corpus, error) {
 	var viewFiles []viewFileWithPath
 	var fieldDiags []ValidationError
 	envReg := newEnvironmentRegistry()
+	ids := newIDIndex()
 
 	for _, p := range yamlPaths {
 		data, err := os.ReadFile(p)
@@ -264,8 +279,12 @@ func loadDir(path string) (*Corpus, error) {
 		}
 		memory = append(memory, rf.Memory...)
 		envReg.add(rf, filepath.Base(p))
+		ids.addFile(data, filepath.Base(p))
 		if len(rf.Components) > 0 {
 			globalRaws = append(globalRaws, rf.Components...)
+		}
+		if len(rf.Definitions) > 0 {
+			definitionRaws = append(definitionRaws, rf.Definitions...)
 		}
 		if len(rf.Requests) > 0 {
 			globalRequestRaws = append(globalRequestRaws, rf.Requests...)
@@ -281,11 +300,23 @@ func loadDir(path string) (*Corpus, error) {
 		}
 	}
 
-	// Build the global registry used for $ref resolution.
-	reg := make(map[string]rawComponent, len(globalRaws))
+	// Build the registry used for $ref resolution: file-root globals and
+	// file-root definitions (SEP-0019) share one namespace. A global wins a
+	// name clash, so adding a definition never changes what an existing $ref
+	// expands to.
+	reg := make(map[string]rawComponent, len(globalRaws)+len(definitionRaws))
 	for _, gc := range globalRaws {
 		if gc.Name != "" {
-			reg[gc.Name] = gc
+			if _, dup := reg[gc.Name]; !dup {
+				reg[gc.Name] = gc
+			}
+		}
+	}
+	for _, dc := range definitionRaws {
+		if dc.Name != "" {
+			if _, dup := reg[dc.Name]; !dup {
+				reg[dc.Name] = dc
+			}
 		}
 	}
 
@@ -298,9 +329,16 @@ func loadDir(path string) (*Corpus, error) {
 	// under several parents yields multiple same-name entries, which would
 	// otherwise look like a collision.
 	ctx.diagnostics = append(ctx.diagnostics, globalNameCollisions(globalRaws)...)
+	ctx.diagnostics = append(ctx.diagnostics, definitionNameCollisions(globalRaws, definitionRaws)...)
+	ctx.diagnostics = append(ctx.diagnostics, ids.diagnostics()...)
 
 	// Flatten global components (hierarchy → compound descendant selectors).
 	globalComps := flattenAll(globalRaws, ctx, 0)
+
+	// Flatten definitions too, so validation and lint see a definition no view
+	// references yet. They are never matched on their own (not in
+	// GlobalComponents); a view receives one only through a $ref.
+	definitionComps := flattenAll(definitionRaws, ctx, 0)
 
 	// Global (file-root) request definitions. Requests are flat — no $ref,
 	// hierarchy, or selector cascade — so they convert directly.
@@ -318,6 +356,7 @@ func loadDir(path string) (*Corpus, error) {
 		var snapshots []Snapshot
 		for _, rs := range vf.Snapshots {
 			snapshots = append(snapshots, Snapshot{
+				ID:    rs.ID,
 				Name:  rs.Name,
 				Notes: rs.Notes,
 				URL:   rs.URL,
@@ -335,6 +374,7 @@ func loadDir(path string) (*Corpus, error) {
 				viewURL = vf.URL
 			}
 			views = append(views, ViewDef{
+				ID:         rv.ID,
 				Name:       rv.Name,
 				Route:      rv.Route,
 				Memory:     rv.Memory,
@@ -357,6 +397,7 @@ func loadDir(path string) (*Corpus, error) {
 	return &Corpus{
 		Memory:           memory,
 		GlobalComponents: globalComps,
+		Definitions:      definitionComps,
 		Views:            views,
 		Requests:         globalRequests,
 		Messages:         toMessageDefs(messageRaws),
@@ -403,6 +444,7 @@ func (r *environmentRegistry) add(rf rawFile, file string) {
 			platform = PlatformWeb
 		}
 		r.envs = append(r.envs, EnvironmentDef{
+			ID:         re.ID,
 			Name:       re.Name,
 			Platform:   platform,
 			AppID:      re.AppID,
@@ -450,7 +492,7 @@ func rawPropsToMatch(rps []rawProperty) []ComponentPropertyDef {
 	}
 	ps := make([]ComponentPropertyDef, len(rps))
 	for i, rp := range rps {
-		ps[i] = ComponentPropertyDef{Name: rp.Name, Extract: rp.Extract.component()}
+		ps[i] = ComponentPropertyDef{ID: rp.ID, Name: rp.Name, Extract: rp.Extract.component()}
 	}
 	return ps
 }
@@ -482,6 +524,7 @@ func toRequestDefs(rrs []rawRequest, ctx *flattenCtx) []RequestDef {
 			continue
 		}
 		out = append(out, RequestDef{
+			ID:           rr.ID,
 			Name:         rr.Name,
 			Route:        rr.Route,
 			Method:       rr.Method,
@@ -511,6 +554,7 @@ func toRequestProperties(rps []rawRequestProperty) []RequestPropertyDef {
 	out := make([]RequestPropertyDef, 0, len(rps))
 	for _, rp := range rps {
 		out = append(out, RequestPropertyDef{
+			ID:      rp.ID,
 			Name:    rp.Name,
 			Extract: rp.Extract.sourced(rp.Source, rp.Field, rp.Pattern),
 		})
@@ -532,7 +576,7 @@ func toSignalDefs(rss []rawSignal) []SignalDef {
 	}
 	out := make([]SignalDef, 0, len(rss))
 	for _, rs := range rss {
-		out = append(out, SignalDef{Name: rs.Name, Ref: rs.Ref, Tags: rs.Tags})
+		out = append(out, SignalDef{ID: rs.ID, Name: rs.Name, Ref: rs.Ref, Tags: rs.Tags})
 	}
 	return out
 }
@@ -544,6 +588,7 @@ func toMessageDefs(rms []rawMessage) []MessageDef {
 	out := make([]MessageDef, 0, len(rms))
 	for _, rm := range rms {
 		md := MessageDef{
+			ID:          rm.ID,
 			Name:        rm.Name,
 			Level:       rm.Level,
 			Message:     rm.Message,
@@ -569,6 +614,7 @@ func toMessageProperties(rps []rawMessageProperty) []MessagePropertyDef {
 	out := make([]MessagePropertyDef, 0, len(rps))
 	for _, rp := range rps {
 		out = append(out, MessagePropertyDef{
+			ID:      rp.ID,
 			Name:    rp.Name,
 			Extract: rp.Extract.sourced(rp.Source, rp.Field, rp.Pattern),
 		})
@@ -583,7 +629,7 @@ func toPayload(rp *rawPayload) *Payload {
 	}
 	p := &Payload{}
 	for _, rf := range rp.Fields {
-		p.Fields = append(p.Fields, Field{Name: rf.Name, Type: rf.Type, Description: rf.Description})
+		p.Fields = append(p.Fields, Field{ID: rf.ID, Name: rf.Name, Type: rf.Type, Description: rf.Description})
 	}
 	return p
 }
@@ -626,6 +672,41 @@ func globalNameCollisions(globals []rawComponent) []ValidationError {
 			Message: fmt.Sprintf("global component name %q is defined %d times with different selectors; only the first applies to a given node",
 				name, a.count),
 		})
+	}
+	return out
+}
+
+// definitionNameCollisions warns when a file-root definition shares a name
+// with another definition (first by path wins) or with a file-root global
+// (the global wins, and stays matched on every view).
+func definitionNameCollisions(globals, defs []rawComponent) []ValidationError {
+	isGlobal := map[string]bool{}
+	for _, g := range globals {
+		isGlobal[g.Name] = true
+	}
+	seen := map[string]bool{}
+	var out []ValidationError
+	for _, d := range defs {
+		if d.Name == "" {
+			continue
+		}
+		switch {
+		case isGlobal[d.Name]:
+			out = append(out, ValidationError{
+				Component: d.Name,
+				Code:      "definition-shadowed-by-global",
+				Severity:  SeverityWarning,
+				Message:   fmt.Sprintf("definition %q has the same name as a global component; $ref resolves to the global, and the definition is unused", d.Name),
+			})
+		case seen[d.Name]:
+			out = append(out, ValidationError{
+				Component: d.Name,
+				Code:      "merge-collision-definition",
+				Severity:  SeverityWarning,
+				Message:   fmt.Sprintf("definition name %q is defined more than once; $ref resolves to the first (by source-file path)", d.Name),
+			})
+		}
+		seen[d.Name] = true
 	}
 	return out
 }
@@ -688,6 +769,7 @@ func flattenAll(rcs []rawComponent, ctx *flattenCtx, originDepth int) []Componen
 // begins, or -1 outside any global; it derives ComponentDef.Origin.
 func flattenOne(rc rawComponent, parentSels []string, ctx *flattenCtx, parentChain []string, refStack []string, originDepth int) []ComponentDef {
 	// Expand $ref: replace the placeholder with a deep copy of the named global.
+	refID := ""
 	if rc.Ref != "" {
 		for _, prev := range refStack {
 			if prev == rc.Ref {
@@ -705,11 +787,12 @@ func flattenOne(rc rawComponent, parentSels []string, ctx *flattenCtx, parentCha
 				Component: rc.Ref,
 				Code:      "ref-unresolved",
 				Severity:  SeverityError,
-				Message:   fmt.Sprintf("$ref %q does not resolve to any global component", rc.Ref),
+				Message:   fmt.Sprintf("$ref %q does not resolve to any global component or definition", rc.Ref),
 			})
 			return nil
 		}
 		refStack = append(refStack, rc.Ref)
+		refID = rc.ID
 		rc = global
 		originDepth = len(parentChain)
 	}
@@ -756,16 +839,19 @@ func flattenOne(rc rawComponent, parentSels []string, ctx *flattenCtx, parentCha
 	}
 
 	result := []ComponentDef{{
-		Name:        rc.Name,
-		Selectors:   mySels,
-		Source:      rc.Source,
-		Memory:      rc.Memory,
-		Tags:        rc.Tags,
-		Watch:       rc.Watch,
-		Privacy:     rc.Privacy,
-		Properties:  rawPropsToMatch(rc.Properties),
-		ParentChain: parentChain, // nil for top-level; omitted from JSON
-		Stability:   rc.Stability,
+		ID:             rc.ID,
+		RefID:          refID,
+		Name:           rc.Name,
+		Selectors:      mySels,
+		LocalSelectors: rawSels,
+		Source:         rc.Source,
+		Memory:         rc.Memory,
+		Tags:           rc.Tags,
+		Watch:          rc.Watch,
+		Privacy:        rc.Privacy,
+		Properties:     rawPropsToMatch(rc.Properties),
+		ParentChain:    parentChain, // nil for top-level; omitted from JSON
+		Stability:      rc.Stability,
 	}}
 	if originDepth >= 0 {
 		result[0].Origin = strings.Join(append(append([]string(nil), parentChain[originDepth:]...), rc.Name), "\x00")

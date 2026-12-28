@@ -1,5 +1,5 @@
 ---
-sep: 0013
+sep: "0013"
 title: Richer node data for extraction — raw_text and interactive state
 author: Joel Webber (@joelgwebber)
 status: Accepted

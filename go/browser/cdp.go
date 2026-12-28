@@ -24,8 +24,31 @@ type CDPConn struct {
 	pending   map[int64]chan cdpResponse
 	subMu     sync.RWMutex
 	subs      map[string][]chan json.RawMessage
+	handlers  map[string][]func(json.RawMessage) // see OnEvent; guarded by subMu
 	closeOnce sync.Once
 	done      chan struct{}
+
+	// metricsMu guards metrics, the device metrics override this session set
+	// through ResizeViewport (nil: none). Chrome drops a session's emulation
+	// when it detaches, so it only lives as long as this connection, and a
+	// full-page screenshot that pins the viewport re-applies it afterwards.
+	metricsMu sync.Mutex
+	metrics   map[string]interface{}
+
+	// targetsMu guards the child-frame bookkeeping (see frames.go): the iframe
+	// targets Chrome has attached to this connection as flattened sessions, and
+	// the sessions whose own auto-attach is already on. Both live as long as the
+	// connection, as Chrome's attachments do.
+	targetsMu    sync.Mutex
+	targets      []*attachedTarget
+	autoAttached map[string]bool
+
+	// human, when set (SetHuman), makes pointer, scroll and typing actions on
+	// this connection human-like.
+	human *Human
+	// frameOpts is how this connection's page extractions treat child frames
+	// (nil: the defaults). See SetFrameOptions.
+	frameOpts *FrameOptions
 }
 
 // DialCDP connects to a Chrome remote debugging address (e.g. "localhost:7892")
@@ -106,12 +129,27 @@ func (c *CDPConn) Close() error {
 	return err
 }
 
+// isClosed reports whether the connection has ended: its read loop returned,
+// because the peer closed the socket, the network dropped, or Close was called.
+// A closed connection never delivers another event or answers a command.
+func (c *CDPConn) isClosed() bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
+}
+
 // ---- CDP protocol internals -------------------------------------------------
 
 type cdpRequest struct {
 	ID     int64       `json:"id"`
 	Method string      `json:"method"`
 	Params interface{} `json:"params,omitempty"`
+	// SessionID addresses a flattened child session (an out-of-process iframe)
+	// instead of the connection's own target.
+	SessionID string `json:"sessionId,omitempty"`
 }
 
 type cdpResponse struct {
@@ -135,11 +173,12 @@ func (c *CDPConn) readLoop() {
 
 		// Unified peek: detect response (has "id") vs event (no "id", has "method").
 		var peek struct {
-			ID     *int64          `json:"id"`
-			Method string          `json:"method"`
-			Params json.RawMessage `json:"params"`
-			Result json.RawMessage `json:"result"`
-			Error  *cdpError       `json:"error"`
+			ID        *int64          `json:"id"`
+			Method    string          `json:"method"`
+			Params    json.RawMessage `json:"params"`
+			Result    json.RawMessage `json:"result"`
+			Error     *cdpError       `json:"error"`
+			SessionID string          `json:"sessionId"`
 		}
 		if err := json.Unmarshal(raw, &peek); err != nil {
 			continue
@@ -157,10 +196,22 @@ func (c *CDPConn) readLoop() {
 				ch <- resp
 			}
 		} else if peek.Method != "" {
+			// Target attach/detach is bookkeeping, applied here rather than through
+			// a subscriber so a burst of iframes can never drop one.
+			c.noteTargetEvent(peek.SessionID, peek.Method, peek.Params)
+			// Subscribers know only the connection's own target: an event from a
+			// child session is about another document and must not reach them.
+			if peek.SessionID != "" {
+				continue
+			}
 			// CDP event — fan out to subscribers.
 			c.subMu.RLock()
 			chs := c.subs[peek.Method]
+			hs := c.handlers[peek.Method]
 			c.subMu.RUnlock()
+			for _, h := range hs {
+				h(peek.Params)
+			}
 			for _, ch := range chs {
 				select {
 				case ch <- peek.Params:
@@ -181,6 +232,21 @@ func (c *CDPConn) Subscribe(method string) <-chan json.RawMessage {
 	c.subs[method] = append(c.subs[method], ch)
 	c.subMu.Unlock()
 	return ch
+}
+
+// OnEvent registers fn to run for every event of method, on the read loop, so no
+// event is dropped however slow the consumer (a Subscribe channel drops events
+// when full). Use it where a missed event is a fault: a paused request that is
+// never released stalls its page. fn must return quickly and must not call this
+// connection: a command's response is delivered by the same loop. Start a
+// goroutine for anything slower.
+func (c *CDPConn) OnEvent(method string, fn func(json.RawMessage)) {
+	c.subMu.Lock()
+	defer c.subMu.Unlock()
+	if c.handlers == nil {
+		c.handlers = make(map[string][]func(json.RawMessage))
+	}
+	c.handlers[method] = append(c.handlers[method], fn)
 }
 
 // Unsubscribe removes ch from the subscribers for method.
@@ -210,6 +276,12 @@ func (c *CDPConn) EnableDomain(ctx context.Context, domain string) error {
 
 // call sends a CDP command and blocks until the response arrives or ctx is cancelled.
 func (c *CDPConn) call(ctx context.Context, method string, params interface{}) (json.RawMessage, error) {
+	return c.callSession(ctx, "", method, params)
+}
+
+// callSession is call addressed to a child session ("" is the connection's own
+// target).
+func (c *CDPConn) callSession(ctx context.Context, session, method string, params interface{}) (json.RawMessage, error) {
 	id := c.nextID.Add(1)
 	ch := make(chan cdpResponse, 1)
 
@@ -217,7 +289,7 @@ func (c *CDPConn) call(ctx context.Context, method string, params interface{}) (
 	c.pending[id] = ch
 	c.pendMu.Unlock()
 
-	req := cdpRequest{ID: id, Method: method, Params: params}
+	req := cdpRequest{ID: id, Method: method, Params: params, SessionID: session}
 	c.writeMu.Lock()
 	err := c.ws.WriteJSON(req)
 	c.writeMu.Unlock()
@@ -254,18 +326,25 @@ type cdpPage struct {
 func (p *cdpPage) URL() string { return p.pageURL }
 
 func (p *cdpPage) RunProbe(ctx context.Context, isLogicalRoot, useScrollOffset bool) (*extract.ProbeResult, error) {
-	// Wrap probe.js in an IIFE that calls computeCompProps with the given args.
-	script := fmt.Sprintf(
-		"(function(){\n%s\nreturn computeCompProps(%v,%v);\n})()",
-		probe.ProbeJS, isLogicalRoot, useScrollOffset,
-	)
-
 	// EvalJSON handles the Runtime.evaluate double-envelope unwrap and JS exception check.
-	value, err := EvalJSON(ctx, p.conn, script)
+	value, err := EvalJSON(ctx, p.conn, probeScript(isLogicalRoot, useScrollOffset, "", 0))
 	if err != nil {
 		return nil, fmt.Errorf("runtime.evaluate probe: %w", err)
 	}
+	return parseProbe(value)
+}
 
+// probeScript wraps probe.js in an IIFE that calls computeCompProps with the
+// given arguments (see probe.js for idPrefix and maxNodes).
+func probeScript(isLogicalRoot, useScrollOffset bool, idPrefix string, maxNodes int) string {
+	prefix, _ := json.Marshal(idPrefix)
+	return fmt.Sprintf(
+		"(function(){\n%s\nreturn computeCompProps(%v,%v,%s,%d);\n})()",
+		probe.ProbeJS, isLogicalRoot, useScrollOffset, prefix, maxNodes,
+	)
+}
+
+func parseProbe(value json.RawMessage) (*extract.ProbeResult, error) {
 	var probeResult extract.ProbeResult
 	if err := json.Unmarshal(value, &probeResult); err != nil {
 		return nil, fmt.Errorf("probe: unmarshal result: %w", err)

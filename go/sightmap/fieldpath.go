@@ -13,7 +13,7 @@ import (
 //
 // This is purely mechanical — it does not validate segment content (an empty
 // segment from "a..b" splits into ["a", "", "b"] rather than erroring) or
-// resolve anything against a JSON document; walkJSONPath does that, and a
+// resolve anything against a JSON document; JSONPath does that, and a
 // caller that needs its own validation (e.g. rejecting an empty segment) does
 // so over the returned slice. An empty field splits to nil (no segments), the
 // same "no path" case a header-source Field or a pattern-only body extraction
