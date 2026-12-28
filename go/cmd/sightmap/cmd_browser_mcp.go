@@ -55,16 +55,16 @@ type mcpCallResult struct {
 }
 
 // mcpAbsentError is the loud, actionable message for a page with no WebMCP
-// surface — the "absent" arm of the native/polyfilled/absent detection. Google
-// Chrome ships native WebMCP off, behind chrome://flags/#enable-webmcp-testing
-// (the WebMCPTesting feature), so the message names that flag; Chrome for
-// Testing has it on by default via the field-trial testing config. A page can
+// surface — the "absent" arm of the native/polyfilled/absent detection. `browser
+// start` launches Chrome with the WebMCP feature on (Google Chrome ships it off;
+// Chrome 159 honours --enable-features=WebMCP and ignores the WebMCPTesting name
+// upstream documents), so a session without it is an attached Chrome, one
+// started with the feature disabled, or a Chrome too old to have it. A page can
 // also register tools via its own script.
 func mcpAbsentError() error {
 	return fmt.Errorf("no WebMCP tools here: document.modelContext is not available on this page.\n" +
-		"  Google Chrome ships native WebMCP off — start the session with:\n" +
-		"    sightmap browser start --chrome-flag=--enable-features=WebMCPTesting\n" +
-		"  (the same switch as chrome://flags/#enable-webmcp-testing).\n" +
+		"  'sightmap browser start' turns native WebMCP on (--enable-features=WebMCP); this browser doesn't have it.\n" +
+		"  An --attach'ed Google Chrome needs chrome://flags/#enable-webmcp-testing, and Chrome before 150 has none.\n" +
 		"  A page can also register tools via its own script; if you expect tools here, confirm it ran.")
 }
 
@@ -147,31 +147,30 @@ func runMCPList(args []string) error {
 
 // ── call ────────────────────────────────────────────────────────────────────
 
-// mcpCallScript resolves a tool by name and invokes it via executeTool(tool,
-// args). It reports absent / not-found (with the available names) / a thrown
-// error distinctly, so the CLI can fail loudly rather than returning a bare {}.
+// mcpCallScript resolves a tool by name and invokes it: through the tool's own
+// execute(args) when it has one (what the WebMCP explainer now specifies), else
+// through document.modelContext.executeTool(tool, args) (what browsers ship). It
+// reports absent / not-found (with the available names) / a thrown error
+// distinctly, so the CLI can fail loudly rather than returning a bare {}.
 func mcpCallScript(name, argsJSON string) string {
 	nameLit, _ := json.Marshal(name) // safe JS string literal
 	return fmt.Sprintf(`(async () => {
   const mc = document.modelContext;
-  if (!mc || typeof mc.getTools !== 'function' || typeof mc.executeTool !== 'function') return { present: false };
+  if (!mc || typeof mc.getTools !== 'function') return { present: false };
   const tools = (await mc.getTools()) || [];
   const name = %s;
   const tool = tools.find(t => t && t.name === name);
   if (!tool) return { present: true, found: false, names: tools.map(t => t && t.name).filter(Boolean) };
   const args = %s;
-  // Native document.modelContext wants arguments as a JSON string and hands the
-  // CallToolResult back as a JSON string; a JS polyfill takes/returns objects. A
-  // built-in method reads as "[native code]", so shape the payload to the surface
-  // (native rejects a bare object with "Failed to parse input arguments").
-  // Sniff BOTH methods: on a framework-patched page (e.g. Angular's Zone.js) one
-  // method can be wrapped in a JS shim that hides "[native code]" while the other
-  // stays native, so treating either as native avoids mis-shaping the payload.
-  const isNative = f => /\[native code\]/.test(Function.prototype.toString.call(f));
-  const nativeSurface = isNative(mc.executeTool) || isNative(mc.getTools);
+  // The surface says which argument shape it takes by how it hands over the
+  // schema: Chrome before 159 gives inputSchema as a JSON string and wants the
+  // arguments as one (refusing an object: "Failed to parse input arguments");
+  // Chrome 159 and polyfills give an object and want an object (159 refuses a
+  // string). Choosing before the call means a tool never runs twice.
+  const input = typeof tool.inputSchema === 'string' ? JSON.stringify(args) : args;
   try {
-    let result = await mc.executeTool(tool, nativeSurface ? JSON.stringify(args) : args);
-    // Normalize the native JSON-string result to an object so the CLI sees one shape.
+    let result = await (typeof tool.execute === 'function' ? tool.execute(input) : mc.executeTool(tool, input));
+    // Normalize a JSON-string result (native surfaces return one) to an object so the CLI sees one shape.
     if (typeof result === 'string') { try { result = JSON.parse(result); } catch (_) {} }
     return { present: true, found: true, result: result };
   } catch (e) {
@@ -251,6 +250,18 @@ func runMCPCall(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), evalTimeout)
 	defer cancel()
 
+	// A native tool is called from the browser's side, as a built-in agent calls
+	// it, so the call outlives a document load the tool causes. A tool the browser
+	// doesn't list (a polyfilled document.modelContext, or a Chrome without the
+	// WebMCP DevTools domain) is called from page script instead.
+	if tools, terr := browser.WebMCPTools(ctx, conn); terr == nil {
+		for _, t := range tools {
+			if t.Name == toolName {
+				return mcpCallNative(ctx, conn, t, argsJSON, *jsonFlag)
+			}
+		}
+	}
+
 	raw, err := browser.EvalJSON(ctx, conn, mcpCallScript(toolName, argsJSON))
 	if err != nil {
 		return err
@@ -282,6 +293,32 @@ func runMCPCall(args []string) error {
 	// printed above.
 	if failed {
 		return fmt.Errorf("mcp call: tool %q reported an error (isError)", toolName)
+	}
+	return nil
+}
+
+// mcpCallNative invokes a native tool through the browser's WebMCP domain and
+// prints its answer like a page-script call's, plus any document the call loaded
+// (to stderr). After a same-origin load the answer is the arrival page's JSON-LD.
+func mcpCallNative(ctx context.Context, conn *browser.CDPConn, tool browser.WebMCPTool, argsJSON string, asJSON bool) error {
+	resp, err := browser.WebMCPInvoke(ctx, conn, tool, json.RawMessage(argsJSON))
+	if err != nil {
+		return fmt.Errorf("mcp call: %w", err)
+	}
+	for _, u := range resp.Navigated {
+		fmt.Fprintf(os.Stderr, "(the call loaded %s)\n", u)
+	}
+	if cerr := resp.Err(); cerr != nil {
+		return fmt.Errorf("mcp call: tool %q failed: %v (args: %s)", tool.Name, cerr, argsJSON)
+	}
+	result := resp.Output
+	if len(result) == 0 {
+		result = json.RawMessage("null")
+	}
+	out, failed := renderCallResult(result, asJSON)
+	fmt.Println(out)
+	if failed {
+		return fmt.Errorf("mcp call: tool %q reported an error (isError)", tool.Name)
 	}
 	return nil
 }
