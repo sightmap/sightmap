@@ -172,3 +172,52 @@ func TestMCPAbsentErrorNamesRealChromeFlag(t *testing.T) {
 		}
 	}
 }
+
+// `mcp list` shows each tool's parameters, in schema order, with optional ones
+// marked; a native surface's schema arrives as a JSON string and reads the same.
+func TestRenderToolLineShowsParameters(t *testing.T) {
+	schema := `{"type":"object","properties":{
+		"query":{"type":"string","description":"Words to search for."},
+		"limit":{"type":"number"},
+		"sort":{"type":"string","enum":["asc","desc"],"description":"Order."},
+		"tags":{"type":"array","items":{"type":"string"}},
+		"note":{"type":["string","null"]}
+	},"required":["query"]}`
+	want := "  find_issues — Search issues.\n" +
+		"      query: string — Words to search for.\n" +
+		"      limit?: number\n" +
+		"      sort?: \"asc\"|\"desc\" — Order.\n" +
+		"      tags?: string[]\n" +
+		"      note?: string|null\n"
+	asString, _ := json.Marshal(schema)
+	for name, raw := range map[string]json.RawMessage{"object": json.RawMessage(schema), "string": asString} {
+		got := renderToolLine(mcpToolInfo{Name: "find_issues", Description: "Search issues.", InputSchema: raw})
+		if got != want {
+			t.Errorf("%s schema:\n got %q\nwant %q", name, got, want)
+		}
+	}
+	if got := renderToolLine(mcpToolInfo{Name: "ping"}); got != "  ping\n" {
+		t.Errorf("no schema: got %q", got)
+	}
+}
+
+// A property schema that is `true`/`false`, or a tuple-form `items`, doesn't
+// stop the listing: the parameter shows (type "any" where unreadable) and the
+// ones after it still list, required ones included.
+func TestSchemaParamsKeepsListingPastUnusualSchemas(t *testing.T) {
+	schema := `{"type":"object","properties":{
+		"anything":true,
+		"never":false,
+		"pair":{"type":"array","items":[{"type":"string"},{"type":"number"}]},
+		"id":{"type":"string","description":"The identifier."}
+	},"required":["id"]}`
+	want := "  open_issue\n" +
+		"      anything?: any\n" +
+		"      never?: any\n" +
+		"      pair?: array\n" +
+		"      id: string — The identifier.\n"
+	got := renderToolLine(mcpToolInfo{Name: "open_issue", InputSchema: json.RawMessage(schema)})
+	if got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
