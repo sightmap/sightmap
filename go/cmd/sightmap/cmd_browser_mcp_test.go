@@ -198,3 +198,24 @@ func TestRenderToolLineShowsParameters(t *testing.T) {
 		t.Errorf("no schema: got %q", got)
 	}
 }
+
+// A property schema that is `true`/`false`, or a tuple-form `items`, doesn't
+// stop the listing: the parameter shows (type "any" where unreadable) and the
+// ones after it still list, required ones included.
+func TestSchemaParamsKeepsListingPastUnusualSchemas(t *testing.T) {
+	schema := `{"type":"object","properties":{
+		"anything":true,
+		"never":false,
+		"pair":{"type":"array","items":[{"type":"string"},{"type":"number"}]},
+		"id":{"type":"string","description":"The identifier."}
+	},"required":["id"]}`
+	want := "  open_issue\n" +
+		"      anything?: any\n" +
+		"      never?: any\n" +
+		"      pair?: array\n" +
+		"      id: string — The identifier.\n"
+	got := renderToolLine(mcpToolInfo{Name: "open_issue", InputSchema: json.RawMessage(schema)})
+	if got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}

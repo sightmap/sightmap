@@ -78,18 +78,23 @@ func schemaParams(raw json.RawMessage) []mcpParam {
 			return params
 		}
 		name, _ := tok.(string)
-		var prop struct {
-			Type        any                `json:"type"`
-			Enum        []any              `json:"enum"`
-			Items       struct{ Type any } `json:"items"`
-			Description string             `json:"description"`
-		}
-		if err := dec.Decode(&prop); err != nil {
+		var rawProp json.RawMessage
+		if err := dec.Decode(&rawProp); err != nil {
 			return params
 		}
+		// A property schema may be `true` or `false`, and `items` a tuple array
+		// (older drafts). Neither fits this struct, so read it best effort: the
+		// parameter still lists, its type "any" where unreadable.
+		var prop struct {
+			Type        any    `json:"type"`
+			Enum        []any  `json:"enum"`
+			Items       any    `json:"items"`
+			Description string `json:"description"`
+		}
+		_ = json.Unmarshal(rawProp, &prop)
 		params = append(params, mcpParam{
 			Name:        name,
-			Type:        paramType(prop.Type, prop.Enum, prop.Items.Type),
+			Type:        paramType(prop.Type, prop.Enum, prop.Items),
 			Required:    slices.Contains(schema.Required, name),
 			Description: prop.Description,
 		})
@@ -112,8 +117,10 @@ func paramType(typ any, enum []any, items any) string {
 	switch t := typ.(type) {
 	case string:
 		if t == "array" {
-			if it, ok := items.(string); ok {
-				return it + "[]"
+			if m, ok := items.(map[string]any); ok {
+				if it, ok := m["type"].(string); ok {
+					return it + "[]"
+				}
 			}
 		}
 		return t
