@@ -221,7 +221,8 @@ predicate, an undeclared property, a predicate on an undeclared `value`, `[a=]`,
 operator, an unterminated quote) and `045-extract-predicates-privacy` (a predicate on a withheld
 property). They are not in this PR: `go/sightmap/spec_conformance_test.go` executes every
 `*-extract-*.fixture`, so they must arrive with the validator that produces these diagnostics, or
-`go test` fails. They are required before this SEP is Accepted.
+`go test` fails. They land with the Go implementation, in a separate PR, and are required before this
+SEP moves to Accepted. Until then the numbers stay reserved and listed here.
 
 ## Alternatives considered
 
@@ -256,26 +257,34 @@ page change with the implementation.
 
 ## Open questions
 
-1. **Backtracking.** A plain segment takes the first candidate even when the rest of the path does
-   not resolve beneath it: `Form.Section.QtyField` omits the property when the first `Section` has
-   no `QtyField`, even if the second does. Should a segment instead take the first candidate whose
-   remaining path resolves **structurally** (nodes exist and predicates hold, not values non-empty)?
-   It turns an intermittent omission into a stable value, and it would make the matcher agree with
-   `ResolveComponentRead`'s selectors, which already find the later match. "Structurally" matters:
-   falling through on an empty value or a privacy-withheld one would silently read a different node,
-   which is worse than omission. It also changes what an existing path resolves to, so it is not
-   covered by "every path valid today means the same thing"; if adopted it should be its own SEP.
-2. **An ambiguity diagnostic.** Should an SDK report `extract-ambiguous` when a single-valued segment
-   had more than one candidate? It points an author at exactly the predicate this SEP adds. It cannot
-   be a validation error, since it depends on the page, and the spec has an evaluating SDK omit an
-   unresolved value without a diagnostic. This SEP defines none; tooling MAY report one.
-3. **More operators.** The component-query grammar also has `!=` and the orderings `>=`, `<=`, `>`
-   and `<`, which this SEP leaves out, so a path predicate cannot yet say what a query can. Adopting
-   them needs a decision on missing properties: a query reads a missing property as empty under
-   `!=`, so `[note!=x]` is true without a `note`, while this SEP makes an absent property fail every
-   predicate. Suffix (`$=`) is in neither grammar. Whatever is added should extend both grammars at
-   once, and SEP-0007's `filter:` (equality and membership only today) should probably adopt the
-   same set, so a corpus keeps a single predicate language.
+None remain open. The three below were raised in review and are settled; they stay numbered so
+references to them hold.
+
+1. **Backtracking. Resolved: out of scope, deferred to its own SEP.** A plain segment takes the
+   first candidate even when the rest of the path does not resolve beneath it: `Form.Section.QtyField`
+   omits the property when the first `Section` has no `QtyField`, even if the second does. A segment
+   could instead take the first candidate whose remaining path resolves **structurally** (nodes
+   exist and predicates hold, not values non-empty). That would turn an intermittent omission into a
+   stable value, and make the matcher agree with `ResolveComponentRead`'s selectors, which already
+   find the later match. "Structurally" matters: falling through on an empty value or a
+   privacy-withheld one would silently read a different node, which is worse than omission. It
+   changes what an existing path resolves to, so it is not covered by "every path valid today means
+   the same thing", and this SEP does not adopt it. A later SEP decides it.
+2. **An ambiguity diagnostic. Resolved: no normative diagnostic.** This SEP defines no
+   `extract-ambiguous`. It cannot be a validation error, since it depends on the page, and the spec
+   has an evaluating SDK omit an unresolved value without a diagnostic. Tooling MAY report one when a
+   single-valued segment had more than one candidate, which points an author at exactly the
+   predicate this SEP adds.
+3. **More operators. Resolved: `=`, `^=` and `*=` for now.** The component-query grammar also has
+   `!=` and the orderings `>=`, `<=`, `>` and `<`, which path predicates leave out. A later SEP
+   adds them in one change that covers component queries, extract paths and SEP-0007's `filter:`
+   (equality and membership only today), so a corpus keeps a single predicate language. That SEP
+   also decides whether a missing property fails `!=`: a query reads a missing property as empty, so
+   `[note!=x]` is true without a `note`, while this SEP makes an absent property fail every
+   predicate. For `=`, `^=` and `*=` the query and this SEP already agree on absent properties.
+   Suffix (`$=`) is in neither grammar.
+
+The conformance fixtures are a plan, not a question: see [Conformance](#conformance).
 
 ## References
 
