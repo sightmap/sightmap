@@ -82,3 +82,17 @@ Suggested order, each its own release:
 2. **Navigation log** in the daemon with `--since`, then sightkick's change to read it. It closes three sightkick yaks and removes the most code.
 3. **Narrow `expect`** to the one wait, with one predicate parser shared with compquery (Joel's condition on 2026-12-22), folding `wait-for` in. It needs sightkick's `--prop` change first, so it goes last.
 4. **Remove `run`** and `get --as` one release after 1.
+
+#### 2027-01-01T21:14:14Z
+
+*poppy-design*
+
+Progress, 2027-01-01, on Joel's go-ahead to remove aggressively (no deprecation period):
+
+- **Part 1**, `browser run` and `get --as` gone: [#641](https://github.com/sightmap/sightmap/pull/641) ([sightmap-8a9f](/sightmap/yaks/8a/sightmap-8a9f.md)).
+- **Part 2**, `expect` one wait over one predicate language, `wait-for` gone: [#642](https://github.com/sightmap/sightmap/pull/642), stacked on #641 ([sightmap-d11f](/sightmap/yaks/d1/sightmap-d11f.md)). The predicates a component must satisfy are written in the query and read by one implementation shared with `get`, `click` and the rest; `[k=""]` now holds for an absent property.
+- **Part 3**, the daemon's navigation log: [#643](https://github.com/sightmap/sightmap/pull/643) ([sightmap-dce2](/sightmap/yaks/dc/sightmap-dce2.md)).
+- **Consumers**: sightkick follows `expect` in [sightkick#87](https://github.com/sightmap/sightkick/pull/87) and reads the log in [#88](https://github.com/sightmap/sightkick/pull/88) (draft, needs the release); potemkin's scripts and skills move in [potemkin#29](https://github.com/fullstorydev/potemkin/pull/29), which works on today's sightmap.
+- Verified together: a sightmap built from #642 + #643 and a sightkick from #87 + #88 pass Tack's whole judge through potemkin's script.
+
+When the PRs merge and 0.45.0 ships, the follow-ups that this obviates can go: [sightmap-d402](/sightmap/yaks/d4/sightmap-d402.md) (`get --as` one field), [sightmap-2298](/sightmap/yaks/22/sightmap-2298.md), [sightmap-33b3](/sightmap/yaks/33/sightmap-33b3.md), [sightmap-0894](/sightmap/yaks/08/sightmap-0894.md). [sightmap-f7ab](/sightmap/yaks/f7/sightmap-f7ab.md) goes with `run`'s help; [sightmap-dbdb](/sightmap/yaks/db/sightmap-dbdb.md) (device gets `get` and the same wait) is the one left that is not started.
