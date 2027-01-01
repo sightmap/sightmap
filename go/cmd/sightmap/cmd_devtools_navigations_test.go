@@ -153,12 +153,17 @@ func TestNavigationsListRealPage(t *testing.T) {
 	}
 	seq = start[1].Seq
 
-	steps := []struct{ script, want string }{
-		{`setTimeout(() => document.getElementById('next').click(), 0); 0`, "loaded /second"},
-		{`history.pushState({}, '', '/pushed'); 0`, "pushed /pushed"},
-		{`history.replaceState({}, '', '/replaced'); 0`, "replaced /replaced"},
-		{`setTimeout(() => history.back(), 0); 0`, "traversed /second"},
-		{`setTimeout(() => location.reload(), 0); 0`, "reloaded /second"},
+	// sameDocument is whether the navigation stayed in the document: the back
+	// after the replaceState is between two entries of one document.
+	steps := []struct {
+		script, want string
+		sameDocument bool
+	}{
+		{`setTimeout(() => document.getElementById('next').click(), 0); 0`, "loaded /second", false},
+		{`history.pushState({}, '', '/pushed'); 0`, "pushed /pushed", true},
+		{`history.replaceState({}, '', '/replaced'); 0`, "replaced /replaced", true},
+		{`setTimeout(() => history.back(), 0); 0`, "traversed /second", true},
+		{`setTimeout(() => location.reload(), 0); 0`, "reloaded /second", false},
 	}
 	for _, st := range steps {
 		s.eval(st.script)
@@ -167,8 +172,8 @@ func TestNavigationsListRealPage(t *testing.T) {
 			t.Fatalf("after %s the log gained %+v, want one entry: %s", st.script, entries, st.want)
 		}
 		e := entries[0]
-		if got := string(e.Kind) + " " + strings.TrimPrefix(e.URL, s.site); got != st.want || e.Tab != s.tab || e.Seq != seq+1 || e.Ts == 0 {
-			t.Errorf("after %s: %+v, want %s", st.script, e, st.want)
+		if got := string(e.Kind) + " " + strings.TrimPrefix(e.URL, s.site); got != st.want || e.Tab != s.tab || e.Seq != seq+1 || e.Ts == 0 || e.SameDocument != st.sameDocument {
+			t.Errorf("after %s: %+v, want %s with sameDocument %v", st.script, e, st.want, st.sameDocument)
 		}
 		seq = e.Seq
 	}
@@ -180,5 +185,20 @@ func TestNavigationsListRealPage(t *testing.T) {
 	}
 	if lines = strings.Split(strings.TrimSpace(list("--limit", "2")), "\n"); len(lines) != 2 || !strings.Contains(lines[0], " traversed ") {
 		t.Errorf("--limit 2 = %q, want the last two entries", lines)
+	}
+
+	// A back to the page before this one brings up another document: the same
+	// traversed, with sameDocument false. --json says so in the field's own words,
+	// for a new document as for the back within one above.
+	s.eval(`setTimeout(() => history.back(), 0); 0`)
+	back := readAfter(seq, 1)
+	if len(back) != 1 || back[0].Kind != browser.NavigationTraversed || back[0].SameDocument || !strings.HasPrefix(back[0].URL, s.site) {
+		t.Errorf("a back across documents = %+v, want traversed with sameDocument false", back)
+	}
+	raw := list("--json", "--after", fmt.Sprint(seq-2))
+	for _, want := range []string{`"kind":"traversed","sameDocument":true`, `"kind":"reloaded","sameDocument":false`, `"kind":"traversed","sameDocument":false`} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("--json = %s, want it to contain %s", raw, want)
+		}
 	}
 }

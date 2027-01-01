@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -68,6 +69,27 @@ func want(t *testing.T, l *navLog, wantEntries ...string) {
 	}
 }
 
+// documents says, for each of the log's entries oldest first, whether it stayed
+// in the tab's document ("s") or made a new one ("d").
+func documents(l *navLog) string {
+	entries, _ := l.read(NavigationFilter{})
+	out := make([]byte, len(entries))
+	for i, e := range entries {
+		out[i] = 'd'
+		if e.SameDocument {
+			out[i] = 's'
+		}
+	}
+	return string(out)
+}
+
+func wantDocuments(t *testing.T, l *navLog, want string) {
+	t.Helper()
+	if got := documents(l); got != want {
+		t.Errorf("same document (s) or new (d) per entry:\n got %s\nwant %s", got, want)
+	}
+}
+
 func doc(url string) navEvent  { return navEvent{url: url, crossDoc: true} }
 func same(url string) navEvent { return navEvent{url: url} }
 
@@ -107,6 +129,10 @@ func TestNavLogClassifiesEachKind(t *testing.T) {
 		"replaced http://a/other",
 		"pushed http://a/other?tab=2",
 	)
+	// Every one of them but a push or a replaceState, or a back or forward
+	// within the document, is a new document: a replaced entry and a traversal
+	// are either, by what the event was.
+	wantDocuments(t, &l, "dsssssdddds")
 }
 
 // Several navigations can happen before the history is read: the log still says
@@ -117,6 +143,7 @@ func TestNavLogBursts(t *testing.T) {
 		ops    func(h *chromeHistory)
 		events []navEvent
 		want   []string
+		docs   string // per entry of want: s for the same document, d for a new one
 	}{
 		{
 			name: "a router pushes twice and replaces in one task",
@@ -127,6 +154,7 @@ func TestNavLogBursts(t *testing.T) {
 			},
 			events: []navEvent{same("http://a/d1"), same("http://a/d2"), same("http://a/d3")},
 			want:   []string{"pushed http://a/d1", "pushed http://a/d2", "replaced http://a/d3"},
+			docs:   "sss",
 		},
 		{
 			name: "a page redirects with replaceState right after it loads",
@@ -136,12 +164,14 @@ func TestNavLogBursts(t *testing.T) {
 			},
 			events: []navEvent{doc("http://a/login"), same("http://a/home")},
 			want:   []string{"loaded http://a/login", "replaced http://a/home"},
+			docs:   "ds",
 		},
 		{
 			name:   "a reload whose page then rewrites its URL",
 			ops:    func(h *chromeHistory) { h.replaceState("http://a/?page=2") },
 			events: []navEvent{doc("http://a/"), same("http://a/?page=2")},
 			want:   []string{"reloaded http://a/", "replaced http://a/?page=2"},
+			docs:   "ds",
 		},
 		{
 			name: "a push, a back and a replaceState",
@@ -152,6 +182,7 @@ func TestNavLogBursts(t *testing.T) {
 			},
 			events: []navEvent{same("http://a/p"), same("http://a/"), same("http://a/?x")},
 			want:   []string{"pushed http://a/p", "traversed http://a/", "replaced http://a/?x"},
+			docs:   "sss",
 		},
 		{
 			// A router saves the scroll position in the page's entry, then pushes.
@@ -159,6 +190,7 @@ func TestNavLogBursts(t *testing.T) {
 			ops:    func(h *chromeHistory) { h.push("http://a/next") },
 			events: []navEvent{same("http://a/"), same("http://a/next")},
 			want:   []string{"replaced http://a/", "pushed http://a/next"},
+			docs:   "ss",
 		},
 		{
 			name: "a replaceState to another URL, then a push",
@@ -168,6 +200,7 @@ func TestNavLogBursts(t *testing.T) {
 			},
 			events: []navEvent{same("http://a/?y=1"), same("http://a/next")},
 			want:   []string{"replaced http://a/?y=1", "pushed http://a/next"},
+			docs:   "ss",
 		},
 		{
 			name: "two replaceStates, then a push",
@@ -177,6 +210,7 @@ func TestNavLogBursts(t *testing.T) {
 			},
 			events: []navEvent{same("http://a/?y=1"), same("http://a/?y=2"), same("http://a/next")},
 			want:   []string{"replaced http://a/?y=1", "replaced http://a/?y=2", "pushed http://a/next"},
+			docs:   "sss",
 		},
 		{
 			name: "a link to the page's own URL, then a link",
@@ -186,6 +220,7 @@ func TestNavLogBursts(t *testing.T) {
 			},
 			events: []navEvent{doc("http://a/"), doc("http://a/second")},
 			want:   []string{"replaced http://a/", "loaded http://a/second"},
+			docs:   "dd",
 		},
 		{
 			name: "a load and a back across documents",
@@ -195,6 +230,42 @@ func TestNavLogBursts(t *testing.T) {
 			},
 			events: []navEvent{doc("http://a/b"), doc("http://a/")},
 			want:   []string{"loaded http://a/b", "traversed http://a/"},
+			docs:   "dd",
+		},
+		{
+			name: "a back between two pushed entries of one document",
+			ops: func(h *chromeHistory) {
+				h.push("http://a/p")
+				h.push("http://a/q")
+				h.goTo(1)
+			},
+			events: []navEvent{same("http://a/p"), same("http://a/q"), same("http://a/p")},
+			want:   []string{"pushed http://a/p", "pushed http://a/q", "traversed http://a/p"},
+			docs:   "sss",
+		},
+		{
+			// The entry the back lands on was made by a pushState, but of a document
+			// the tab has left: what comes up is a new document.
+			name: "a push, a load and a back across documents to the pushed entry",
+			ops: func(h *chromeHistory) {
+				h.push("http://a/p")
+				h.push("http://a/x")
+				h.goTo(1)
+			},
+			events: []navEvent{same("http://a/p"), doc("http://a/x"), doc("http://a/p")},
+			want:   []string{"pushed http://a/p", "loaded http://a/x", "traversed http://a/p"},
+			docs:   "sdd",
+		},
+		{
+			name: "a back across documents, then a replaceState in the document it brought up",
+			ops: func(h *chromeHistory) {
+				h.push("http://a/b")
+				h.goTo(0)
+				h.replaceState("http://a/?r")
+			},
+			events: []navEvent{doc("http://a/b"), doc("http://a/"), same("http://a/?r")},
+			want:   []string{"loaded http://a/b", "traversed http://a/", "replaced http://a/?r"},
+			docs:   "dds",
 		},
 		{
 			name: "a long burst of pushes",
@@ -217,6 +288,7 @@ func TestNavLogBursts(t *testing.T) {
 					}
 				}
 			}),
+			docs: strings.Repeat("s", 30),
 		},
 		{
 			// The history read shows a push the burst's events do not include: the
@@ -225,12 +297,14 @@ func TestNavLogBursts(t *testing.T) {
 			ops:    func(h *chromeHistory) { h.push("http://a/p"); h.push("http://a/q") },
 			events: []navEvent{same("http://a/p")},
 			want:   []string{"pushed http://a/p"},
+			docs:   "s",
 		},
 		{
 			name:   "a replaced page that is ahead of the events",
 			ops:    func(h *chromeHistory) { h.replaceEntry("http://a/x"); h.push("http://a/y") },
 			events: []navEvent{doc("http://a/x")},
 			want:   []string{"loaded http://a/x"},
+			docs:   "d",
 		},
 	}
 	for _, tt := range tests {
@@ -242,6 +316,7 @@ func TestNavLogBursts(t *testing.T) {
 			tt.ops(h)
 			l.observe("t", tt.events, h.view())
 			want(t, &l, slices.Concat([]string{"loaded http://a/"}, tt.want)...)
+			wantDocuments(t, &l, "d"+tt.docs)
 		})
 	}
 }
@@ -293,6 +368,7 @@ func TestNavLogFirstDocumentOfABlankTab(t *testing.T) {
 	h.replaceEntry("http://a/")
 	l.observe("t", []navEvent{doc("http://a/")}, h.view())
 	want(t, &l, "loaded http://a/")
+	wantDocuments(t, &l, "d")
 }
 
 // The page a tab is on when the log attaches is its first entry; a reattach
@@ -313,6 +389,7 @@ func TestNavLogBaseline(t *testing.T) {
 	l.forget("t")
 	l.baseline("t", h.view(), 5)
 	want(t, &l, "loaded http://a/", "loaded http://a/next", "loaded http://a/next")
+	wantDocuments(t, &l, "ddd") // a page found on attaching is logged as loaded, so a new document
 }
 
 // With no history to compare with, a new document is loaded and a
@@ -330,6 +407,8 @@ func TestNavLogHistoryUnreadable(t *testing.T) {
 	h.replaceState("http://a/r")
 	l.observe("t", []navEvent{same("http://a/r")}, h.view())
 	want(t, &l, "loaded http://a/", "pushed http://a/p", "pushed http://a/q", "replaced http://a/r")
+	// Guessed kinds still carry what the events were.
+	wantDocuments(t, &l, "dsss")
 }
 
 func TestNavLogReads(t *testing.T) {
@@ -382,6 +461,57 @@ func TestNavLogReads(t *testing.T) {
 				t.Errorf("drops = %+v, want total 1, %d in window", drops, tt.drops)
 			}
 		})
+	}
+}
+
+// A reader that keeps the last seq it saw and asks for what came after it
+// learns from droppedInWindow whether the ring lost entries it had not read: a
+// dropped entry at or before its cursor is one it has seen, one after it is lost.
+func TestNavLogAfterACursorTheRingPassed(t *testing.T) {
+	l := navLog{max: 3}
+	for i := range 7 { // seqs 1..7; the ring holds 5, 6, 7
+		l.observe("t", []navEvent{{url: fmt.Sprintf("http://a/%d", i), crossDoc: true, ts: int64(i)}}, nil)
+	}
+	l.observe("other", []navEvent{{url: "http://b/", crossDoc: true, ts: 100}}, nil) // seq 8; the ring holds 6, 7, 8
+	cursor := func(n int) *int { return &n }
+	tests := []struct {
+		name         string
+		f            NavigationFilter
+		wantSeqs     []int
+		wantInWindow int
+	}{
+		{"a cursor before the dropped entries", NavigationFilter{After: cursor(0)}, []int{6, 7, 8}, 5},
+		{"a cursor inside them: what it saw is not lost", NavigationFilter{After: cursor(3)}, []int{6, 7, 8}, 2},
+		{"a cursor on the last dropped", NavigationFilter{After: cursor(5)}, []int{6, 7, 8}, 0},
+		{"a cursor on the oldest kept", NavigationFilter{After: cursor(6)}, []int{7, 8}, 0},
+		{"a limit keeps the first after the cursor and still says what was lost", NavigationFilter{After: cursor(3), Limit: 1}, []int{6}, 2},
+		{"one tab's window counts its own entries", NavigationFilter{After: cursor(3), Tab: "t"}, []int{6, 7}, 2},
+		{"a tab that lost nothing", NavigationFilter{After: cursor(0), Tab: "other"}, []int{8}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, drops := l.read(tt.f)
+			if !slices.Equal(seqs(got), tt.wantSeqs) || drops.InWindow != tt.wantInWindow || drops.Total != 5 {
+				t.Errorf("seqs %v, drops %+v; want %v, %d of 5 dropped in the window", seqs(got), drops, tt.wantSeqs, tt.wantInWindow)
+			}
+		})
+	}
+}
+
+// Every entry says whether it stayed in the document, as a field that is there
+// for false too.
+func TestNavigationJSONHasSameDocument(t *testing.T) {
+	for _, tt := range []struct {
+		n    Navigation
+		want string
+	}{
+		{Navigation{Seq: 1, Tab: "T", URL: "http://a/", Kind: NavigationLoaded, Ts: 5}, `{"seq":1,"tab":"T","url":"http://a/","kind":"loaded","sameDocument":false,"ts":5}`},
+		{Navigation{Seq: 2, Tab: "T", URL: "http://a/p", Kind: NavigationTraversed, SameDocument: true, Ts: 6}, `{"seq":2,"tab":"T","url":"http://a/p","kind":"traversed","sameDocument":true,"ts":6}`},
+	} {
+		got, err := json.Marshal(tt.n)
+		if err != nil || string(got) != tt.want {
+			t.Errorf("json = %s, %v; want %s", got, err, tt.want)
+		}
 	}
 }
 

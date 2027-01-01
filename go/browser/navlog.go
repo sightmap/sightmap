@@ -48,6 +48,11 @@ import (
 // the page's own URL then a push, or the push then a replace) the replacement
 // goes first, since pushing the page's own URL again is rare.
 //
+// Whether a navigation stayed in the document is not worked out from the
+// history: each entry's SameDocument is which event reported it, so it is right
+// where the kind is a guess too (a traversal is "traversed" whichever document
+// it brings up, and SameDocument says which).
+//
 // # What CDP cannot tell
 //
 // A link click, a typed URL, a form submit and `browser navigate` all commit a
@@ -99,7 +104,15 @@ type Navigation struct {
 	Tab  string         `json:"tab"`  // the tab's target id
 	URL  string         `json:"url"`  // where the tab's main frame went, fragment included
 	Kind NavigationKind `json:"kind"` // how it got there
-	Ts   int64          `json:"ts"`   // when, in unix milliseconds
+	// SameDocument is true when the navigation stayed in the document the tab
+	// already had (pushState, replaceState, a fragment change, a back or forward
+	// between entries of one document) and false when it created a new one (a
+	// load, a reload, a navigation to the page's own URL, a back or forward that
+	// brings up another document). It is what CDP reported: a main-frame
+	// Page.navigatedWithinDocument is the same document, a Page.frameNavigated a
+	// new one.
+	SameDocument bool  `json:"sameDocument"`
+	Ts           int64 `json:"ts"` // when, in unix milliseconds
 }
 
 // NavigationFilter narrows a Navigations query.
@@ -152,7 +165,7 @@ type navLog struct {
 // append adds an entry. Caller must hold l.mu.
 func (l *navLog) append(tab string, kind NavigationKind, url string, ts int64, crossDoc bool) {
 	l.last++
-	l.entries = append(l.entries, Navigation{Seq: l.last, Tab: tab, URL: url, Kind: kind, Ts: ts})
+	l.entries = append(l.entries, Navigation{Seq: l.last, Tab: tab, URL: url, Kind: kind, SameDocument: !crossDoc, Ts: ts})
 	if crossDoc {
 		if l.docSeq == nil {
 			l.docSeq = map[string]int{}
@@ -204,6 +217,10 @@ func (l *navLog) observe(tab string, events []navEvent, now *historyView) {
 		if kinds != nil {
 			kind = kinds[i]
 		}
+		// The classifier answers one kind per event, in order, and never merges or
+		// reorders them, so the entry's document flag is the event's own: which CDP
+		// event reported it. That holds when the burst cannot be resolved too (the
+		// fallback kind comes from the same event type).
 		l.append(tab, kind, ev.url, ev.ts, ev.crossDoc)
 	}
 	if now != nil {

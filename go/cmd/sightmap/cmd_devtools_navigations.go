@@ -44,7 +44,7 @@ func runNavigationsList(args []string) error {
 	after := fs.Int("after", 0, "Only entries numbered after SEQ, oldest first: pass the last seq seen to read what came since (with --limit, the first N after it)")
 	since := fs.String("since", "", "Only entries since the tab's last document load (navigate)")
 	limit := fs.Int("limit", 0, "Show only the most recent N entries, or with --after the first N after it (0 = all)")
-	asJSON := fs.Bool("json", false, "Print the daemon's answer as one JSON object: entries (seq, tab, url, kind, ts in unix ms), dropped, droppedInWindow")
+	asJSON := fs.Bool("json", false, "Print the daemon's answer as one JSON object: entries (seq, tab, url, kind, sameDocument, ts in unix ms), dropped, droppedInWindow")
 	sightmapDir := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (keys session lookup)")
 	if err := fs.Parse(args); err != nil {
 		return err
