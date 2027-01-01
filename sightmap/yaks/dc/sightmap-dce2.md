@@ -42,3 +42,9 @@ Rewrote classification as burst search (classify in navlog.go): one history read
 *sightmap-navlog*
 
 PR opened: https://github.com/sightmap/sightmap/pull/643 (branch navigation-log). Command: `sightmap navigations list [--tab ID] [--after SEQ] [--since navigate] [--limit N] [--json]`; endpoint /devtools/navigations. go vet + go test ./... pass; Chrome-backed tests pass (-race). Not shorn; left for the parent.
+
+#### 2027-01-01T21:12:51Z
+
+*sightmap-navlog-2*
+
+Added `sameDocument` to every navigation entry (PR #643, pushed on navigation-log): the entry's flag is the CDP event that produced it (navigatedWithinDocument = true, frameNavigated = false), so it survives burst handling and the fallback kinds. Docs, skill + mirror and changeset say what it means. Tests: per-kind and per-burst unit tests, JSON shape, --after/dropped window test, Chrome tests for back across documents, back between pushState entries, and a same-URL link click. Plain output unchanged.
