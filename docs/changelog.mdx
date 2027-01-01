@@ -8,6 +8,16 @@ rss: true
     Add an entry in changelog/entries/, then run: node scripts/build-changelog.mjs
     Docs: changelog/README.md */}
 
+<Update label="sightmap 0.44.0" description="Released December 29, 2026" tags={["cli"]}>
+
+`browser mcp call` calls a native tool from the browser's side, through Chrome's WebMCP DevTools domain, the way a built-in agent does. A tool that loads a new same-origin page now answers with that page's JSON-LD (and the call notes the page it loaded) instead of failing with a destroyed page context; a cross-origin load is reported as an error. Tools of a polyfilled `document.modelContext` are still called from the page. The library gains `browser.WebMCPTools` and `browser.WebMCPInvoke`. `browser start` also turns on Chrome's experimental `WebMCPContinuations`, so a tool can hand its call to the next page with a continuation token where the caller supports it.
+
+WebMCP works in `sightmap browser` out of the box. `browser start` launches Chrome with native WebMCP on (`--enable-features=WebMCP`; Google Chrome ships it off behind a flag), so a page's `document.modelContext` tools are there for `browser mcp` and in-browser agents; `--chrome-flag=--disable-features=WebMCP` turns it off. A `--chrome-flag=--enable-features=…` or `--disable-features=…` of your own now adds to the lists `browser start` passes instead of replacing them (Chrome keeps only the last of each). `browser mcp call` works on current Chrome again: tool arguments take the shape the surface asks for: an object where `inputSchema` is an object (Chrome 159, polyfills), a JSON string where it is a string (earlier Chrome), and a tool object with its own `execute()`, as the WebMCP explainer now specifies, is called through it.
+
+`browser mcp list` shows each tool's parameters under it, one line each (`query: string — description`, `limit?: number` when optional; enums, arrays and type unions in short form), so a call can be written without `--json`. Its hint, the docs and the `sightmap-browser` skill now lead with `mcp call <tool> --param name=value`, keeping `--args '{…}'` for nested values.
+
+</Update>
+
 <Update label="sightmap 0.43.0" description="Released December 22, 2026" tags={["cli"]}>
 
 `sightmap browser get`, `expect` and `watch` read a property of the component _above_ a match:
