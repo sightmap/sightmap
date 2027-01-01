@@ -1,14 +1,13 @@
 ---
 id: sightmap-afb5
 title: 'Narrow the browser surface to primitives: retire run, shrink expect to one wait, record navigations'
-status: hairy
+status: shaving
 type: task
 priority: 2
 created: '2026-12-22T21:52:10Z'
 tags:
 - browser
 - cli
-needs: agent
 ---
 
 sightmap's browser CLI and sightkick's signals both grew a way to script a journey and judge it. Proposal: sightmap keeps live primitives over one session (act, read, shape, record, and one wait), and sightkick owns everything that relates two moments (sequences, timing between events, carried values, judgements). Full write-up: the sightkick farm's dok `sightkick/doks/sightmap-boundary.md`.
@@ -45,3 +44,15 @@ Three decisions, each with my lean:
 1. SGTM. It was only ever in the public repo fairly briefly, and I'm pretty sure no one's used it. We should pull it from the skill as well.
 2. Agreed -- `expect` still seems useful, as we wouldn't want to force polling. We should just ensure that there's a single predicate syntax, preferably with any parser/implementation in one place, and shared as necessary.
 3. Yup, that definitely seems like it pays its freight.
+
+#### 2027-01-01T19:52:41Z
+
+*Joel Webber · kind: move · from: hairy · to: shaving*
+
+moved: hairy -> shaving
+
+#### 2027-01-01T19:52:41Z
+
+*Joel Webber · kind: pickup*
+
+picked up
