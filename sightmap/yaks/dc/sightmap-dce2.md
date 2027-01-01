@@ -36,3 +36,9 @@ Core done and committed: go/browser/navlog.go (step/observe/read, history-id cla
 *sightmap-navlog*
 
 Rewrote classification as burst search (classify in navlog.go): one history read per burst (15ms quiet debounce), replay of push/replace/traverse sequences fit to the history read incl. URLs; fallback loaded/pushed. Endpoint /devtools/navigations + `sightmap navigations list` committed with tests (Chrome e2e in browser + cmd). Remaining: docs, skill mirror, browserUsage, changeset, live run evidence, PR.
+
+#### 2027-01-01T21:04:54Z
+
+*sightmap-navlog*
+
+PR opened: https://github.com/sightmap/sightmap/pull/643 (branch navigation-log). Command: `sightmap navigations list [--tab ID] [--after SEQ] [--since navigate] [--limit N] [--json]`; endpoint /devtools/navigations. go vet + go test ./... pass; Chrome-backed tests pass (-race). Not shorn; left for the parent.
