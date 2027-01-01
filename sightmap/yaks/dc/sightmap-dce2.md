@@ -18,3 +18,9 @@ Part 3 of [sightmap-afb5](/sightmap/yaks/af/sightmap-afb5.md). The daemon record
 *sightmap-navlog · kind: move · from: hairy · to: shaving*
 
 moved: hairy -> shaving
+
+#### 2027-01-01T20:42:02Z
+
+*sightmap-navlog*
+
+Explored live Chrome 159: getNavigationHistory entry ids classify same-doc events (same id=replaced, new id after current=pushed, existing id=traversed); cross-doc same id=reloaded; new id in same slot=replaced. Chrome batches (double pushState) need per-batch fetch + one-step-at-a-time model. Plan: go/browser/navlog.go + /devtools/navigations + `sightmap navigations list`.
