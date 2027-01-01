@@ -60,6 +60,34 @@ func networkFilterFromQuery(q url.Values) (browser.NetworkFilter, error) {
 	return f, nil
 }
 
+// navigationFilterFromQuery reads /devtools/navigations's query parameters: tab,
+// limit (the most recent N entries, or with after the first N after it),
+// after=SEQ (only entries numbered above it), since=navigate (only entries since
+// the tab's last document load) and since_ts=MS (only entries at or after that
+// unix-millisecond time).
+func navigationFilterFromQuery(q url.Values) (browser.NavigationFilter, error) {
+	f := browser.NavigationFilter{
+		Tab:     q.Get("tab"),
+		Limit:   atoiDefault(q.Get("limit"), 0),
+		SinceTs: int64(atoiDefault(q.Get("since_ts"), 0)),
+	}
+	if raw, ok := q["after"]; ok {
+		after, err := strconv.Atoi(raw[0])
+		if err != nil || after < 0 {
+			return f, fmt.Errorf("invalid after %q (want a sequence number)", raw[0])
+		}
+		f.After = &after
+	}
+	switch since := q.Get("since"); since {
+	case "":
+	case "navigate":
+		f.SinceNavigation = true
+	default:
+		return f, fmt.Errorf("invalid since %q (want navigate)", since)
+	}
+	return f, nil
+}
+
 // registerDevtoolsHandlers wires the /devtools/* endpoints onto mux. The
 // collector is supplied via ptr because it is created only after Chrome is
 // ready, whereas handlers must be registered before the server starts serving.
@@ -120,6 +148,20 @@ func registerDevtoolsHandlers(mux *http.ServeMux, ptr *atomic.Pointer[browser.Co
 		}
 		entries, drops := c.Network(f)
 		writeJSON(w, map[string]any{"entries": annotateNetwork(corpusNow(), entries), "dropped": drops.Main, "droppedStatic": drops.Static, "droppedInWindow": drops.InWindow})
+	})
+
+	mux.HandleFunc("/devtools/navigations", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := load(w)
+		if !ok {
+			return
+		}
+		f, err := navigationFilterFromQuery(r.URL.Query())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		entries, drops := c.Navigations(f)
+		writeJSON(w, map[string]any{"entries": entries, "dropped": drops.Total, "droppedInWindow": drops.InWindow})
 	})
 
 	// Persistent script injection. POST registers a script (raw body) and returns

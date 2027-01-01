@@ -143,6 +143,9 @@ type Collector struct {
 	// icpt is the request-interception rule table and its per-tab Fetch state
 	// (intercept.go).
 	icpt interceptState
+
+	// navlog is the log of each tab's main-frame navigations (navlog.go).
+	navlog navLog
 }
 
 // persistentScript is one source registered for auto-injection at the start of
@@ -438,6 +441,7 @@ func (c *Collector) forgetTabLocked(tab string) {
 	delete(c.navCandidates, tab)
 	c.evictions.forget(tab)
 	c.consoleEvictions.forget(tab)
+	c.navlog.forget(tab)
 }
 
 func (c *Collector) attachTab(tabID string) {
@@ -468,7 +472,9 @@ func (c *Collector) attachTab(tabID string) {
 		fmt.Fprintf(os.Stderr, "[collector] tab %s Network.enable: %v\n", tabID, err)
 	}
 	// Page.frameNavigated says when a navigation commits, which is what starts a
-	// page load for --since navigate (see noteNavigation).
+	// page load for --since navigate (see noteNavigation). The navigation log
+	// reads the tab's history first: see watchNavigations.
+	c.watchNavigations(ctx, tabID, conn)
 	if err := conn.EnableDomain(ctx, "Page"); err != nil {
 		fmt.Fprintf(os.Stderr, "[collector] tab %s Page.enable: %v\n", tabID, err)
 	}
