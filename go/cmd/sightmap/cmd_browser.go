@@ -157,6 +157,11 @@ State (component queries against the corpus; use these instead of eval):
 Session utilities:
   clear-storage [--origin URL]   wipe cookies + storage (reset session state)
 
+Logs the session keeps (top-level commands, beside 'console list' and 'network list'):
+  sightmap navigations list [--tab ID] [--after SEQ] [--since navigate] [--json]
+                                               each tab's navigations: loaded, reloaded, pushed (pushState, #fragment),
+                                               replaced (replaceState), traversed (back/forward); --after SEQ reads what came since
+
 Tabs:
   tabs list
   tabs new [URL]

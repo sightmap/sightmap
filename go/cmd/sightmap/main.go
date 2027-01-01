@@ -93,6 +93,8 @@ func main() {
 		err = runConsole(args)
 	case "network":
 		err = runNetwork(args)
+	case "navigations":
+		err = runNavigations(args)
 	case "skills":
 		err = runSkills(args)
 	case "version", "--version", "-v":
@@ -157,6 +159,7 @@ Commands:
   console  get INDEX                                         one console message by index
   network  list [--type T] [--url SUBSTR] [--tab T] [--limit N]  captured network requests
   network  get INDEX [--response-file F] [--request-file F]  one request + body by index
+  navigations list [--tab T] [--after SEQ] [--since navigate] [--limit N] [--json]  how each tab got to each page (loaded, reloaded, pushed, replaced, traversed)
 
   atlas find QUERY [--category C] [--limit N] [--json]      search the community atlas by domain, name, or category
   atlas list [--category C] [--limit N] [--json]            browse the community atlas
