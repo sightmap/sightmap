@@ -30,3 +30,9 @@ Explored live Chrome 159: getNavigationHistory entry ids classify same-doc event
 *sightmap-navlog*
 
 Core done and committed: go/browser/navlog.go (step/observe/read, history-id classification, batch stepping, retry on "Not attached to an active page"), unit tests + Chrome test (TestCollector_NavigationLog_Chrome, 24 steps incl. Navigation API, reload, back/forward, redirect-replaceState, cross-origin, unreachable). Next: /devtools/navigations, CLI `sightmap navigations list`, docs/skill/changeset, PR.
+
+#### 2027-01-01T20:56:38Z
+
+*sightmap-navlog*
+
+Rewrote classification as burst search (classify in navlog.go): one history read per burst (15ms quiet debounce), replay of push/replace/traverse sequences fit to the history read incl. URLs; fallback loaded/pushed. Endpoint /devtools/navigations + `sightmap navigations list` committed with tests (Chrome e2e in browser + cmd). Remaining: docs, skill mirror, browserUsage, changeset, live run evidence, PR.
