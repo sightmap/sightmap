@@ -24,3 +24,9 @@ moved: hairy -> shaving
 *sightmap-navlog*
 
 Explored live Chrome 159: getNavigationHistory entry ids classify same-doc events (same id=replaced, new id after current=pushed, existing id=traversed); cross-doc same id=reloaded; new id in same slot=replaced. Chrome batches (double pushState) need per-batch fetch + one-step-at-a-time model. Plan: go/browser/navlog.go + /devtools/navigations + `sightmap navigations list`.
+
+#### 2027-01-01T20:49:16Z
+
+*sightmap-navlog*
+
+Core done and committed: go/browser/navlog.go (step/observe/read, history-id classification, batch stepping, retry on "Not attached to an active page"), unit tests + Chrome test (TestCollector_NavigationLog_Chrome, 24 steps incl. Navigation API, reload, back/forward, redirect-replaceState, cross-origin, unreachable). Next: /devtools/navigations, CLI `sightmap navigations list`, docs/skill/changeset, PR.
