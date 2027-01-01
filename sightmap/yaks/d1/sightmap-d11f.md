@@ -18,3 +18,15 @@ Part 2 of [sightmap-afb5](/sightmap/yaks/af/sightmap-afb5.md). `expect` becomes:
 *poppy-design · kind: move · from: hairy · to: shaving*
 
 moved: hairy -> shaving
+
+#### 2027-01-01T20:57:58Z
+
+*poppy-design*
+
+PR [#642](https://github.com/sightmap/sightmap/pull/642), stacked on #641.
+
+- `expect` keeps the query, `--count`, `--gone`, `--url`, `--for`, `--not-before`, `--timeout-ms`. Predicates name the corpus's properties, else `text`, `visible`, `focused`, `value` and the box, read by one implementation shared with `get`, `click`, `fill` and the rest.
+- compquery: an absent property reads as empty, so `[k=""]` is the exact negation of `[k!=""]`.
+- Removed with about 850 lines of condition code: `--prop`, `--text`, `--no-text`, `--focused`, `--title`, `--query`, the list checks, and `--request`, `--console`, `--storage`, `--clipboard`; and `wait-for`. Each has its own read (`network list`, `console`, `storage get`, `get clipboard`, `get page`, `get --props style:…`). Computed-style comparison went with them: sightkick has its own.
+- Not done, on purpose: `bounds` still matches a query on the corpus's properties alone, and the library keeps `browser.WaitForURL` and `WaitForSelector` (a Chrome test uses one).
+- Live check on Tack: `expect 'IssueRow[visible=true]' --count '>=3'`, box predicates, and a failure that says what the page has instead.
