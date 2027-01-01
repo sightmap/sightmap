@@ -56,3 +56,29 @@ moved: hairy -> shaving
 *Joel Webber · kind: pickup*
 
 picked up
+
+#### 2027-01-01T20:06:14Z
+
+*pi:e96c9750*
+
+Status, 2027-01-01 (after the decisions of 2026-12-22, all three yes): **decided, nothing built yet.** The three changes are not on `main` or in 0.44.0.
+
+What the code does now:
+
+- `browser run` has no deprecation warning, and `get --as` is intact.
+- `browser expect` still takes every flag the yak drops (`--request`, `--console`, `--storage`, `--clipboard`, `--text`, the list flags, ...), and `wait-for` is a separate command.
+- The daemon keeps no navigation log; sightkick still registers its own history watcher with `inject --persist` and drains it with `eval`.
+- The six yaks that follow the decision (d402, 2298, 33b3, 0894, f7ab, dbdb) are all hairy.
+
+Who would feel each change:
+
+- **`browser run`**: no caller left. potemkin's last users went with the Plumb retirement (potemkin#28), sightkick never calls it, and a search of sites, surveyor, verify, wizard, cli, cookbook, mktg and subtext finds none. What remains is teaching: `go/skills/sightmap-browser/SKILL.md` and its copy in `skills/`, `docs/cli/interaction.mdx`, and the changelog entries.
+- **`expect`**: sightkick's CLI backend uses `--prop`, `--gone`, `--url`, `--for`, `--timeout-ms` and `--not-before`, and `sightkick call --via cli` uses `wait-for --view` and `--component`. Shrinking `expect` means sightkick folds `--prop` into the query first, and `wait-for` needs a home (`--view` and `--load` only if something still uses them).
+- **navigation log**: sightkick reads its own watcher in `internal/signals/backend.go`; once the daemon logs navigations, that script goes and sightkick-fc49, -c2b6 and -5e7a close.
+
+Suggested order, each its own release:
+
+1. **Stop teaching `run`** and add the deprecation warning (the skill and docs first, since the skill ships downstream). Small, nothing depends on it.
+2. **Navigation log** in the daemon with `--since`, then sightkick's change to read it. It closes three sightkick yaks and removes the most code.
+3. **Narrow `expect`** to the one wait, with one predicate parser shared with compquery (Joel's condition on 2026-12-22), folding `wait-for` in. It needs sightkick's `--prop` change first, so it goes last.
+4. **Remove `run`** and `get --as` one release after 1.
