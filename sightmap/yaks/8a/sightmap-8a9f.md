@@ -1,7 +1,7 @@
 ---
 id: sightmap-8a9f
 title: Remove browser run and get --as; the skill and docs stop teaching them
-status: hairy
+status: shaving
 type: task
 priority: 2
 created: '2027-01-01T20:34:22Z'
@@ -12,3 +12,9 @@ tags:
 ---
 
 Part 1 of [sightmap-afb5](/sightmap/yaks/af/sightmap-afb5.md), no deprecation period (Joel, 2027-01-01: nobody uses it). Delete `browser run`, `get --as` and the `$VAR` expansion, the `--since step|run` modes that only exist for run scripts, the run-step tests, the `sightmap-browser` skill's section (both copies), `docs/cli/interaction.mdx`'s section, and any other mention that teaches them. Changelog entries stay (they are history).
+
+#### 2027-01-01T20:35:05Z
+
+*poppy-design · kind: move · from: hairy · to: shaving*
+
+moved: hairy -> shaving
