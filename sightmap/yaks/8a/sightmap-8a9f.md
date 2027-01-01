@@ -18,3 +18,9 @@ Part 1 of [sightmap-afb5](/sightmap/yaks/af/sightmap-afb5.md), no deprecation pe
 *poppy-design · kind: move · from: hairy · to: shaving*
 
 moved: hairy -> shaving
+
+#### 2027-01-01T20:57:58Z
+
+*poppy-design*
+
+PR [#641](https://github.com/sightmap/sightmap/pull/641): `browser run`, `get --as`, `storage get --as` and the run-only `--since` windows removed; skill and docs rewritten; e2e tests call commands one at a time. `go test ./...` and the Chrome-backed suites pass. Shearing when it merges.
