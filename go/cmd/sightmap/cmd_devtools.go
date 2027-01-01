@@ -297,7 +297,7 @@ func runNetworkList(args []string) error {
 	static := fs.Bool("static", false, "Include successful static requests (scripts, styles, images, fonts, ...), hidden by default; a static --type implies it")
 	tab := fs.String("tab", "", "Filter by tab ID")
 	method := fs.String("method", "", "Filter by HTTP method (GET, POST, PATCH, ...)")
-	path := fs.String("path", "", "Filter by URL path, where * matches any run: /api/issues/* (as in `browser expect --request`)")
+	path := fs.String("path", "", "Filter by URL path, where * matches any run: /api/issues/*")
 	since := fs.String("since", "", "Only requests since the tab's last page load (navigate); the buffer is otherwise not cleared on navigation")
 	limit := fs.Int("limit", 0, "Show only the most recent N requests (0 = all)")
 	sightmapDir := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (keys session lookup)")

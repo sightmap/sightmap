@@ -151,25 +151,6 @@ func TestValueProject(t *testing.T) {
 	}
 }
 
-func TestValueExpect(t *testing.T) {
-	st := &pageState{Nodes: []componentState{{Value: "typed", HasValue: true}}}
-	c, err := propCondition("F", "value=typed")
-	if err != nil || !c.ok(st) {
-		t.Errorf("value=typed: %v %v", err, c.observed(st))
-	}
-	c, _ = propCondition("F", "value=other")
-	if c.ok(st) || !strings.Contains(c.observed(st), `"typed"`) {
-		t.Errorf("value=other should fail and say what it saw: %s", c.observed(st))
-	}
-	// A declared value that resolved to nothing must not let the control's value
-	// satisfy the check.
-	declared := &pageState{Nodes: []componentState{{DeclaresValue: true, Value: "typed", HasValue: true}}}
-	c, _ = propCondition("F", "value=typed")
-	if c.ok(declared) {
-		t.Error("value=typed passed against the built-in when the corpus declares value")
-	}
-}
-
 const valueFixture = `<!doctype html><title>t</title><body>
 <input data-component="NameField" type="text" value="initial">
 <textarea data-component="BioField">hello</textarea>
@@ -210,20 +191,20 @@ func TestValueRealPage(t *testing.T) {
 	if got := get("NameField"); got != `{"value":"typed now"}` {
 		t.Errorf("after fill: %s", got)
 	}
-	if _, _, err := s.run(runExpect, "NameField", "--prop", "value=typed now"); err != nil {
+	if _, _, err := s.run(runExpect, "NameField[value=\"typed now\"]"); err != nil {
 		t.Errorf("expect value: %v", err)
 	}
 	// The change lands later: expect waits for it.
 	s.eval(`setTimeout(() => { document.querySelector('textarea').value = '' }, 300); 1`)
 	// `value=` is the "field is empty" check: it holds once the textarea is cleared.
-	if _, _, err := s.run(runExpect, "BioField", "--prop", "value=", "--timeout-ms", "3000"); err != nil {
+	if _, _, err := s.run(runExpect, "BioField[value=\"\"]", "--timeout-ms", "3000"); err != nil {
 		t.Errorf("expect value= after clearing: %v", err)
 	}
-	if _, _, err := s.run(runExpect, "BioField", "--prop", "value!=hello", "--timeout-ms", "3000"); err != nil {
+	if _, _, err := s.run(runExpect, "BioField[value!=hello]", "--timeout-ms", "3000"); err != nil {
 		t.Errorf("expect value!=hello after clearing: %v", err)
 	}
-	_, _, err := s.run(runExpect, "NameField", "--prop", "value=wrong", "--timeout-ms", "500")
-	if err == nil || !strings.Contains(err.Error(), `want NameField value="wrong"; saw value "typed now"`) {
+	_, _, err := s.run(runExpect, "NameField[value=wrong]", "--timeout-ms", "500")
+	if err == nil || !strings.Contains(err.Error(), `want NameField[value=wrong] present; saw 0 matches (1 NameField on the page; value is "typed now")`) {
 		t.Errorf("failure message = %v", err)
 	}
 }

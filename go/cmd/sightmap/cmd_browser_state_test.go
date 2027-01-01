@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -39,146 +38,18 @@ func TestPathMatches(t *testing.T) {
 	}
 }
 
-func TestPropCondition(t *testing.T) {
-	st := &pageState{Nodes: []componentState{
-		{Component: "IssueRow", Props: map[string]string{"group": "status:done", "identifier": "WEB-120"}, Text: "Keyboard navigation"},
-	}}
-	cases := []struct {
-		spec string
-		ok   bool
-	}{
-		{"group=status:done", true},
-		{"group=status:todo", false},
-		{"group^=status:", true},
-		{"group*=done", true},
-		{"group!=status:todo", true},
-		{"group!=status:done", false},
-		// The first operator wins; a later "!=" belongs to the value.
-		{"text=a!=b", false},
-		{"text!=a=b", true},
-		// ...and so does a later ">" or "~": these are text, not numbers.
-		{"text=a > 3", false},
-		{"text*=Keyboard ~ nav", false},
-		{"missing=x", false},
-		{"missing=", true},     // absent
-		{"missing!=", false},   // not present
-		{"identifier!=", true}, // present
-		{"identifier=", false},
-		{"text*=Keyboard", true},
-		{"visible=false", true},
-	}
-	for _, c := range cases {
-		cond, err := propCondition("IssueRow", c.spec)
-		if err != nil {
-			t.Fatalf("%s: %v", c.spec, err)
-		}
-		if got := cond.ok(st); got != c.ok {
-			t.Errorf("%s: ok = %v, want %v (observed %s)", c.spec, got, c.ok, cond.observed(st))
-		}
-	}
-	if _, err := propCondition("IssueRow", "novalue"); err == nil {
-		t.Error("propCondition accepted a spec without an operator")
-	}
-	// No matches never satisfies a property condition.
-	cond, _ := propCondition("IssueRow", "group=status:done")
-	if cond.ok(&pageState{}) {
-		t.Error("a property condition held with no matches")
-	}
-}
-
-func TestListCondition(t *testing.T) {
-	row := func(id string) componentState {
-		return componentState{Component: "InboxRow", Props: map[string]string{"identifier": id}}
-	}
-	project := componentState{Component: "InboxRow", Props: map[string]string{"project": "plant-id-v2"}}
-	st := &pageState{Nodes: []componentState{row("WEB-144"), row("WEB-130"), project, row("WEB-160")}}
-	cases := []struct {
-		kind listKind
-		spec string
-		ok   bool
-	}{
-		{listSeq, "identifier=WEB-144,WEB-130,WEB-160", true},
-		{listSeq, "identifier=WEB-130,WEB-144,WEB-160", false},
-		{listSeq, "identifier=WEB-144,WEB-130", false},
-		{listSet, "identifier=WEB-160,WEB-144,WEB-130", true},
-		{listSet, "identifier=WEB-160,WEB-144", false},
-		{listContains, "identifier=WEB-160,WEB-144", true},
-		{listContains, "identifier=WEB-160,WEB-999", false},
-		{listContains, "identifier=WEB-144,WEB-144", false}, // a repeat must be there twice
-		{listOrder, "identifier=WEB-144,WEB-160", true},
-		{listOrder, "identifier=WEB-160,WEB-144", false},
-		{listSeq, "title=", true}, // no match has a title: the empty list
-		{listSeq, "identifier|project=WEB-144,WEB-130,plant-id-v2,WEB-160", true},
-		{listSeq, "identifier|project=WEB-144,WEB-130,WEB-160", false},
-	}
-	for _, c := range cases {
-		cond, err := listCondition("InboxRow", c.kind, c.spec)
-		if err != nil {
-			t.Fatalf("--%s %s: %v", c.kind, c.spec, err)
-		}
-		if got := cond.ok(st); got != c.ok {
-			t.Errorf("--%s %s: ok = %v, want %v (observed %s)", c.kind, c.spec, got, c.ok, cond.observed(st))
-		}
-	}
-	cond, _ := listCondition("InboxRow", listContains, "identifier=WEB-160,WEB-999")
-	if got := cond.observed(st); !strings.Contains(got, "missing WEB-999") {
-		t.Errorf("observed = %q, want it to name the missing value", got)
-	}
-	if _, err := listCondition("InboxRow", listContains, "identifier="); err == nil {
-		t.Error("--contains with no values: want an error")
-	}
-	if got := splitValues(`a\,b,c`); !reflect.DeepEqual(got, []string{"a,b", "c"}) {
-		t.Errorf("splitValues = %q", got)
-	}
-}
-
-func TestNumericPropCondition(t *testing.T) {
-	st := &pageState{Nodes: []componentState{{
-		Component: "Dialog",
-		Props:     map[string]string{"count": "12", "name": "x"},
-		Box:       &sightmap.Bounds{X: 360, Y: 96, Width: 720, Height: 400},
-	}}}
-	cases := []struct {
-		spec string
-		ok   bool
-	}{
-		{"width=720~2", true},
-		{"width=716~2", false},
-		{"top=96~4", true},
-		{"y=100~4", true},
-		{"left=360~0", true},
-		{"right=1080~0", true},
-		{"bottom>=496", true},
-		{"bottom>496", false},
-		{"height<401", true},
-		{"count>=10", true},
-		{"count<10", false},
-		{"name>=1", false}, // not a number
-		{"name=x", true},   // plain equality still works
-	}
-	for _, c := range cases {
-		cond, err := propCondition("Dialog", c.spec)
-		if err != nil {
-			t.Fatalf("%s: %v", c.spec, err)
-		}
-		if got := cond.ok(st); got != c.ok {
-			t.Errorf("%s: ok = %v, want %v (observed %s)", c.spec, got, c.ok, cond.observed(st))
-		}
-	}
-	// A "~" between non-numbers is text, not a tolerance.
-	for _, spec := range []string{"width=abc~2", "title=Home ~ Work", "path=~/config"} {
-		if _, err := propCondition("Dialog", spec); err != nil {
-			t.Errorf("%s: %v; want a text condition", spec, err)
-		}
-	}
-	if _, err := propCondition("Dialog", "width>=wide"); err == nil {
-		t.Error("width>=wide: want an error")
-	}
-}
-
 func TestExpectThroughout(t *testing.T) {
-	cond, _ := propCondition("InboxRow", "unread=true")
+	// "InboxRow[unread=true]" holds while some row reads unread=true: the state is a
+	// sample's matches, and the condition is that there are some.
+	cond := condition{
+		desc:     "InboxRow[unread=true] present",
+		ok:       func(st *pageState) bool { return len(st.Nodes) > 0 },
+		observed: func(st *pageState) string { return "0 matches" },
+	}
 	state := func(unread string) *pageState {
+		if unread != "true" {
+			return &pageState{}
+		}
 		return &pageState{Nodes: []componentState{{Props: map[string]string{"unread": unread}}}}
 	}
 	n := 0
@@ -198,7 +69,7 @@ func TestExpectThroughout(t *testing.T) {
 		return state("true"), nil
 	}
 	err := expectThroughout(flips, []condition{cond}, time.Second, 5*time.Millisecond)
-	if err == nil || !strings.Contains(err.Error(), "stopped holding") || !strings.Contains(err.Error(), `saw unread "false"`) {
+	if err == nil || !strings.Contains(err.Error(), "stopped holding") || !strings.Contains(err.Error(), `saw 0 matches`) {
 		t.Errorf("a state that changes: err = %v", err)
 	}
 	// A failed read in between is noise, not a failure.
@@ -217,37 +88,6 @@ func TestExpectThroughout(t *testing.T) {
 	broken := func() (*pageState, error) { return nil, errors.New("gone") }
 	if err := expectThroughout(broken, []condition{cond}, 20*time.Millisecond, 5*time.Millisecond); err == nil {
 		t.Error("no successful read: want an error")
-	}
-}
-
-func TestQueryCondition(t *testing.T) {
-	st := &pageState{URL: "http://localhost:5173/my-issues/assigned?peek=WEB-120&latency=0"}
-	cases := []struct {
-		spec string
-		ok   bool
-	}{
-		{"peek=WEB-120", true},
-		{"peek=WEB-130", false},
-		{"peek!=WEB-130", true},
-		{"peek!=WEB-120", false},
-		{"tab=", true},   // absent
-		{"peek=", false}, // present
-		{"peek!=", true}, // present
-		{"tab!=", false},
-		// The first operator wins: peek equal to "WEB-120!=x", which it isn't.
-		{"peek=WEB-120!=x", false},
-	}
-	for _, c := range cases {
-		cond, err := queryCondition(c.spec)
-		if err != nil {
-			t.Fatalf("%s: %v", c.spec, err)
-		}
-		if got := cond.ok(st); got != c.ok {
-			t.Errorf("%s: ok = %v, want %v (observed %s)", c.spec, got, c.ok, cond.observed(st))
-		}
-	}
-	if _, err := queryCondition("peek"); err == nil {
-		t.Error("--query peek: want an error")
 	}
 }
 
@@ -406,41 +246,6 @@ func TestStateClearsValueOfPrivateComponents(t *testing.T) {
 			}
 			if row := watchRow(st.Nodes[0], []string{"value"}); row["value"] != tc.wantValue {
 				t.Fatalf("watch row = %v, want value %q", row, tc.wantValue)
-			}
-		})
-	}
-}
-
-func TestClipboardCondition(t *testing.T) {
-	cases := []struct {
-		name string
-		want string
-		st   pageState
-		ok   bool
-		saw  string
-	}{
-		{"equal", "WEB-1", pageState{Clipboard: "WEB-1", HasClipboard: true}, true, ""},
-		{"different", "WEB-2", pageState{Clipboard: "WEB-1", HasClipboard: true}, false, `clipboard "WEB-1"`},
-		{"a prefix is not equal", "WEB", pageState{Clipboard: "WEB-1", HasClipboard: true}, false, `clipboard "WEB-1"`},
-		{"empty wanted, empty held", "", pageState{HasClipboard: true}, true, ""},
-		{"empty wanted, text held", "", pageState{Clipboard: "x", HasClipboard: true}, false, `clipboard "x"`},
-		// A sample that never read the clipboard must not pass for an empty one.
-		{"empty wanted, not read", "", pageState{}, false, "clipboard not read"},
-		{"text wanted, not read", "WEB-1", pageState{}, false, "clipboard not read"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			c := clipboardCondition(tc.want)
-			if got := c.ok(&tc.st); got != tc.ok {
-				t.Errorf("ok = %v, want %v", got, tc.ok)
-			}
-			if !tc.ok {
-				if got := c.observed(&tc.st); got != tc.saw {
-					t.Errorf("observed = %q, want %q", got, tc.saw)
-				}
-			}
-			if want := fmt.Sprintf("clipboard %q", tc.want); c.desc != want {
-				t.Errorf("desc = %q, want %q", c.desc, want)
 			}
 		})
 	}

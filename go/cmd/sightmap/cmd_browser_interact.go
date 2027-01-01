@@ -1,5 +1,5 @@
 // Browser interaction subcommands: click, fill, hover, keypress, scroll,
-// drag, wait-for, dialog, and tab management.
+// drag, dialog, and tab management.
 package main
 
 import (
@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/sightmap/sightmap/go/browser"
-	"github.com/sightmap/sightmap/go/compquery"
 	"github.com/sightmap/sightmap/go/sightmap"
 )
 
@@ -567,127 +566,6 @@ func runDragRelease(addr, tab, sightmapDir string, settle bool) error {
 	}
 	fmt.Fprintf(os.Stderr, "released the drag at (%d,%d)\n", x, y)
 	return settleAfter(ctx, conn, settle)
-}
-
-// ── wait-for ──────────────────────────────────────────────────────────────────
-
-func runWaitFor(args []string) error {
-	fs := flag.NewFlagSet("wait-for", flag.ContinueOnError)
-	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")
-	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
-	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir (keys session lookup)")
-	urlPattern := fs.String("url", "", "Wait until the page URL contains this substring (not a glob/regex; prefer --view)")
-	selector := fs.String("selector", "", "Wait until a DOM element matching this CSS selector appears")
-	viewName := fs.String("view", "", "Wait until the page URL resolves to this sightmap view")
-	component := fs.String("component", "", "Wait until this component query matches a node (e.g. 'WorkItemDetail')")
-	loadFlag := fs.Bool("load", false, "Wait for the page load event")
-	timeoutMs := fs.Int("timeout-ms", 10000, "Timeout in milliseconds (default 10 000)")
-	if err := parseFlagsInterspersed(fs, args); err != nil {
-		return err
-	}
-
-	n := 0
-	for _, set := range []bool{*urlPattern != "", *selector != "", *viewName != "", *component != "", *loadFlag} {
-		if set {
-			n++
-		}
-	}
-	if n != 1 {
-		return fmt.Errorf("usage: browser wait-for (--url PATTERN | --selector SEL | --view NAME | --component QUERY | --load)")
-	}
-
-	ctx, cancel := context.WithTimeout(
-		context.Background(),
-		time.Duration(*timeoutMs)*time.Millisecond,
-	)
-	defer cancel()
-
-	conn, err := browser.Connect(resolveCDPAddr(*addrFlag, *sightmapDirFlag), *tabFlag)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	var waitErr error
-	var what, done string
-	switch {
-	case *urlPattern != "":
-		what = fmt.Sprintf("url to contain %q", *urlPattern)
-		done = fmt.Sprintf("url now contains %q", *urlPattern)
-		waitErr = browser.WaitForURL(ctx, conn, *urlPattern)
-	case *selector != "":
-		what = fmt.Sprintf("selector %q", *selector)
-		done = fmt.Sprintf("matched selector %q", *selector)
-		waitErr = browser.WaitForSelector(ctx, conn, *selector)
-	case *viewName != "":
-		what = fmt.Sprintf("view %q", *viewName)
-		done = fmt.Sprintf("view %q now matches the page URL", *viewName)
-		waitErr = waitForView(ctx, conn, *sightmapDirFlag, *viewName)
-	case *component != "":
-		what = fmt.Sprintf("component query %q", *component)
-		done = fmt.Sprintf("component query %q now matches", *component)
-		waitErr = waitForComponent(ctx, conn, *sightmapDirFlag, *component)
-	default:
-		what = "page load"
-		done = "page load complete"
-		waitErr = browser.WaitForLoad(ctx, conn)
-	}
-	if waitErr != nil {
-		if errors.Is(waitErr, context.DeadlineExceeded) {
-			return fmt.Errorf("wait-for: timed out after %dms waiting for %s", *timeoutMs, what)
-		}
-		return waitErr
-	}
-	fmt.Fprintln(os.Stderr, done)
-	return nil
-}
-
-// waitForView polls until the current page URL resolves to the view named
-// viewName in the corpus at sightmapDir, or ctx expires. The corpus is loaded
-// once up front (view routes don't change mid-wait); only the URL is re-read.
-func waitForView(ctx context.Context, conn *browser.CDPConn, sightmapDir, viewName string) error {
-	corpus, err := sightmap.Load(sightmapDir)
-	if err != nil {
-		return fmt.Errorf("wait-for --view: load corpus: %w", err)
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-		url, _ := browser.GetURL(ctx, conn)
-		if v := corpus.ViewForURL(url); v != nil && v.Name == viewName {
-			return nil
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-}
-
-// waitForComponent polls until the component query is present on the live page
-// (matches at least one node), or ctx expires. The query syntax is validated up
-// front so a typo fails immediately instead of silently timing out. Each poll
-// re-extracts the live tree (so property-filtered queries like `Row[state="Done"]`
-// are honored). Presence — not single-node resolution — is the right predicate
-// here: a query matching several nodes proves the component is on the page, so
-// it counts as satisfied, whereas `click 'Query'` still needs the strict
-// single-target Resolve.
-func waitForComponent(ctx context.Context, conn *browser.CDPConn, sightmapDir, query string) error {
-	q, err := compquery.ParseQuery(query)
-	if err != nil {
-		return err
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-		if present, err := componentPresent(ctx, conn, sightmapDir, q); err == nil && present {
-			return nil
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
 }
 
 // ── dialog ────────────────────────────────────────────────────────────────────

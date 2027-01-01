@@ -26,6 +26,7 @@
 //	FulfillmentTileButton#1               // pick occurrence 1 (0-based)
 //	Row[state_type!=canceled]             // not canceled, or no state_type at all
 //	Row[note!=""]                         // has a non-empty note
+//	Row[note=""]                          // has no note (absent or empty)
 //	Row[count>=2]                         // numeric: 10 >= 2
 //	Row[due<2026-01-01]                   // not numeric: compared as strings
 //
@@ -38,9 +39,9 @@
 // hex float "0x1p4" that ParseFloat would read). Strings compare in string
 // order (so ISO dates order correctly); `i` lower-cases both sides of a string
 // comparison. A property the component does not carry never satisfies an
-// ordering, nor `=`, `^=` or `*=`. Only `!=` treats it as present but empty:
-// sightmap omits a property whose value is empty, so `[note!=""]` is false for
-// a row without `note` and `[note!=x]` is true for it.
+// ordering, nor `^=` or `*=`, nor `=` with a value. It reads as empty, since
+// sightmap omits a property whose value is empty: `[note=""]` holds for a row
+// without `note`, `[note!=""]` does not, and `[note!=x]` does.
 package compquery
 
 import (
@@ -82,12 +83,12 @@ type Predicate struct {
 // ">" then "=").
 var ops = []string{"^=", "*=", "!=", ">=", "<=", "=", ">", "<"}
 
-// Match reports whether props satisfies the predicate. A missing property
-// matches nothing except `!=`, which reads it as the empty string (sightmap
-// omits a property whose value is empty).
+// Match reports whether props satisfies the predicate. A missing property is an
+// empty one (sightmap omits a property whose value is empty), so it satisfies
+// `!=` and `=""` and nothing else.
 func (pr Predicate) Match(props map[string]string) bool {
 	v, ok := props[pr.Prop]
-	if !ok && pr.Op != "!=" {
+	if !ok && pr.Op != "!=" && !(pr.Op == "=" && pr.Val == "") {
 		return false
 	}
 	a, b := v, pr.Val
@@ -221,7 +222,7 @@ func Resolve(
 }
 
 // Present reports whether q matches at least one node in the tree — the
-// existence predicate behind `wait-for --component`. Unlike Resolve, several
+// existence predicate a wait needs (`browser expect QUERY`). Unlike Resolve, several
 // matches count as present rather than an ambiguity error: multiple matches are
 // proof the component is on the page, which is exactly what a caller waiting for
 // it wants. When q carries an occurrence index (#N), Present holds only once

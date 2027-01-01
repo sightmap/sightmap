@@ -112,7 +112,7 @@ func newE2ESession(t *testing.T, site http.Handler, corpus string) *e2eSession {
 
 // withDaemon gives the session what `browser start` runs beside Chrome: the
 // network and console collector, served on the devtools endpoints that
-// `network` and `expect --request` read through the session file. Call it
+// `network` and `console` read through the session file. Call it
 // before the page makes the requests a test cares about; navigate reloads the
 // tab, so a page that loaded earlier is requested again once the collector is
 // attached.

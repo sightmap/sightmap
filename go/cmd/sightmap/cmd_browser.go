@@ -75,8 +75,6 @@ func runBrowser(args []string) error {
 		return runScroll(args[1:])
 	case "drag":
 		return runDrag(args[1:])
-	case "wait-for", "wait_for":
-		return runWaitFor(args[1:])
 	case "dialog":
 		return runDialog(args[1:])
 	case "screenshot":
@@ -140,7 +138,6 @@ Interaction (component queries like 'IssueRow[identifier=WEB-143]', or IDs from 
                 pointer drag: scrolls SOURCE into view, presses inside it, moves in N steps (default 10), releases
                 --hold stops at the drop point with the button down (expect/get/screenshot see it mid-drag); drag --release drops it (it takes no --steps/--from-offset, --hold no --settle);
                 a plain drag is refused while one is held
-  wait-for    --url PATTERN | --selector SEL | --component QUERY | --view NAME | --load  [--timeout-ms N]
   dialog      accept|dismiss [--text INPUT]
   screenshot  [--out FILE] [--stdout] [--full-page | --component NAME | --selector SEL] [--expand-pct N]
   bounds      QUERY... | --selector SEL | --all   viewport-% bounding boxes (JSON)
@@ -148,13 +145,14 @@ Interaction (component queries like 'IssueRow[identifier=WEB-143]', or IDs from 
 State (component queries against the corpus; use these instead of eval):
   get     QUERY... [--props a,b] [--count]     each match's corpus properties and text as JSON lines; 'page' = url + title
                                                --props Row.group reads a property of the nearest enclosing Row
-  expect  [QUERY] [--prop k=v] [--text S] [--count N|>=N|<=N] [--gone] [--focused] [--url PATH] [--title T] [--timeout-ms N]
-                                               wait until every condition holds (default 5 s); on timeout print what was seen, exit 1
-                                               e.g. expect Toast --text 'Reverted.'   expect 'Row[id=7]' --prop text*=Done
+  expect  [QUERY] [--count N|>=N|<=N] [--gone] [--url PATH] [--for MS | --not-before MS] [--timeout-ms N]
+                                               wait until the query holds (default 5 s); on timeout print what was seen, exit 1
+                                               what must hold goes in the query: expect 'Toast[text*=Reverted]'   expect 'Row[id=7][visible=true]'
+                                               (corpus properties, else text, visible, focused, value and the box: x y left top width height right bottom)
   watch   QUERY... [--props a,b] [--props-for QUERY=a,b] [--for DURATION] [--heartbeat DURATION]
                                                stay attached and print a JSON line for every change in the queries' matches (start,
                                                samples, gaps, end), until SIGINT/SIGTERM or --for: a session's state timeline, not a wait
-  storage get [KEY[.path]] [--session]         the page's localStorage/sessionStorage value (JSON paths read into it); expect --storage KEY=V checks it
+  storage get [KEY[.path]] [--session]         the page's localStorage/sessionStorage value (JSON paths read into it)
 
 Session utilities:
   clear-storage [--origin URL]   wipe cookies + storage (reset session state)
@@ -777,11 +775,11 @@ func runEval(args []string) error {
 func evalHint(script string) string {
 	switch {
 	case evalReadsStyle.MatchString(script):
-		return "hint: `browser get QUERY --props style:color,style:font-weight` reads computed style, and `browser expect QUERY --prop style:color=red` waits for it; colours compare as rgb however they are written"
+		return "hint: `browser get QUERY --props style:color,style:font-weight` reads computed style (colours come back as rgb(...))"
 	case evalReadsStorage.MatchString(script):
-		return "hint: `browser storage get KEY[.json.path] [--session]` reads web storage and `browser expect --storage KEY=VALUE` (or --storage-absent KEY) waits for it"
+		return "hint: `browser storage get KEY[.json.path] [--session]` reads web storage"
 	case evalWaits.MatchString(script):
-		return "hint: to wait for a result use `browser expect QUERY --prop k=v` (or --text, --count, --gone, --url); to let the page finish reacting, add --settle to the action"
+		return "hint: to wait for a result use `browser expect 'Query[prop=v]'` (or --count, --gone, --url); to let the page finish reacting, add --settle to the action"
 	case evalReadsComponent.MatchString(script):
 		return "hint: `browser get 'Name[prop=v]' [--props a,b]` reads a component's corpus properties and text without eval; a value it lacks is a property to add to the corpus"
 	case evalDrivesUI.MatchString(script):

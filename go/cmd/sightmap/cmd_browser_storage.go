@@ -1,6 +1,5 @@
 // Web storage reads: `storage get KEY` prints what the page's localStorage (or
-// sessionStorage) holds, and `expect --storage KEY=VALUE` / `--storage-absent
-// KEY` wait for it, so a check on a saved draft, a persisted display option or a
+// sessionStorage) holds, so a check on a saved draft, a persisted display option or a
 // remembered choice needs no eval. A value that is JSON can be read into with
 // KEY.path (`prefs.sort.order`), the way a request body is.
 package main
@@ -150,58 +149,6 @@ func keyList(keys []string) string {
 		return " (keys: " + strings.Join(keys[:8], ", ") + fmt.Sprintf(", ... %d in all)", len(keys))
 	}
 	return " (keys: " + strings.Join(keys, ", ") + ")"
-}
-
-// storageCondition parses `--storage NAME=VALUE` (or NAME alone, for "has a
-// value") into a condition on the page's storage.
-func storageCondition(spec string) (condition, string, error) {
-	name, want, hasWant := strings.Cut(spec, "=")
-	if name == "" {
-		return condition{}, "", fmt.Errorf("expect: --storage wants KEY=VALUE (or KEY for present), got %q", spec)
-	}
-	desc := "storage " + name
-	if hasWant {
-		desc += "=" + fmt.Sprintf("%q", want)
-	} else {
-		desc += " present"
-	}
-	return condition{
-		desc: desc,
-		ok: func(st *pageState) bool {
-			if st.Storage == nil {
-				return false
-			}
-			v, _, ok := st.Storage.resolve(name)
-			return ok && (!hasWant || v == want)
-		},
-		observed: func(st *pageState) string { return storageObserved(st, name) },
-	}, name, nil
-}
-
-// storageAbsentCondition is `--storage-absent NAME`: nothing is stored under the
-// key, or the JSON path into it does not exist.
-func storageAbsentCondition(name string) (condition, error) {
-	if name == "" {
-		return condition{}, errors.New("expect: --storage-absent wants a KEY")
-	}
-	return condition{
-		desc: "storage " + name + " absent",
-		ok: func(st *pageState) bool {
-			if st.Storage == nil {
-				return false
-			}
-			_, _, ok := st.Storage.resolve(name)
-			return !ok
-		},
-		observed: func(st *pageState) string { return storageObserved(st, name) },
-	}, nil
-}
-
-func storageObserved(st *pageState, name string) string {
-	if st.Storage == nil {
-		return "storage not read"
-	}
-	return st.Storage.describe(name)
 }
 
 // runStorage is `storage get [KEY] [--session]`.

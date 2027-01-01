@@ -186,8 +186,8 @@ Sites using client-side rendering (React/Next.js canvas, lazy hydration) may
 not have their content ready at `loadEventFired`. Homedepot.com's `snapshot`
 already includes `--wait 1`. For other slow pages add `--wait N` seconds.
 A page with **0 interactive nodes** renders `∅` (not `✓`) and `snapshot` exits
-non-zero — that is the blank/still-loading signal; raise `--wait` or use
-`browser wait-for --selector` and re-snap. `capture` refuses to persist such a
+non-zero — that is the blank/still-loading signal; raise `--wait`, or
+re-snap after the page settles (`browser navigate --settle`). `capture` refuses to persist such a
 page as a view's baseline (override with `--force`), and `coverage` counts it as
 a failure.
 

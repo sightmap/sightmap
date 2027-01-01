@@ -59,7 +59,7 @@ views:
 	}
 
 	// Before: no hint, nothing highlighted.
-	ok(runExpect, "Hint", "--prop", "visible=false", "--timeout-ms", "500")
+	ok(runExpect, "Hint[visible=false]", "--timeout-ms", "500")
 
 	stderr := ok(runDrag, "Card", "--to", "Col[col=done]", "--hold")
 	if !strings.Contains(stderr, "holding Card at") {
@@ -67,9 +67,9 @@ views:
 	}
 	// Mid-drag, from separate commands (each its own connection): the hint is
 	// showing and the column under the pointer is the one highlighted.
-	ok(runExpect, "Hint", "--text", "Ordered by priority", "--prop", "visible=true", "--timeout-ms", "2000")
-	ok(runExpect, "Col[col=done]", "--prop", "over=true", "--timeout-ms", "2000")
-	ok(runExpect, "Col[col=todo]", "--prop", "over=false", "--timeout-ms", "2000")
+	ok(runExpect, "Hint[text*=\"Ordered by priority\"][visible=true]", "--timeout-ms", "2000")
+	ok(runExpect, "Col[col=done][over=true]", "--timeout-ms", "2000")
+	ok(runExpect, "Col[col=todo][over=false]", "--timeout-ms", "2000")
 	// It stays held: a second hold is refused, and the state does not decay.
 	if _, _, err := s.run(runDrag, "Card", "--to", "Col[col=todo]", "--hold"); err == nil || !strings.Contains(err.Error(), "already held") {
 		t.Errorf("a second --hold = %v", err)
@@ -78,15 +78,15 @@ views:
 	if _, _, err := s.run(runDrag, "Card", "--to", "Col[col=todo]"); err == nil || !strings.Contains(err.Error(), "a drag is held; release it first") {
 		t.Errorf("a plain drag while held = %v", err)
 	}
-	ok(runExpect, "Hint", "--prop", "visible=true", "--for", "300")
+	ok(runExpect, "Hint[visible=true]", "--for", "300")
 
 	// Release drops it where it was held, and the mid-drag state ends.
 	stderr = ok(runDrag, "--release")
 	if !strings.Contains(stderr, "released the drag at") {
 		t.Errorf("release said %q", stderr)
 	}
-	ok(runExpect, "Hint", "--prop", "visible=false", "--timeout-ms", "2000")
-	ok(runExpect, "Col[col=done]", "--prop", "over=", "--timeout-ms", "2000")
+	ok(runExpect, "Hint[visible=false]", "--timeout-ms", "2000")
+	ok(runExpect, "Col[col=done][over=\"\"]", "--timeout-ms", "2000")
 	if got := s.eval(`document.body.dataset.dropped`); !strings.HasPrefix(got, `"275,`) {
 		t.Errorf("dropped at %s, want the centre of the done column (x 275)", got)
 	}
@@ -105,9 +105,9 @@ views:
 		args []string
 	}{
 		{runDrag, []string{"Card", "--delta-x", "150", "--delta-y", "20", "--hold"}},
-		{runExpect, []string{"Hint", "--prop", "visible=true"}},
+		{runExpect, []string{"Hint[visible=true]"}},
 		{runDrag, []string{"--release"}},
-		{runExpect, []string{"Hint", "--prop", "visible=false"}},
+		{runExpect, []string{"Hint[visible=false]"}},
 	} {
 		if _, stderr, err := s.run(step.fn, step.args...); err != nil {
 			t.Fatalf("%v: %v\n%s", step.args, err, stderr)

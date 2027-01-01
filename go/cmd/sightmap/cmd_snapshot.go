@@ -133,7 +133,7 @@ func runSnapshot(args []string) error {
 	// Render it (above) but exit non-zero so automation doesn't mistake an
 	// unrendered shell for a real observation.
 	if coverage.CountInteractive(res.Root, visible) == 0 {
-		return fmt.Errorf("snapshot: page has 0 interactive nodes — it may be blank or still loading (try 'browser wait-for --selector ...' or check the URL)")
+		return fmt.Errorf("snapshot: page has 0 interactive nodes — it may be blank or still loading (try again after 'browser navigate --settle' or check the URL)")
 	}
 	return nil
 }
