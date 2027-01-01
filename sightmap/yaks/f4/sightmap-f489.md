@@ -1,7 +1,7 @@
 ---
 id: sightmap-f489
 title: 'WebMCP out of the box in sightmap browser: native surface on by default, mcp call on current Chrome'
-status: shaving
+status: shorn
 type: bug
 priority: 2
 created: '2026-12-22T22:49:52Z'
@@ -46,3 +46,15 @@ PR opened: sightmap/sightmap#638 (branch `browser-webmcp`).
 Landed and released. [#638](https://github.com/sightmap/sightmap/pull/638) (native WebMCP on by default, arguments as an object where the schema is an object, `execute()` where the tool has one) and #639 (`mcp list` shows parameters) merged, and the Version Packages PR shipped both as sightmap 0.44.0 (tag `v0.44.0`, GitHub release and npm `@sightmap/sightmap@0.44.0`).
 
 Re-checked on a build of `main` (2026-01-01), against Tack's dev server in Chrome 159 with `browser start --headless`: `mcp list` showed the page's tools with their parameters, `mcp call open_issue --param identifier=WEB-142` returned `Opened WEB-142: ...`, and after it `mcp call read_issue_labels` returned `outcome: done` with the labels, from the tool set the new page registered.
+
+#### 2027-01-01T20:05:59Z
+
+*pi:e96c9750 · kind: move · from: shaving · to: shorn*
+
+moved: shaving -> shorn
+
+#### 2027-01-01T20:05:59Z
+
+*pi:e96c9750 · kind: change · section: fixed*
+
+WebMCP works in `sightmap browser` out of the box: `browser start` turns native WebMCP on, and `browser mcp call` works on current Chrome.
