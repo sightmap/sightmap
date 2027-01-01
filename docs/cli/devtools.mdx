@@ -145,10 +145,10 @@ sightmap navigations list --after 4 --json
 Each line is `[seq] time kind url`; when entries span tabs the tab ID is shown too. `seq` counts the session's entries 1, 2, 3, … across all tabs. With `--json`:
 
 ```json
-{"entries":[{"seq":6,"tab":"59FC325BDF87237FCCEE4EB4BD2D595F","url":"http://127.0.0.1:8765/docs.html","kind":"reloaded","ts":1798837014608}],"dropped":0,"droppedInWindow":0}
+{"entries":[{"seq":11,"tab":"9CE3941179BDA279E4EE1F4030E00607","url":"http://127.0.0.1:18765/docs.html","kind":"traversed","sameDocument":true,"ts":1798837861185},{"seq":14,"tab":"9CE3941179BDA279E4EE1F4030E00607","url":"http://127.0.0.1:18765/docs.html","kind":"traversed","sameDocument":false,"ts":1798837863553}],"dropped":0,"droppedInWindow":0}
 ```
 
-`ts` is unix milliseconds. `droppedInWindow` is how many entries the buffer lost from what the query asked for (after `--after`, for one tab, …): when it is not `0`, the reader was away long enough to miss some.
+`ts` is unix milliseconds. `sameDocument` is `true` when the navigation stayed in the tab's current document (`pushState`, `replaceState`, a `#fragment` change, a back or forward between entries of one document) and `false` when it created a new one (a load, a reload, a navigation to the page's own URL, a back or forward that brings up another document), which is how to tell the two kinds of `traversed` apart. `droppedInWindow` is how many entries the buffer lost from what the query asked for (after `--after`, for one tab, …): when it is not `0`, the reader was away long enough to miss some.
 
 <Note>
 A tab's first entry is the page it was on when the daemon attached to it, as `loaded` (nothing for a blank tab). Chrome's events do not say how a navigation happened, so the log compares the tab's history before and after each one. What that cannot tell apart: a link, a typed URL and a form submit are all `loaded`; a `#fragment` change and `pushState` are both `pushed`; and a navigation to the page's own URL (a click on a link to it, `browser navigate` to it) is `replaced`, because Chrome replaces the entry. Navigations made while the daemon had no connection to a tab (a machine's sleep) are not in the log.

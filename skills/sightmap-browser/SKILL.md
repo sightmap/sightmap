@@ -427,15 +427,18 @@ survives the page's document being replaced (which an injected watcher does not)
 
 | Command | What it does |
 |---------|-------------|
-| `sightmap navigations list [--tab ID] [--after SEQ] [--since navigate] [--limit N] [--json]` | `[seq] time kind url` per navigation. `--after SEQ` reads what came since the last `seq` you saw, skipping none; `--json` is `{entries: [{seq, tab, url, kind, ts}], dropped, droppedInWindow}`. |
+| `sightmap navigations list [--tab ID] [--after SEQ] [--since navigate] [--limit N] [--json]` | `[seq] time kind url` per navigation. `--after SEQ` reads what came since the last `seq` you saw, skipping none; `--json` is `{entries: [{seq, tab, url, kind, sameDocument, ts}], dropped, droppedInWindow}`. |
 
 Kinds: `loaded` (a new document: link, typed URL, form, `browser navigate`, redirect),
 `reloaded`, `pushed` (`pushState`, a `#fragment` change), `replaced` (`replaceState`,
 `location.replace`, or a navigation to the page's own URL), `traversed` (back, forward,
 `history.go`, bfcache). A link, a typed URL and a form submit are all `loaded`; a
 fragment change and `pushState` are both `pushed`. A tab's first entry is the page it
-was on when the daemon attached. `droppedInWindow` above 0 means the buffer (~1000
-entries) lost some of what you asked for.
+was on when the daemon attached. `sameDocument` is true when the navigation stayed in the
+tab's current document (`pushState`, `replaceState`, a fragment change, a back or forward
+between entries of one document) and false when it created a new one (a load, a reload, a
+back or forward that brings up another document), so it tells two kinds of `traversed` apart.
+`droppedInWindow` above 0 means the buffer (~1000 entries) lost some of what you asked for.
 
 ```
 [3] 15:56:53.172 pushed    http://localhost:3000/docs?section=install
