@@ -33,7 +33,7 @@ instead of brittle CSS. To build or maintain the corpus itself, see the
   session a command at a time.
 - **`back` / `forward`**: step through history and settle, then `expect --url`. Not `eval history.back()`.
 - **`browser screenshot`**: visual evidence; clip to one component with `--component`.
-- **`console` / `network`**: debug what the page logged and requested.
+- **`console` / `network` / `navigations`**: debug what the page logged, requested, and navigated to.
 - **`browser eval`** is the last resort, for what no verb covers. Reading a component's
   attributes or text is `get`; waiting for a result is `expect`. If you need an eval to read
   something the app shows, the corpus is missing a property: add it (`sightmap-authoring`).
@@ -419,6 +419,32 @@ drowning the matched ones.
 - To find failures: reproduce, then scan the `[...]` slots in `console list`
   (`--level error`) and `network list`; `network get <index>` pulls the body +
   properties.
+
+## Navigations — how each tab got to each page
+
+The same collector logs every navigation of every tab's main frame, so the log
+survives the page's document being replaced (which an injected watcher does not):
+
+| Command | What it does |
+|---------|-------------|
+| `sightmap navigations list [--tab ID] [--after SEQ] [--since navigate] [--limit N] [--json]` | `[seq] time kind url` per navigation. `--after SEQ` reads what came since the last `seq` you saw, skipping none; `--json` is `{entries: [{seq, tab, url, kind, ts}], dropped, droppedInWindow}`. |
+
+Kinds: `loaded` (a new document: link, typed URL, form, `browser navigate`, redirect),
+`reloaded`, `pushed` (`pushState`, a `#fragment` change), `replaced` (`replaceState`,
+`location.replace`, or a navigation to the page's own URL), `traversed` (back, forward,
+`history.go`, bfcache). A link, a typed URL and a form submit are all `loaded`; a
+fragment change and `pushState` are both `pushed`. A tab's first entry is the page it
+was on when the daemon attached. `droppedInWindow` above 0 means the buffer (~1000
+entries) lost some of what you asked for.
+
+```
+[3] 15:56:53.172 pushed    http://localhost:3000/docs?section=install
+[4] 15:56:53.606 replaced  http://localhost:3000/docs?section=usage
+[5] 15:56:54.053 traversed http://localhost:3000/docs
+```
+
+Use it to check a route change ("did it push, or replace?"), to see a redirect chain, or
+to follow an SPA's URL over a journey without `eval`.
 
 ## Network faults — `browser intercept`
 
