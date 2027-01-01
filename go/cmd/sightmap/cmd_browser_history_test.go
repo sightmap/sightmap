@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const historyFixture = `<!doctype html><title>page</title><body>
@@ -44,7 +45,7 @@ func TestBackForwardRealPage(t *testing.T) {
 		t.Fatalf("back: %v %q", err, stderr)
 	}
 	pathIs("/a")
-	if _, _, err := s.run(runExpect, "Where", "--text", "/a", "--timeout-ms", "2000"); err != nil {
+	if _, _, err := s.run(runExpect, "Where[text*=/a]", "--timeout-ms", "2000"); err != nil {
 		t.Errorf("the page did not re-render after back: %v", err)
 	}
 	// Back again crosses a document boundary and must wait for the new document.
@@ -91,7 +92,7 @@ func TestBackForwardSequence(t *testing.T) {
 		{runExpect, []string{"--url", "/a"}},
 		{runForward, nil},
 		{runExpect, []string{"--url", "/b"}},
-		{runExpect, []string{"Where", "--text", "/b"}},
+		{runExpect, []string{"Where[text*=/b]"}},
 	} {
 		if _, stderr, err := s.run(step.fn, step.args...); err != nil {
 			t.Fatalf("%v: %v\n%s", step.args, err, stderr)
@@ -116,26 +117,26 @@ func TestBackSameURLEntries(t *testing.T) {
 		fmt.Fprint(w, sameURLFixture)
 	})
 	s := newE2ESession(t, site, corpusOf("Mark", "PushSame"))
-	if _, _, err := s.run(runExpect, "Mark", "--text", "first", "--timeout-ms", "2000"); err != nil {
+	if _, _, err := s.run(runExpect, "Mark[text*=first]", "--timeout-ms", "2000"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.run(runClick, "PushSame"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.run(runExpect, "Mark", "--text", "second", "--timeout-ms", "2000"); err != nil {
+	if _, _, err := s.run(runExpect, "Mark[text*=second]", "--timeout-ms", "2000"); err != nil {
 		t.Fatal(err)
 	}
 	// Back to the entry at the same URL: the page's own popstate shows "first".
 	if _, _, err := s.run(runBack); err != nil {
 		t.Fatalf("back: %v", err)
 	}
-	if _, _, err := s.run(runExpect, "Mark", "--text", "first", "--timeout-ms", "1"); err != nil {
+	if _, _, err := s.run(runExpect, "Mark[text*=first]", "--timeout-ms", "1"); err != nil {
 		t.Errorf("back returned before the traversal had arrived: %v", err)
 	}
 	if _, _, err := s.run(runForward); err != nil {
 		t.Fatalf("forward: %v", err)
 	}
-	if _, _, err := s.run(runExpect, "Mark", "--text", "second", "--timeout-ms", "1"); err != nil {
+	if _, _, err := s.run(runExpect, "Mark[text*=second]", "--timeout-ms", "1"); err != nil {
 		t.Errorf("forward returned before the traversal had arrived: %v", err)
 	}
 }
@@ -195,16 +196,30 @@ addEventListener('pageshow', e => { if (e.persisted) document.body.dataset.resto
 	s.withDaemon()
 	s.navigate("/a")
 	s.navigate("/b")
-	expect := func(args ...string) error {
+	// sent says whether the page sent a POST to path since its last load, as the daemon's
+	// window reads it (the write is on the wire a moment after the page loads: wait for it).
+	sent := func(path string, settle time.Duration) bool {
 		t.Helper()
-		_, _, err := s.run(runExpect, append(args, "--timeout-ms", "800")...)
-		return err
+		deadline := time.Now().Add(settle)
+		for {
+			out, _, err := s.run(runNetworkListForTab, "--method", "POST", "--path", path, "--since", "navigate", "--tab", s.tab)
+			if err != nil {
+				t.Fatalf("network list: %v", err)
+			}
+			if strings.Contains(out, "POST http://") {
+				return true
+			}
+			if time.Now().After(deadline) {
+				return false
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
-	if err := expect("--request", "POST /api/b", "--count", "1"); err != nil {
-		t.Fatalf("page b's own request is not in its window: %v", err)
+	if !sent("/api/b", 3*time.Second) {
+		t.Fatal("page b's own request is not in its window")
 	}
-	if err := expect("--request", "POST /api/a", "--count", "0"); err != nil {
-		t.Fatalf("page a's request leaked into page b's window: %v", err)
+	if sent("/api/a", 300*time.Millisecond) {
+		t.Fatal("page a's request leaked into page b's window")
 	}
 
 	if _, _, err := s.run(runBack); err != nil {
@@ -215,11 +230,11 @@ addEventListener('pageshow', e => { if (e.persisted) document.body.dataset.resto
 	}
 	// Restored page a: its window starts at the restore. Page b's request belongs
 	// to the page that was left behind...
-	if err := expect("--request", "POST /api/b", "--count", "0"); err != nil {
-		t.Errorf("after a bfcache back, the page left behind still counts in the window: %v", err)
+	if sent("/api/b", 500*time.Millisecond) {
+		t.Error("after a bfcache back, the page left behind still counts in the window")
 	}
 	// ...and nothing has been sent since the restore.
-	if err := expect("--request", "POST /api/a", "--count", "0"); err != nil {
-		t.Errorf("after a bfcache back, a request from before the restore counts: %v", err)
+	if sent("/api/a", 500*time.Millisecond) {
+		t.Error("after a bfcache back, a request from before the restore counts")
 	}
 }

@@ -66,10 +66,12 @@ func resolveTargetPair(ctx context.Context, conn *browser.CDPConn, sightmapDir, 
 	if err != nil {
 		return nil, nil, err
 	}
-	root, matches, props, err := extractMatchedComponents(ctx, conn, sightmapDir)
+	page, err := extractMatchedPage(ctx, conn, sightmapDir)
 	if err != nil {
 		return nil, nil, err
 	}
+	props := page.propsFor(ctx, conn, qa, qb)
+	root, matches := page.root, page.matches
 	na, err := compquery.Resolve(root, matches, props, qa)
 	if err != nil {
 		return nil, nil, err
@@ -88,32 +90,17 @@ func resolveComponentQuery(ctx context.Context, conn *browser.CDPConn, sightmapD
 	if err != nil {
 		return nil, err
 	}
-	root, matches, props, err := extractMatchedComponents(ctx, conn, sightmapDir)
+	page, err := extractMatchedPage(ctx, conn, sightmapDir)
 	if err != nil {
 		return nil, err
 	}
-	return compquery.Resolve(root, matches, props, q)
-}
-
-// componentPresent reports whether queryStr matches at least one node on the
-// live page. It shares resolveComponentQuery's extract→match→project pipeline
-// but decides presence with compquery.Present instead of the single-node
-// Resolve, so a query that matches several nodes counts as present rather than
-// failing with an ambiguity error. This is what `wait-for --component` needs
-// (presence, not a single target); the interaction commands keep the strict
-// Resolve via resolveComponentQuery.
-func componentPresent(ctx context.Context, conn *browser.CDPConn, sightmapDir string, q *compquery.Query) (bool, error) {
-	root, matches, props, err := extractMatchedComponents(ctx, conn, sightmapDir)
-	if err != nil {
-		return false, err
-	}
-	return compquery.Present(root, matches, props, q), nil
+	return compquery.Resolve(page.root, page.matches, page.propsFor(ctx, conn, q), q)
 }
 
 // extractMatchedComponents pulls the live component tree, applies the corpus at
 // sightmapDir, and projects the matches' resolved properties — the shared front
 // half of every component-query resolution (the interaction commands' strict
-// resolve and wait-for's presence check). It returns everything the compquery
+// resolve). It returns everything the compquery
 // engine consumes: the tree root, the node→match map, and the id-keyed property
 // values.
 func extractMatchedComponents(ctx context.Context, conn *browser.CDPConn, sightmapDir string) (
@@ -127,6 +114,16 @@ func extractMatchedComponents(ctx context.Context, conn *browser.CDPConn, sightm
 		return nil, nil, nil, err
 	}
 	return p.root, p.matches, p.props, nil
+}
+
+// propsFor is queryProps for a live page: it reads which component holds focus when a
+// query asks for `focused`, and only then.
+func (p *matchedPage) propsFor(ctx context.Context, conn *browser.CDPConn, qs ...*compquery.Query) map[string]map[string]string {
+	focusID := ""
+	if builtinsIn(qs...)["focused"] {
+		focusID = readMeta(ctx, conn).FocusID
+	}
+	return p.queryProps(focusID, qs...)
 }
 
 // matchedPage is one extraction of the live page with the corpus applied. It

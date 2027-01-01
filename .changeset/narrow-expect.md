@@ -1,0 +1,7 @@
+---
+"@sightmap/sightmap": minor
+---
+
+`browser expect` is one wait, over one predicate language. What must hold of a component goes in its query (`expect 'Toast[text*=Reverted]'`, `'Hint[visible=true]'`, `'Field[focused=true]'`, `'Board[width>=300]'`, `'Item[note=""]'`), the syntax `click`, `fill`, `get` and every other command already share. Beyond the corpus's properties a predicate can name what the page shows of the component: `text`, `visible`, `focused`, `value` and the box (`x`, `y`, `left`, `top`, `width`, `height`, `right`, `bottom`). A property a component lacks reads as empty, so `[note=""]` now holds for a row without a `note`, as `[note!=""]` does not: `!=` is exactly the negation of `=`. The flags say how many (`--count`), that it is gone (`--gone`), the page path (`--url`), and when (`--for`, `--not-before`, `--timeout-ms`).
+
+Removed: `expect --prop`, `--text`, `--no-text`, `--focused`, `--title`, `--query`, the list conditions (`--seq`, `--set`, `--contains`, `--order`), and the checks on things other than components: `--request` with `--body-has` and `--since`, `--console` with `--console-text`, `--storage`, `--storage-absent` and `--session`, `--clipboard`. Each has a read of its own, judged by the caller (or by a sightkick check): `network list`, `console`, `storage get`, `get clipboard`, `get page`, and `get --props style:…` for computed style. `browser wait-for` is gone too: `expect QUERY` waits for a component and `expect --url` for a page. The `sightmap-browser` skill and the CLI docs say the same.

@@ -213,7 +213,8 @@ func TestPredicateOps(t *testing.T) {
 		{"prefix case folded", p("label", "^=", "del", true), true},
 		{"substring", p("label", "*=", "live", false), true},
 		{"eq number", p("sku", "=", "12345", false), true},
-		{"eq absent", p("missing", "=", "", false), false},
+		{"eq empty holds for absent", p("missing", "=", "", false), true},
+		{"eq value fails for absent", p("missing", "=", "x", false), false},
 		// !=
 		{"ne differs", p("state", "!=", "canceled", false), true},
 		{"ne same", p("state", "!=", "Done", false), false},
@@ -276,8 +277,10 @@ func TestPredicateOps(t *testing.T) {
 		{"absent gt", p("nope", ">", "", false), false},
 		{"absent lt", p("nope", "<", "z", false), false},
 		{"absent lt of empty", p("nope", "<=", "", false), false},
-		// unchanged: an absent property matches none of = ^= *=
-		{"absent eq empty", p("nope", "=", "", false), false},
+		// an absent property is an empty one: `=""` is the exact negation of `!=""`.
+		// It still matches none of = (with a value) ^= *=.
+		{"absent eq empty", p("nope", "=", "", false), true},
+		{"absent ne empty", p("nope", "!=", "", false), false},
 		{"absent prefix empty", p("nope", "^=", "", false), false},
 		{"absent substring empty", p("nope", "*=", "", false), false},
 		{"unknown op", p("state", "~=", "Done", false), false},
@@ -441,7 +444,7 @@ func TestResolve_AmbiguityError(t *testing.T) {
 	}
 }
 
-// TestPresent is the wait-for --component predicate: presence, not single-node
+// TestPresent is the presence predicate a wait needs (`expect QUERY`): presence, not single-node
 // resolution. A query matching several nodes must count as PRESENT (the whole
 // point of waiting for a component is that it has appeared), even though the
 // very same query is an ambiguity ERROR for Resolve, which the interaction
@@ -472,7 +475,7 @@ func TestPresent(t *testing.T) {
 		}
 	}
 
-	// Absent queries are not present (so wait-for keeps polling / times out).
+	// Absent queries are not present (so a wait keeps polling / times out).
 	for _, qs := range []string{
 		"NoSuchComponent",
 		`FulfillmentTileButton[label=Nope]`,

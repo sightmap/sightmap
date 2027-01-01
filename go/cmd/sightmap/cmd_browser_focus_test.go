@@ -56,7 +56,7 @@ func TestFocusAndBlur(t *testing.T) {
 	if got := active(); got != "note" {
 		t.Errorf("after focus Note: active element = %q, want note", got)
 	}
-	if _, stderr, err := s.run(runExpect, "Note", "--focused", "--timeout-ms", "2000"); err != nil {
+	if _, stderr, err := s.run(runExpect, "Note[focused=true]", "--timeout-ms", "2000"); err != nil {
 		t.Errorf("expect Note --focused after focus: %v\n%s", err, stderr)
 	}
 

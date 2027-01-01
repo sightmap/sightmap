@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const clipboardFixture = `<!doctype html><title>t</title><body>
@@ -19,29 +20,36 @@ func TestClipboardRealPage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The copy lands after the check starts: expect waits for it.
-	click("CopyLink")
-	if _, _, err := s.run(runExpect, "--clipboard", "https://app.test/issue/WEB-1", "--timeout-ms", "3000"); err != nil {
-		t.Errorf("expect --clipboard: %v", err)
-	}
+	// `get clipboard` reads the machine's clipboard, so what a Copy button put there.
 	click("CopyId")
 	out, _, err := s.run(runGet, "clipboard")
 	if err != nil || strings.TrimSpace(out) != `{"text":"WEB-1"}` {
 		t.Errorf("get clipboard = %q, %v", out, err)
 	}
-	// A wrong text fails with what the clipboard held.
-	_, _, err = s.run(runExpect, "--clipboard", "WEB-2", "--timeout-ms", "300")
-	if err == nil || !strings.Contains(err.Error(), `want clipboard "WEB-2"; saw clipboard "WEB-1"`) {
-		t.Errorf("failure = %v", err)
+	// The copy of the other button lands after the click returns.
+	click("CopyLink")
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		out, _, err = s.run(runGet, "clipboard")
+		if err == nil && strings.TrimSpace(out) == `{"text":"https://app.test/issue/WEB-1"}` {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("get clipboard never showed the copied link: %q, %v", out, err)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
-	// An empty clipboard is a check of its own.
+	// An empty clipboard reads as empty text.
 	click("Clear")
-	if _, _, err := s.run(runExpect, "--clipboard", "", "--timeout-ms", "2000"); err != nil {
-		t.Errorf("empty clipboard: %v", err)
-	}
-	// It combines with other conditions.
-	click("CopyId")
-	if _, _, err := s.run(runExpect, "CopyId", "--text", "Copy ID", "--clipboard", "WEB-1"); err != nil {
-		t.Errorf("expect with --text and --clipboard: %v", err)
+	deadline = time.Now().Add(2 * time.Second)
+	for {
+		out, _, err = s.run(runGet, "clipboard")
+		if err == nil && strings.TrimSpace(out) == `{"text":""}` {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("get clipboard never read empty: %q, %v", out, err)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }

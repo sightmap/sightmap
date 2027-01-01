@@ -19,9 +19,9 @@ instead of brittle CSS. To build or maintain the corpus itself, see the
 - **observe:** `snapshot` for the whole page as a component tree (start here);
   `browser get QUERY` for one component's corpus properties as JSON.
 - **act:** `click`/`fill`/`hover`/`drag` by query, `keys` for key sequences and typing.
-- **check:** `browser expect QUERY --prop k=v` (or `--text`, `--count`, `--gone`,
-  `--url`, `--title`, `--clipboard`) waits until the page agrees and fails with what it saw. It is the
-  wait and the assertion: no `sleep`, no polling. With nothing specific to check, add
+- **check:** `browser expect 'Query[prop=v]'` (or `--count`, `--gone`, `--url`) waits until the
+  page agrees and fails with what it saw. It is the wait and the assertion: no `sleep`, no
+  polling. What must hold of a component is written in its query. With nothing specific to check, add
   `--settle` to the action (`navigate`, `back`, `forward`, `click`, `fill`, `keys`, `drag`): it returns once the
   DOM has been quiet for 300 ms with no fetch in flight.
 - **`--human`** (with `--seed N` to repeat a run) on `click`, `hover`, `fill`, `keys`, `keypress` and
@@ -42,7 +42,7 @@ instead of brittle CSS. To build or maintain the corpus itself, see the
 ```bash
 sightmap browser navigate "$URL/team/WEB/active" --settle   # act, then let the page finish loading
 sightmap browser keys s 3                                   # act: status picker, 3rd option
-sightmap browser expect 'IssueRow[identifier=WEB-120]' --prop group='status:in progress'
+sightmap browser expect 'IssueRow[identifier=WEB-120][group="status:in progress"]'
 sightmap browser get IssueRow --props identifier,group      # observe: every row, one JSON line each
 ```
 
@@ -126,7 +126,7 @@ process) and nested at any depth — and hangs each frame's tree under its
 
 - **Ids carry a frame prefix.** The top document's ids are bare (`42`); the Nth
   frame's are `N_…` (`2_26`). Click, fill, hover, drag, keypress, scroll, `bounds`,
-  `wait-for` and `screenshot --component` all take them like any other id, and
+  and `screenshot --component` all take them like any other id, and
   find the right frame. Bounds are in top-page coordinates, and a click's point
   is worked out from the live layout right before it is sent, so it lands after
   a scroll. A click refuses (`covered by another element`) when something in the
@@ -158,7 +158,7 @@ its text; under `block` nothing resolves.
 
 If the page has **0 interactive nodes**, coverage renders `∅` (not `✓`) and
 `snapshot` exits non-zero — the page is blank or still loading. Wait for it with
-`browser wait-for --selector ...` (or `--wait N`) and re-snap before acting.
+`browser expect 'SomeComponent'` (or `navigate --settle`) and re-snap before acting.
 
 ## Interaction (by ID or component query)
 
@@ -180,9 +180,8 @@ probe ID from snapshot output **or** a component query (see below):
 | `sightmap browser click --x N --y N` | Click raw coordinates (escape hatch; layout-fragile) |
 | `sightmap browser drag <src> --to <target> [--to-position above\|below\|center]` | Pointer-drag one component onto another (see [Dragging](#dragging)) |
 | `sightmap browser drag <src> --delta-x N --delta-y N` | Pointer-drag a component by a pixel offset |
-| `sightmap browser wait-for --view <Name>` | Wait until the URL resolves to a sightmap view (the step boundary after a navigating action) |
-| `sightmap browser wait-for --component '<Query>'` | Wait until a component query matches a node |
-| `sightmap browser wait-for --selector "[data-loaded]"` | Wait until a CSS selector matches (also `--url SUBSTRING` (plain substring, not glob), `--load`) |
+| `sightmap browser expect --url '/route/*'` | Wait until the page path matches (the step boundary after a navigating action) |
+| `sightmap browser expect '<Query>'` | Wait until a component query matches a node |
 | `sightmap browser tabs list` | List open tabs |
 
 ### Keyboard
@@ -244,8 +243,8 @@ sightmap browser drag 'IssueCard[identifier="WEB-143"]' \
   drops it there (it takes no `--steps`, and `--hold` no `--settle`). No other `drag` runs while one is
   held. Not for a frame of another process; a reload ends it.
 - It drives the pointer only: native HTML5 drag-and-drop (`draggable` + `dragstart`) is not
-  started by it. Confirm the result with `expect` (e.g. `expect 'IssueCard[identifier=WEB-143]'
-  --prop group='status:in progress'`); `drag` reports only that the gesture was sent.
+  started by it. Confirm the result with `expect` (e.g. `expect 'IssueCard[identifier=WEB-143][group="status:in progress"]'`);
+  `drag` reports only that the gesture was sent.
 
 ### Component queries (CSS-shaped, over sightmap components + extracted properties)
 
@@ -286,96 +285,62 @@ so nothing goes stale. Prefer queries on dynamic pages.
 
 ## Reading and checking state: `get` and `expect`
 
-Both take a component query and answer from the corpus: a component's **properties** are
-the ones its corpus entry extracts, plus built-ins: `text` (rendered text), `visible`,
-`focused` (keyboard focus is in it) and `value` (a form control's live value; a
-select reads its selected option's text; a wrapper
-reads its first control; nothing under `privacy: mask|block`, or for a password input;
-a corpus `value` property, even one that resolves to nothing, takes the name) and `style:CSS-PROPERTY` (computed style). Each match prints as one JSON line.
+Both take a component query and answer from the corpus. A component's **properties** are the
+ones its corpus entry extracts, plus built-ins: `text` (rendered text), `visible`, `focused`
+(keyboard focus is in it), `value` (a form control's live value; a select reads its selected
+option's text; a wrapper reads its first control; nothing under `privacy: mask|block`, or for a
+password input; a corpus `value` property, even one that resolves to nothing, takes the name),
+the box in viewport CSS pixels (`left`/`x`, `top`/`y`, `width`, `height`, `right`, `bottom`) and
+`style:CSS-PROPERTY` (computed style, read by `get`). A property the corpus defines wins over a
+built-in of the same name. Each match of `get` prints as one JSON line.
 
 ```bash
 sightmap browser get 'IssueRow[identifier=WEB-143]'        # {"component":"IssueRow","group":"status:todo","identifier":"WEB-143","text":"…"}
 sightmap browser get IssueRow --props identifier,group     # every IssueRow, two fields each
 sightmap browser get IssueRow --count                      # 76
 sightmap browser get page                                  # {"title":"Web › Active · Tracker","url":"…"}
-
-sightmap browser expect Toast --text 'Reverted.'           # waits up to 5 s (--timeout-ms)
-sightmap browser expect PropertyPicker --gone
-sightmap browser expect 'IssueRow[identifier=WEB-120]' --prop group=status:done --prop focused=true
-sightmap browser expect IssueRow --count '>=1'
-sightmap browser expect InboxRow --seq identifier=WEB-144,WEB-130,WEB-160   # the whole list, in order
-sightmap browser expect IssueRow --contains identifier=WEB-130,WEB-144     # these are among the rows
-sightmap browser expect --url '/team/WEB/triage/*' --title 'Triage · Tracker'
-sightmap browser expect --query peek=WEB-120                # one query parameter; peek= means absent
-sightmap browser expect Toast --no-text Error              # no match's text contains it
-sightmap browser expect NameField --prop value='Ada'          # what was typed
+sightmap browser get Card --props style:color,Row.group    # computed style; a property of the enclosing Row
 ```
 
-- `expect` holds when **every** condition holds for **every** match (a property condition
-  needs at least one match). With only a query it waits for the component to appear. On
-  timeout it exits 1 and prints each failed condition with what it saw, e.g. `want
-  IssueRow[identifier=WEB-130] group="status:done"; saw group "status:todo"`.
-- List conditions compare one property across the matches, in document order: `--seq`
-  (exactly this list), `--set` (exactly these, any order), `--contains` (each is there) and
-  `--order` (these, in this order, others between). Prefer `--contains`/`--order` when a rule
-  names a few rows, so unrelated rows don't break the check. `\,` is a literal comma. For a list
-  that mixes kinds of rows, name alternatives: `--seq 'identifier|project=WEB-144,plant-id-v2'`
-  takes each match's first.
-- Every match also has a box, in viewport CSS pixels: `left` (`x`), `top` (`y`), `width`,
-  `height`, `right`, `bottom`. Numeric forms compare any number: `--prop width=720~2` (within
-  2), `--prop top>=90`, `--prop 'height<60'`. So a layout rule is `expect 'Dialog[name=x]'
-  --prop width=720~2 --prop top=96~4`, not an eval of `getBoundingClientRect`.
-- Time: `--for 800` says the conditions hold now and keep holding for 800 ms (a row that must
-  stay, a state that must not change yet); `--not-before 800 --timeout-ms 2000` says they must
-  not hold before 800 ms and must by 2 s (a delay), both counted from the step's start. So
-  "selected but still unread, read about a second later" is `keys j`, `expect R --prop
-  unread=true --for 600`, `expect R --prop unread=false --timeout-ms 1500`.
-- **Computed style**: `get Q --props style:color,style:font-weight`, `expect Q --prop style:opacity=0.5`.
-  Colours compare as colours (`red`, `#f00` and `rgb(255 0 0)` are equal), `bold` is `700`, a px
-  length is a number (`style:font-size>=14`). `style:--accent` reads a custom property.
-  List conditions (`--seq` and friends) compare `style:` fields as the raw text the page
-  reports; only `--prop` compares by meaning.
-- **Web storage**: `storage get KEY [--session]` (no KEY lists the keys); `expect --storage KEY=VALUE`,
-  `--storage-absent KEY`, `--session` for sessionStorage. `KEY.path` reads into a JSON value
-  (`--storage prefs.sort.order=desc`).
-- **Requests** (what the page sent): `expect --request 'PATCH /api/issues/*' [--body-has status=done]
-  [--count N] [--since navigate|start]`. `*` globs the path; the body (JSON or form) is
-  checked by key (`a.b` nested, `KEY` alone for present). `--count 1` passes as soon as one
-  matches, so "exactly one write" is that, then the same with `--for 500` (it must keep holding);
-  `--count 0 --for 500` is "nothing was sent". The window defaults to since the page load;
-  `--since start` is from this command. To list instead:
-  `sightmap network list --method POST --path '/api/*' --since navigate`.
-- **Console**: `expect --console error --count 0` is "no console errors since the page load";
-  `--console warn --console-text deprecated --count 1` waits for a message.
-  Levels `error warn log info debug any`; `error` includes uncaught exceptions.
-  If the buffer dropped entries from the window (about 1000 are kept), `--count 0`, `<=N` and an
-  exact count fail as inconclusive instead of passing, for `--request` and `--console` alike.
-- **Clipboard**: after a Copy button, `expect --clipboard 'WEB-1'`; `get clipboard` prints `{"text": ...}` like
-  `get page`. It reads the machine's clipboard, not
-  only what the page copied.
-- `Component.property` (`--props Row.group`, `--prop Row.group=todo`) reads a property of the nearest enclosing
-  component of that name, so one query can sample a deeper component together with its row; an ancestor that is
-  missing, or lacks the property, reads as absent. `Row.group` on a `Row` itself reads absent: only ancestors
-  count, not the match. It is the *nearest* `Row`, whereas a query's ancestor part (`Row[group=x] Icon`) matches
-  any enclosing `Row`: with nested same-name components, a query on an ancestor can match a row that sits
-  inside another row.
-- `--prop NAME=` (nothing after `=`) says no match has `NAME`, and `NAME!=` that every match
-  has it: a count badge that must not be shown is `--prop count=`.
-- `--prop NAME>=N` (and `<=`, `>`, `<`) is numeric-only: a value that is not a number
-  fails the condition. The orderings in a query (`Row[due<2026-01-01]`) fall back to
-  string order when a side is not a number.
-- `--prop` takes `=`, `^=`, `*=` (as in queries) and `!=`. `--url` compares the path only (no
-  origin or query string; `*` globs), so fixture parameters like `?latency=0` don't matter;
-  check a parameter that does matter with `--query NAME=VALUE` (`NAME=` absent, `!=` differs).
-- A query that matches nothing says what is there instead: `(8 IssueRow on the page;
-  identifier is "WEB-130", "WEB-120", …)` or `none has a "focused" property`.
-- `get` prints at most 25 matches (`--limit N`, `0` for all; the rest are counted) with text
-  cut to 80 characters; ask for `--props` to print just what you need. A passing `expect`
-  prints the matches only when there are three or fewer.
-- Every match's `text` (its rendered text) comes with `get` by default and is checkable:
-  `expect Toast --text 'Reverted.'`, `expect 'CommentCard#0' --prop text*=Looks`.
-- These read only what the corpus models. A value you can't get is a property to add to
-  the corpus, which then serves `get`, `expect`, queries and snapshots alike.
+**`expect` waits until a query holds.** What must hold of a component goes in its query, in the one
+predicate syntax every command shares: `[prop=v]`, `^=` (prefix), `*=` (substring), `!=`, and the
+orderings `>=` `<=` `>` `<` (numbers when both sides are numbers, else strings). A property a
+component lacks reads as empty, so `[count=""]` is "no count shown" and `[count!=""]` is "has one".
+The flags say how many, whether it is gone, which page, and when.
+
+```bash
+sightmap browser expect 'Toast[text*="Reverted."]'         # waits up to 5 s (--timeout-ms)
+sightmap browser expect PropertyPicker --gone
+sightmap browser expect 'IssueRow[identifier=WEB-120][group="status:done"][focused=true]'
+sightmap browser expect IssueRow --count '>=1'
+sightmap browser expect 'NameField[value=Ada]'             # what was typed
+sightmap browser expect 'Dialog[name=x][width>=718][width<=722][top>=92]'   # a layout rule, not an eval of getBoundingClientRect
+sightmap browser expect --url '/team/WEB/triage/*'         # the path only: no origin, query or fragment
+```
+
+- With only a query it waits for the component to appear. On timeout it exits 1 and prints what
+  it wanted and what the page has instead: `want IssueRow[identifier=WEB-130][group="status:done"]
+  present; saw 0 matches (8 IssueRow on the page; group is "status:todo", …)`.
+- Time: `--for 800` says the query holds now and keeps holding for 800 ms (a row that must stay, a
+  state that must not change yet); `--not-before 800 --timeout-ms 2000` says it must not hold before
+  800 ms and must by 2 s (a delay), both counted from the step's start. So "selected but still
+  unread, read about a second later" is `keys j`, `expect 'R[unread=true]' --for 600`,
+  `expect 'R[unread=false]' --timeout-ms 1500`.
+- To rule on several rows at once, `get --props` them and compare the list yourself; `expect` is
+  for one state at a time. To reach a property of an enclosing component, chain the query
+  (`Row[group=todo] Icon`); `Row.group` (nearest enclosing Row) is a `get --props` field.
+- Everything else a check reads has its own command, and the judgement is yours (or a sightkick
+  check's): **requests** with `network list --method POST --path '/api/*' --since navigate`,
+  **console** with `console --level error`, **web storage** with `storage get KEY [--session]`
+  (no KEY lists the keys; `KEY.path` reads into a JSON value), the **clipboard** with
+  `get clipboard` (`{"text": ...}`, the machine's clipboard, not only what the page copied),
+  the **title** with `get page`, **computed style** with `get --props style:…` (read as the text
+  the page reports: `rgb(255, 0, 0)`).
+- `get` prints at most 25 matches (`--limit N`, `0` for all; the rest are counted) with text cut to
+  80 characters; ask for `--props` to print just what you need. A passing `expect` prints the
+  matches only when there are three or fewer.
+- These read only what the corpus models. A value you can't get is a property to add to the
+  corpus, which then serves `get`, `expect`, queries and snapshots alike.
 - `browser eval` prints a one-line `hint:` on stderr when its script reads component
   state, waits, or synthesizes clicks and keys: the verb that does it instead.
 
@@ -440,9 +405,8 @@ drowning the matched ones.
 - These need a running `browser start` session — that's where the collector
   lives. Records from **before** the session started aren't captured, so in an
   attached/degraded session (or right after `start`) **reproduce the traffic**:
-  refresh the page or re-trigger the action, then read. (A SPA may never reach
-  `wait-for --load`; prefer `wait-for --url`/`--selector`, or just re-read after
-  a short pause.)
+  refresh the page or re-trigger the action, then read. (A SPA may never go quiet
+  after its load; prefer `expect --url` or a component, or just re-read after a short pause.)
 - `network list` **hides successful static requests** (Script, Stylesheet, Image,
   Font, Media, Manifest, TextTrack with a 2xx or 304) by default, as `playwright-cli
   requests` does, so a Vite page's ~200 `/src/...` modules don't bury the app's calls.
@@ -536,9 +500,9 @@ Chrome is reported to hit-test and focus only on the visible tab, so a click sen
 SPA (client-side) navigation lands *after* `click` returns, so a snapshot taken right away shows the old page. `click` deliberately does not guess or wait; make the wait an explicit step, the way Playwright/Selenium do:
 ```
 sightmap browser click 'WorkItemRow[key="FALCON-7"]'
-sightmap browser wait-for --view WorkItemDetail      # or --component 'WorkItemDetail', or --url '/browse/'
+sightmap browser expect WorkItemDetail               # or --url '/browse/*'
 ```
-`wait-for` auto-retries until the postcondition holds or it times out (loudly). Record per-app async quirks (which actions navigate, slow routes) in the relevant view/component `memory` so the next agent knows to wait.
+`expect` auto-retries until the postcondition holds or it times out (loudly). Record per-app async quirks (which actions navigate, slow routes) in the relevant view/component `memory` so the next agent knows to wait.
 
 **`browser eval` cannot return DOM elements.**
 Only JSON-serializable values are returned. `document.querySelector(...)` returns an error reference. Extract what you need instead: `document.querySelector("sel")?.textContent`.

@@ -137,7 +137,7 @@ func runBounds(args []string) error {
 // and returns bounds for the nodes selected by the positional queries. By
 // default a query is a full component query (name + [prop] predicates +
 // descendant chains) resolved with the same compquery engine as
-// click/fill/hover/wait-for; --all emits every matched component and --substring
+// click/fill/hover; --all emits every matched component and --substring
 // switches to a name-only fuzzy match.
 func boundsByComponent(
 	ctx context.Context,
@@ -267,7 +267,7 @@ func selectBoundsResults(
 
 	default:
 		// Full component-query grammar — names + property predicates + descendant
-		// chains — via the same compquery engine as click/fill/hover/wait-for.
+		// chains — via the same compquery engine as click/fill/hover.
 		// FindCandidates returns EVERY match, so bounds keeps its multi-instance
 		// semantics instead of resolving to a single node.
 		matched := make([]bool, len(queries))
