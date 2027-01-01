@@ -204,9 +204,9 @@ func storageObserved(st *pageState, name string) string {
 	return st.Storage.describe(name)
 }
 
-// runStorage is `storage get [KEY] [--session] [--as VAR]`.
+// runStorage is `storage get [KEY] [--session]`.
 func runStorage(args []string) error {
-	usage := "usage: browser storage get [KEY[.json.path]] [--session] [--as VAR]\n" +
+	usage := "usage: browser storage get [KEY[.json.path]] [--session]\n" +
 		"  prints the localStorage (or --session: sessionStorage) value, one JSON value or string; with no KEY, lists the keys\n" +
 		"  KEY.path reads into a JSON value; an exact key containing dots wins over a path into a shorter key\n" +
 		"  examples: storage get app.draft   storage get prefs.sort.order   storage get --session wizard.step   storage get"
@@ -218,16 +218,12 @@ func runStorage(args []string) error {
 	tabFlag := fs.String("tab", "", "Target tab ID (from 'browser start' output)")
 	sightmapDirFlag := fs.String("sightmap-dir", ".sightmap", "Path to .sightmap/ dir")
 	session := fs.Bool("session", false, "Read sessionStorage instead of localStorage")
-	asFlag := fs.String("as", "", "In a `run` script: keep the value as $NAME for later steps")
 	rest, err := parseFlagsAroundArgs(fs, args[1:])
 	if err != nil {
 		return err
 	}
 	if len(rest) > 1 {
 		return errors.New(usage)
-	}
-	if *asFlag != "" && (len(rest) != 1 || !validVarName(*asFlag)) {
-		return errors.New("storage get: --as takes a variable name and one KEY")
 	}
 	conn, err := browser.Connect(resolveCDPAddr(*addrFlag, *sightmapDirFlag), *tabFlag)
 	if err != nil {
@@ -253,11 +249,6 @@ func runStorage(args []string) error {
 	v, _, ok := r.resolve(rest[0])
 	if !ok {
 		return fmt.Errorf("storage get: %s", r.describe(rest[0]))
-	}
-	if *asFlag != "" {
-		setRunVar(*asFlag, v)
-		fmt.Printf("%s=%s\n", *asFlag, v)
-		return nil
 	}
 	fmt.Println(v)
 	return nil

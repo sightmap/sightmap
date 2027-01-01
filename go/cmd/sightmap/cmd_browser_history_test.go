@@ -79,23 +79,23 @@ func TestBackForwardRealPage(t *testing.T) {
 	pathIs("/pushed") // the entry before /b, not "/b" itself
 }
 
-func TestBackForwardAreRunSteps(t *testing.T) {
-	for _, name := range []string{"back", "forward"} {
-		if runSteps[name] == nil {
-			t.Errorf("%s is not a run step", name)
-		}
-		if !actionSteps[name] {
-			t.Errorf("%s does not start a --since step window", name)
-		}
-	}
+func TestBackForwardSequence(t *testing.T) {
 	s := newE2ESession(t, historySite(), corpusOf("Where", "Push", "Replace"))
 	s.navigate("/a")
-	f := t.TempDir() + "/j.steps"
-	if err := writeFile(f, "navigate /b --settle\nback --settle\nexpect --url /a\nforward\nexpect --url /b\nexpect Where --text /b\n"); err != nil {
-		t.Fatal(err)
-	}
-	if _, stderr, err := s.run(runRun, f); err != nil {
-		t.Fatalf("run: %v\n%s", err, stderr)
+	s.navigate("/b")
+	for _, step := range []struct {
+		fn   func([]string) error
+		args []string
+	}{
+		{runBack, []string{"--settle"}},
+		{runExpect, []string{"--url", "/a"}},
+		{runForward, nil},
+		{runExpect, []string{"--url", "/b"}},
+		{runExpect, []string{"Where", "--text", "/b"}},
+	} {
+		if _, stderr, err := s.run(step.fn, step.args...); err != nil {
+			t.Fatalf("%v: %v\n%s", step.args, err, stderr)
+		}
 	}
 }
 

@@ -99,13 +99,18 @@ views:
 		t.Error("--release with a source was accepted")
 	}
 
-	// In a run script, with expects between hold and release.
-	f := t.TempDir() + "/j.steps"
-	script := "drag Card --delta-x 150 --delta-y 20 --hold\nexpect Hint --prop visible=true\ndrag --release\nexpect Hint --prop visible=false\n"
-	if err := writeFile(f, script); err != nil {
-		t.Fatal(err)
-	}
-	if _, stderr, err := s.run(runRun, f); err != nil {
-		t.Fatalf("run: %v\n%s", err, stderr)
+	// With expects between hold and release.
+	for _, step := range []struct {
+		fn   func([]string) error
+		args []string
+	}{
+		{runDrag, []string{"Card", "--delta-x", "150", "--delta-y", "20", "--hold"}},
+		{runExpect, []string{"Hint", "--prop", "visible=true"}},
+		{runDrag, []string{"--release"}},
+		{runExpect, []string{"Hint", "--prop", "visible=false"}},
+	} {
+		if _, stderr, err := s.run(step.fn, step.args...); err != nil {
+			t.Fatalf("%v: %v\n%s", step.args, err, stderr)
+		}
 	}
 }

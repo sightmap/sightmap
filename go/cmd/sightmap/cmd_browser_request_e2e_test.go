@@ -141,33 +141,6 @@ func runNetworkListForTab(args []string) error {
 	return runNetworkList(rest)
 }
 
-func TestExpectRequestSinceStepInRun(t *testing.T) {
-	site, _, _ := requestSite()
-	s := newE2ESession(t, site, corpusOf("TitleField", "Archive", "NextLink"))
-	s.withDaemon()
-	s.navigate("/")
-	script := `
-fill TitleField 'alpha'
-keypress Tab
-expect --request 'PATCH /api/issues/*' --body-has title=alpha --count 1 --since step
-click Archive
-expect --request 'POST /api/issues/*' --count 1 --since step
-# the click began a new window: the earlier PATCH is not in it
-expect --request 'PATCH /api/issues/*' --count 0 --since step
-`
-	f := t.TempDir() + "/journey.steps"
-	if err := writeFile(f, script); err != nil {
-		t.Fatal(err)
-	}
-	if _, stderr, err := s.run(runRun, f); err != nil {
-		t.Fatalf("run: %v\n%s", err, stderr)
-	}
-	// --since step has no meaning outside a run script, and says so.
-	if _, _, err := s.run(runExpect, "--request", "PATCH /x", "--since", "step"); err == nil || !strings.Contains(err.Error(), "needs a `run` script") {
-		t.Errorf("--since step outside run: %v", err)
-	}
-}
-
 // A page that loads an image, posts a body with a null in it, and links to a
 // download (a navigation that never commits).
 const requestWindowFixture = `<!doctype html><title>t</title><body>

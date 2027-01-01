@@ -5,18 +5,6 @@ import (
 	"testing"
 )
 
-// focus and blur are run steps that act on the page, like click and hover.
-func TestFocusBlurAreRunSteps(t *testing.T) {
-	for _, name := range []string{"focus", "blur"} {
-		if runSteps[name] == nil {
-			t.Errorf("%s is not a run step", name)
-		}
-		if !actionSteps[name] {
-			t.Errorf("%s does not start a --since step window", name)
-		}
-	}
-}
-
 // The argument count is checked before any browser is reached.
 func TestFocusBlurUsage(t *testing.T) {
 	for name, tc := range map[string]struct {
