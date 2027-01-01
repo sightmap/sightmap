@@ -104,6 +104,9 @@ func TestCollector_NavigationLog_Chrome(t *testing.T) {
 	step("two pushes and a replace in one task",
 		script(`history.pushState({}, '', '/d1'); history.pushState({}, '', '/d2'); history.replaceState({}, '', '/d3')`),
 		"pushed /d1", "pushed /d2", "replaced /d3")
+	step("a router that saves its scroll position, then pushes",
+		script(`history.replaceState({scroll: 120}, '', location.href); history.pushState({}, '', '/e1')`),
+		"replaced /d3", "pushed /e1")
 	step("location.replace of another document", script(`location.replace('/c')`), "replaced /c")
 	step("a form submit", script(`document.getElementById('submit').click()`), "loaded /post")
 	step("a server redirect", script(`location.assign('/redir')`), "loaded /b")

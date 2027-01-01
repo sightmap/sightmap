@@ -24,10 +24,10 @@ import (
 // event says whether the navigation pushed, replaced or traversed.
 //
 // The session history does. Page.getNavigationHistory lists the tab's entries
-// by id, and an id is never reused. After an event the log reads the history
-// and compares it with the one it tracked:
+// with their ids and URLs, and an id is never reused. After an event the log
+// reads the history and compares it with the one it tracked:
 //
-//   - a new entry right after the page's own: pushed (loaded, for a new document);
+//   - a new entry after the page's own: pushed (loaded, for a new document);
 //   - the page's entry again: replaced (reloaded, for a new document: a reload
 //     keeps its entry);
 //   - another entry the history already had: traversed;
@@ -40,11 +40,14 @@ import (
 // entries and drops the oldest, which moves every position.
 //
 // The read comes after the event, so by then more navigations may have
-// happened: two pushState calls in one task are two events and one read that
-// shows both. Events are handled in batches with one history read per batch,
-// and each event advances the tracked history by one navigation toward what
-// was read (see step), so a pushState followed at once by a replaceState (a
-// router redirecting on load) is still pushed, then replaced.
+// happened: a router saves the scroll position with replaceState and pushes in
+// the same task, two events and a history that shows only the push. The log
+// waits for the events of a burst, reads the history once, and works out what
+// sequence of navigations, each a push, a replacement or a traversal, turns the
+// history it tracked into the one it read and ends each at the URL its event
+// reported (see classify). Where two sequences do the same (a replaceState to
+// the page's own URL then a push, or the push then a replace) the replacement
+// goes first, since pushing the page's own URL again is rare.
 //
 // # What CDP cannot tell
 //
@@ -53,7 +56,8 @@ import (
 // pushState both add an entry in the same document: both pushed. A navigation
 // to the page's own URL (a click on a link to it, `browser navigate` to it)
 // replaces the entry, so it is replaced and not loaded. When the history cannot
-// be read (the tab is closing or busy), a new document is loaded and a
+// be read (the tab is closing or busy), or does not fit the events (a burst
+// that is not over when the history is read), a new document is loaded and a
 // same-document navigation pushed, the best guess without it. Navigations that
 // happen while the daemon has no connection to the tab (a machine's sleep) are
 // not seen; on reconnecting, the page the tab is then on is logged as loaded if
@@ -146,16 +150,16 @@ type navLog struct {
 	hist map[string]historyView
 }
 
-// historyView is a tab's session history as the log tracks it: the ids of its
-// entries, oldest first, which one is current, and the URL the log last saw
-// the current one at.
+// historyView is a tab's session history as the log tracks it: the ids and
+// URLs of its entries, oldest first, and which one is current.
 type historyView struct {
-	ids []int
-	cur int // index of the current entry in ids
-	url string
+	ids  []int
+	urls []string
+	cur  int // index of the current entry
 }
 
-func (v historyView) currentID() int { return v.ids[v.cur] }
+func (v historyView) currentID() int     { return v.ids[v.cur] }
+func (v historyView) currentURL() string { return v.urls[v.cur] }
 
 // viewOf is the tracked form of a history read from Chrome; ok is false for a
 // history with no current entry.
@@ -163,11 +167,11 @@ func viewOf(h navHistory) (historyView, bool) {
 	if h.CurrentIndex < 0 || h.CurrentIndex >= len(h.Entries) {
 		return historyView{}, false
 	}
-	ids := make([]int, len(h.Entries))
+	v := historyView{ids: make([]int, len(h.Entries)), urls: make([]string, len(h.Entries)), cur: h.CurrentIndex}
 	for i, e := range h.Entries {
-		ids[i] = e.ID
+		v.ids[i], v.urls[i] = e.ID, e.URL
 	}
-	return historyView{ids: ids, cur: h.CurrentIndex, url: h.Entries[h.CurrentIndex].URL}, true
+	return v, true
 }
 
 // navEvent is one committed navigation of a tab's main frame.
@@ -177,45 +181,169 @@ type navEvent struct {
 	ts       int64 // unix milliseconds, when the event arrived
 }
 
-// step classifies one navigation. prev is the history as tracked up to the
-// navigation before it and now a history read no earlier than this navigation,
-// which may already show navigations after it. It returns the kind and prev
-// advanced by this navigation alone: a new entry after the page's own is taken
-// as this navigation's push, whatever follows it in now, and left for the
-// navigation it belongs to.
-func step(prev historyView, ev navEvent, now historyView) (NavigationKind, historyView) {
-	newKind := NavigationPushed
+// fallbackKind is what a navigation is taken for when the history cannot say: a
+// new document is loaded, a same-document navigation pushed.
+func fallbackKind(ev navEvent) NavigationKind {
 	if ev.crossDoc {
-		newKind = NavigationLoaded
+		return NavigationLoaded
 	}
-	curID := prev.currentID()
-	if at := slices.Index(now.ids, curID); at >= 0 && at+1 < len(now.ids) && !slices.Contains(prev.ids, now.ids[at+1]) {
-		return newKind, historyView{ids: slices.Clone(now.ids[:at+2]), cur: at + 1, url: ev.url}
-	}
-	next := now
-	next.url = ev.url
-	tid := now.currentID()
-	switch {
-	case tid == curID:
-		switch {
-		case !ev.crossDoc:
-			return NavigationReplaced, next
-		case isBlankURL(prev.url):
-			return NavigationLoaded, next
+	return NavigationPushed
+}
+
+// simHistory is a history being replayed: the entries the navigations of a
+// batch leave behind. An entry the replay creates has a negative id.
+type simHistory struct {
+	ids     []int
+	urls    []string
+	touched []bool // the replay set the entry's URL
+	cur     int
+	fresh   int // the last placeholder id handed out
+}
+
+func newSim(v historyView) simHistory {
+	return simHistory{ids: slices.Clone(v.ids), urls: slices.Clone(v.urls), touched: make([]bool, len(v.ids)), cur: v.cur}
+}
+
+func (s simHistory) clone() simHistory {
+	s.ids, s.urls, s.touched = slices.Clone(s.ids), slices.Clone(s.urls), slices.Clone(s.touched)
+	return s
+}
+
+// visit puts url on the current entry.
+func (s *simHistory) visit(url string) {
+	s.urls[s.cur] = url
+	s.touched[s.cur] = true
+}
+
+// push adds an entry after the current one, which drops the ones that followed.
+func (s *simHistory) push(url string) {
+	n := s.cur + 1
+	s.ids, s.urls, s.touched = append(s.ids[:n], 0), append(s.urls[:n], ""), append(s.touched[:n], false)
+	s.fresh--
+	s.ids[n] = s.fresh
+	s.cur = n
+	s.visit(url)
+}
+
+// chromeHistoryCap is how many entries Chrome keeps in a tab's history; past it
+// a push drops the oldest.
+const chromeHistoryCap = 50
+
+// navSearchBudget bounds the replays a search tries. A burst of a few
+// navigations needs a handful.
+const navSearchBudget = 20000
+
+// classify says how each of a burst of navigations came about, given the
+// history tracked before the burst and the one read after it: the sequence of
+// pushes, replacements and traversals that turns one into the other, each ending
+// at the URL its event reported. Two sequences can agree on the entries and
+// differ in the URLs a navigation left: the one whose entries have the URLs the
+// history read has fewest disagreements, and the first found (replacements,
+// then pushes) wins a tie. ok is false when no sequence leads to the history
+// read, which then is not the result of these navigations alone.
+func classify(prev historyView, events []navEvent, now historyView) (kinds []NavigationKind, ok bool) {
+	search := navSearch{prev: prev, now: now, events: events, budget: navSearchBudget}
+	for _, id := range now.ids {
+		if !slices.Contains(prev.ids, id) {
+			search.newEntries++
 		}
-		return NavigationReloaded, next
-	case slices.Contains(prev.ids, tid):
-		next = prev
-		next.cur = slices.Index(prev.ids, tid)
-		next.url = ev.url
-		return NavigationTraversed, next
 	}
-	// The page's entry is gone and another stands in its place. The first
-	// document of a tab replaces its blank initial entry, which is a load.
-	if ev.crossDoc && isBlankURL(prev.url) {
-		return NavigationLoaded, next
+	search.walk(0, newSim(prev), nil)
+	return search.best, search.best != nil
+}
+
+type navSearch struct {
+	prev, now  historyView
+	events     []navEvent
+	newEntries int // entries of now that prev does not have
+	budget     int
+	best       []NavigationKind
+	bestCost   int
+}
+
+// walk replays events[i:] from the history s, having got there by kinds.
+func (n *navSearch) walk(i int, s simHistory, kinds []NavigationKind) {
+	if n.budget--; n.budget < 0 || (n.best != nil && n.bestCost == 0) {
+		return
 	}
-	return NavigationReplaced, next
+	// Each navigation makes at most one entry, so a replay that cannot make the
+	// entries the history read has (and that it has not made yet) is a dead end.
+	created := 0
+	for _, id := range s.ids {
+		if id < 0 {
+			created++
+		}
+	}
+	if n.newEntries > created+len(n.events)-i {
+		return
+	}
+	if i == len(n.events) {
+		if cost, ok := n.fit(s); ok && (n.best == nil || cost < n.bestCost) {
+			n.best, n.bestCost = kinds, cost
+		}
+		return
+	}
+	ev := n.events[i]
+	next := func(s simHistory, kind NavigationKind) { n.walk(i+1, s, append(slices.Clone(kinds), kind)) }
+
+	// The page's entry stays (a replaceState, a reload, a fragment replaced).
+	blank := isBlankURL(s.urls[s.cur])
+	stay := s.clone()
+	stay.visit(ev.url)
+	switch {
+	case !ev.crossDoc:
+		next(stay, NavigationReplaced)
+	case blank:
+		next(stay, NavigationLoaded)
+	default:
+		next(stay, NavigationReloaded)
+	}
+	// A new entry after it.
+	pushed := s.clone()
+	pushed.push(ev.url)
+	next(pushed, fallbackKind(ev))
+	// A new document in the entry's place, under a new id.
+	if ev.crossDoc {
+		replaced := s.clone()
+		replaced.fresh--
+		replaced.ids[replaced.cur] = replaced.fresh
+		replaced.visit(ev.url)
+		if blank {
+			next(replaced, NavigationLoaded)
+		} else {
+			next(replaced, NavigationReplaced)
+		}
+	}
+	// Another entry, at the URL the event reported.
+	for j, url := range s.urls {
+		if j != s.cur && url == ev.url {
+			moved := s.clone()
+			moved.cur = j
+			next(moved, NavigationTraversed)
+		}
+	}
+}
+
+// fit compares a replayed history with the one read. It matches when they have
+// the same entries (an entry the replay created is one the tracked history did
+// not have, and the oldest entries can be gone: Chrome keeps 50) and the same
+// current one. The cost is how many entries the replay set a URL on that the
+// history read has another at.
+func (n *navSearch) fit(s simHistory) (cost int, ok bool) {
+	gone := len(s.ids) - len(n.now.ids) // entries Chrome dropped off the front
+	if gone < 0 || (gone > 0 && len(n.now.ids) != chromeHistoryCap) || s.cur-gone != n.now.cur {
+		return 0, false
+	}
+	for i, id := range n.now.ids {
+		j := i + gone
+		if s.ids[j] >= 0 && s.ids[j] != id || s.ids[j] < 0 && slices.Contains(n.prev.ids, id) {
+			return 0, false
+		}
+		if s.touched[j] && s.urls[j] != n.now.urls[i] {
+			cost++
+		}
+	}
+	return cost, true
 }
 
 // append adds an entry. Caller must hold l.mu.
@@ -253,39 +381,30 @@ func (l *navLog) baseline(tab string, now *historyView, ts int64) {
 	}
 	prev, known := l.hist[tab]
 	l.setHist(tab, *now)
-	if isBlankURL(now.url) || (known && prev.currentID() == now.currentID() && prev.url == now.url) {
+	if isBlankURL(now.currentURL()) || (known && prev.currentID() == now.currentID() && prev.currentURL() == now.currentURL()) {
 		return
 	}
-	l.append(tab, NavigationLoaded, now.url, ts, true)
+	l.append(tab, NavigationLoaded, now.currentURL(), ts, true)
 }
 
-// observe logs a batch of navigations of a tab, oldest first, given the
+// observe logs a burst of navigations of a tab, oldest first, given the
 // history read after the last of them (nil: it could not be read).
 func (l *navLog) observe(tab string, events []navEvent, now *historyView) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	prev, known := l.hist[tab]
-	for _, ev := range events {
-		var kind NavigationKind
-		if now != nil && known {
-			kind, prev = step(prev, ev, *now)
-		} else {
-			// Nothing to compare with: the history could not be read, now or
-			// earlier. A history that can be read is adopted for the next ones.
-			kind = NavigationPushed
-			if ev.crossDoc {
-				kind = NavigationLoaded
-			}
-			known = now != nil
-			if known {
-				prev = *now
-				prev.url = ev.url
-			}
+	var kinds []NavigationKind
+	if prev, known := l.hist[tab]; known && now != nil {
+		kinds, _ = classify(prev, events, *now)
+	}
+	for i, ev := range events {
+		kind := fallbackKind(ev)
+		if kinds != nil {
+			kind = kinds[i]
 		}
 		l.append(tab, kind, ev.url, ev.ts, ev.crossDoc)
 	}
-	if known {
-		l.setHist(tab, prev)
+	if now != nil {
+		l.setHist(tab, *now)
 	} else {
 		delete(l.hist, tab)
 	}
@@ -365,6 +484,13 @@ type navQueue struct {
 	wake   chan struct{}
 }
 
+// A burst of navigations is read once its events stop coming for navBurstQuiet,
+// or after navBurstMax of them, so the history read answers for all of it.
+const (
+	navBurstQuiet = 15 * time.Millisecond
+	navBurstMax   = 200 * time.Millisecond
+)
+
 func newNavQueue() *navQueue { return &navQueue{wake: make(chan struct{}, 1)} }
 
 func (q *navQueue) push(ev navEvent) {
@@ -375,6 +501,26 @@ func (q *navQueue) push(ev navEvent) {
 	case q.wake <- struct{}{}:
 	default:
 	}
+}
+
+// burst waits for events and returns a burst of them; nil when ctx ends first.
+func (q *navQueue) burst(ctx context.Context) []navEvent {
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-q.wake:
+	}
+	start := time.Now()
+	for time.Since(start) < navBurstMax {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-q.wake:
+		case <-time.After(navBurstQuiet):
+			return q.take()
+		}
+	}
+	return q.take()
 }
 
 func (q *navQueue) take() []navEvent {
@@ -475,16 +621,13 @@ func (c *Collector) watchNavigations(ctx context.Context, tabID string, conn *CD
 	go func() {
 		defer c.wg.Done()
 		for {
-			select {
-			case <-ctx.Done():
+			events := q.burst(ctx)
+			if ctx.Err() != nil {
 				return
-			case <-q.wake:
 			}
-			events := q.take()
-			if len(events) == 0 {
-				continue
+			if len(events) > 0 {
+				c.navlog.observe(tabID, events, readNavHistory(ctx, conn))
 			}
-			c.navlog.observe(tabID, events, readNavHistory(ctx, conn))
 		}
 	}()
 }

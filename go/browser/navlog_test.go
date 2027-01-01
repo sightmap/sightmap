@@ -2,53 +2,54 @@ package browser
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 )
 
-// simHistory is a tab's session history as Chrome keeps it: entry ids that
-// are never reused, a current entry, and a cap on the entries that drops the
-// oldest. Each operation is one navigation; view is what getNavigationHistory
-// would answer then.
-type simHistory struct {
+// chromeHistory is a tab's session history as Chrome keeps it: entries with ids
+// that are never reused and the URLs they are at, a current entry, and a cap on
+// the entries that drops the oldest. Each operation is one navigation; view is
+// what getNavigationHistory would answer after it.
+type chromeHistory struct {
 	nextID int
 	ids    []int
+	urls   []string
 	cur    int
 	max    int
 }
 
-func newSimHistory() *simHistory {
-	return &simHistory{nextID: 1, ids: []int{1}, max: 50}
+func newChromeHistory(url string) *chromeHistory {
+	return &chromeHistory{nextID: 1, ids: []int{1}, urls: []string{url}, max: 50}
 }
 
 // push adds an entry after the current one, dropping the entries that followed it.
-func (h *simHistory) push() {
+func (h *chromeHistory) push(url string) {
 	h.nextID++
 	h.ids = append(h.ids[:h.cur+1], h.nextID)
+	h.urls = append(h.urls[:h.cur+1], url)
 	h.cur++
 	if over := len(h.ids) - h.max; over > 0 {
-		h.ids = h.ids[over:]
+		h.ids, h.urls = h.ids[over:], h.urls[over:]
 		h.cur -= over
 	}
 }
 
-// replaceSameEntry is a replaceState: the entry keeps its id.
-func (h *simHistory) replaceSameEntry() {}
+// replaceState changes the current entry's URL; the entry keeps its id.
+func (h *chromeHistory) replaceState(url string) { h.urls[h.cur] = url }
 
-// replaceNewEntry is a navigation that replaces the current entry with a new
-// one in the same slot (location.replace, a link to the page's own URL).
-func (h *simHistory) replaceNewEntry() {
+// replaceEntry is a navigation that replaces the current entry with a new one
+// in the same slot (location.replace, a link to the page's own URL).
+func (h *chromeHistory) replaceEntry(url string) {
 	h.nextID++
-	h.ids[h.cur] = h.nextID
+	h.ids[h.cur], h.urls[h.cur] = h.nextID, url
 }
 
-func (h *simHistory) goTo(i int) { h.cur = i }
+func (h *chromeHistory) goTo(i int) { h.cur = i }
 
-func (h *simHistory) view(url string) historyView {
-	return historyView{ids: slices.Clone(h.ids), cur: h.cur, url: url}
+func (h *chromeHistory) view() *historyView {
+	return &historyView{ids: slices.Clone(h.ids), urls: slices.Clone(h.urls), cur: h.cur}
 }
-
-func viewPtr(v historyView) *historyView { return &v }
 
 // kinds is the log's entries as "kind url", oldest first.
 func kinds(l *navLog) []string {
@@ -73,25 +74,25 @@ func same(url string) navEvent { return navEvent{url: url} }
 // One navigation per history read: each kind comes out of what the history did.
 func TestNavLogClassifiesEachKind(t *testing.T) {
 	var l navLog
-	h := newSimHistory()
-	l.baseline("t", viewPtr(h.view("about:blank")), 1)
+	h := newChromeHistory("about:blank")
+	l.baseline("t", h.view(), 1)
 
 	do := func(op func(), ev navEvent) {
 		t.Helper()
 		op()
-		l.observe("t", []navEvent{ev}, viewPtr(h.view(ev.url)))
+		l.observe("t", []navEvent{ev}, h.view())
 	}
-	do(h.push, doc("http://a/"))                          // typed URL, link, form, browser navigate
-	do(h.push, same("http://a/p1"))                       // pushState, or a fragment change
-	do(h.replaceSameEntry, same("http://a/p2"))           // replaceState
-	do(h.push, same("http://a/p2#h"))                     // location.hash =
-	do(func() { h.goTo(h.cur - 1) }, same("http://a/p2")) // history.back() to a same-document entry
-	do(func() { h.goTo(h.cur + 1) }, same("http://a/p2#h"))
-	do(func() { h.goTo(1) }, doc("http://a/"))   // history.go(-2) to an entry of another document
-	do(func() {}, doc("http://a/"))              // location.reload(): same entry, new document
-	do(h.replaceNewEntry, doc("http://a/"))      // a link to the page's own URL
-	do(h.replaceNewEntry, doc("http://a/other")) // location.replace()
-	do(h.push, same("http://a/other?tab=2"))     // pushState from the replaced entry
+	do(func() { h.push("http://a/") }, doc("http://a/"))                        // typed URL, link, form, browser navigate
+	do(func() { h.push("http://a/p1") }, same("http://a/p1"))                   // pushState, or a fragment change
+	do(func() { h.replaceState("http://a/p2") }, same("http://a/p2"))           // replaceState
+	do(func() { h.push("http://a/p2#h") }, same("http://a/p2#h"))               // location.hash =
+	do(func() { h.goTo(h.cur - 1) }, same("http://a/p2"))                       // history.back() to a same-document entry
+	do(func() { h.goTo(h.cur + 1) }, same("http://a/p2#h"))                     // history.forward()
+	do(func() { h.goTo(1) }, doc("http://a/"))                                  // history.go(-3) to an entry of another document
+	do(func() {}, doc("http://a/"))                                             // location.reload(): same entry, new document
+	do(func() { h.replaceEntry("http://a/") }, doc("http://a/"))                // a link to the page's own URL
+	do(func() { h.replaceEntry("http://a/other") }, doc("http://a/other"))      // location.replace()
+	do(func() { h.push("http://a/other?tab=2") }, same("http://a/other?tab=2")) // pushState from the replaced entry
 
 	want(t, &l,
 		"loaded http://a/",
@@ -108,60 +109,138 @@ func TestNavLogClassifiesEachKind(t *testing.T) {
 	)
 }
 
-// Several navigations can happen before the history is read: the log still
-// says what each one was.
-func TestNavLogBatches(t *testing.T) {
+// Several navigations can happen before the history is read: the log still says
+// what each one was, in the order they happened.
+func TestNavLogBursts(t *testing.T) {
 	tests := []struct {
-		name string
-		ops  func(h *simHistory) []navEvent
-		want []string
+		name   string
+		ops    func(h *chromeHistory)
+		events []navEvent
+		want   []string
 	}{
 		{
 			name: "a router pushes twice and replaces in one task",
-			ops: func(h *simHistory) []navEvent {
-				h.push()
-				h.push()
-				h.replaceSameEntry()
-				return []navEvent{same("http://a/d1"), same("http://a/d2"), same("http://a/d3")}
+			ops: func(h *chromeHistory) {
+				h.push("http://a/d1")
+				h.push("http://a/d2")
+				h.replaceState("http://a/d3")
 			},
-			want: []string{"pushed http://a/d1", "pushed http://a/d2", "replaced http://a/d3"},
+			events: []navEvent{same("http://a/d1"), same("http://a/d2"), same("http://a/d3")},
+			want:   []string{"pushed http://a/d1", "pushed http://a/d2", "replaced http://a/d3"},
 		},
 		{
 			name: "a page redirects with replaceState right after it loads",
-			ops: func(h *simHistory) []navEvent {
-				h.push()
-				h.replaceSameEntry()
-				return []navEvent{doc("http://a/login"), same("http://a/home")}
+			ops: func(h *chromeHistory) {
+				h.push("http://a/login")
+				h.replaceState("http://a/home")
 			},
-			want: []string{"loaded http://a/login", "replaced http://a/home"},
+			events: []navEvent{doc("http://a/login"), same("http://a/home")},
+			want:   []string{"loaded http://a/login", "replaced http://a/home"},
 		},
 		{
-			name: "a reload whose page then rewrites its URL",
-			ops: func(h *simHistory) []navEvent {
-				h.replaceSameEntry()
-				return []navEvent{doc("http://a/"), same("http://a/?page=2")}
-			},
-			want: []string{"reloaded http://a/", "replaced http://a/?page=2"},
+			name:   "a reload whose page then rewrites its URL",
+			ops:    func(h *chromeHistory) { h.replaceState("http://a/?page=2") },
+			events: []navEvent{doc("http://a/"), same("http://a/?page=2")},
+			want:   []string{"reloaded http://a/", "replaced http://a/?page=2"},
 		},
 		{
 			name: "a push, a back and a replaceState",
-			ops: func(h *simHistory) []navEvent {
-				h.push()
-				h.goTo(h.cur - 1)
-				h.replaceSameEntry()
-				return []navEvent{same("http://a/p"), same("http://a/"), same("http://a/?x")}
+			ops: func(h *chromeHistory) {
+				h.push("http://a/p")
+				h.goTo(0)
+				h.replaceState("http://a/?x")
 			},
-			want: []string{"pushed http://a/p", "traversed http://a/", "replaced http://a/?x"},
+			events: []navEvent{same("http://a/p"), same("http://a/"), same("http://a/?x")},
+			want:   []string{"pushed http://a/p", "traversed http://a/", "replaced http://a/?x"},
+		},
+		{
+			// A router saves the scroll position in the page's entry, then pushes.
+			name:   "a replaceState to the page's own URL, then a push",
+			ops:    func(h *chromeHistory) { h.push("http://a/next") },
+			events: []navEvent{same("http://a/"), same("http://a/next")},
+			want:   []string{"replaced http://a/", "pushed http://a/next"},
+		},
+		{
+			name: "a replaceState to another URL, then a push",
+			ops: func(h *chromeHistory) {
+				h.replaceState("http://a/?y=1")
+				h.push("http://a/next")
+			},
+			events: []navEvent{same("http://a/?y=1"), same("http://a/next")},
+			want:   []string{"replaced http://a/?y=1", "pushed http://a/next"},
+		},
+		{
+			name: "two replaceStates, then a push",
+			ops: func(h *chromeHistory) {
+				h.replaceState("http://a/?y=2")
+				h.push("http://a/next")
+			},
+			events: []navEvent{same("http://a/?y=1"), same("http://a/?y=2"), same("http://a/next")},
+			want:   []string{"replaced http://a/?y=1", "replaced http://a/?y=2", "pushed http://a/next"},
+		},
+		{
+			name: "a link to the page's own URL, then a link",
+			ops: func(h *chromeHistory) {
+				h.replaceEntry("http://a/")
+				h.push("http://a/second")
+			},
+			events: []navEvent{doc("http://a/"), doc("http://a/second")},
+			want:   []string{"replaced http://a/", "loaded http://a/second"},
+		},
+		{
+			name: "a load and a back across documents",
+			ops: func(h *chromeHistory) {
+				h.push("http://a/b")
+				h.goTo(0)
+			},
+			events: []navEvent{doc("http://a/b"), doc("http://a/")},
+			want:   []string{"loaded http://a/b", "traversed http://a/"},
+		},
+		{
+			name: "a long burst of pushes",
+			ops: func(h *chromeHistory) {
+				for i := range 30 {
+					h.push(fmt.Sprintf("http://a/%d", i))
+				}
+			},
+			events: slices.Collect(func(yield func(navEvent) bool) {
+				for i := range 30 {
+					if !yield(same(fmt.Sprintf("http://a/%d", i))) {
+						return
+					}
+				}
+			}),
+			want: slices.Collect(func(yield func(string) bool) {
+				for i := range 30 {
+					if !yield(fmt.Sprintf("pushed http://a/%d", i)) {
+						return
+					}
+				}
+			}),
+		},
+		{
+			// The history read shows a push the burst's events do not include: the
+			// read was late. Nothing fits, so each is taken for what it looks like.
+			name:   "a history that is ahead of the events",
+			ops:    func(h *chromeHistory) { h.push("http://a/p"); h.push("http://a/q") },
+			events: []navEvent{same("http://a/p")},
+			want:   []string{"pushed http://a/p"},
+		},
+		{
+			name:   "a replaced page that is ahead of the events",
+			ops:    func(h *chromeHistory) { h.replaceEntry("http://a/x"); h.push("http://a/y") },
+			events: []navEvent{doc("http://a/x")},
+			want:   []string{"loaded http://a/x"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var l navLog
-			h := newSimHistory()
-			l.baseline("t", viewPtr(h.view("http://a/")), 1)
+			h := newChromeHistory("http://a/")
+			l.baseline("t", h.view(), 1)
 			want(t, &l, "loaded http://a/")
-			events := tt.ops(h)
-			l.observe("t", events, viewPtr(h.view(events[len(events)-1].url)))
+			tt.ops(h)
+			l.observe("t", tt.events, h.view())
 			want(t, &l, slices.Concat([]string{"loaded http://a/"}, tt.want)...)
 		})
 	}
@@ -171,12 +250,19 @@ func TestNavLogBatches(t *testing.T) {
 // position: the log follows ids, so a push is still a push.
 func TestNavLogPastTheHistoryCap(t *testing.T) {
 	var l navLog
-	h := newSimHistory()
-	h.max = 3
-	l.baseline("t", viewPtr(h.view("http://a/0")), 1)
-	for range 5 {
-		h.push()
-		l.observe("t", []navEvent{same("http://a/n")}, viewPtr(h.view("http://a/n")))
+	h := newChromeHistory("http://a/0")
+	l.baseline("t", h.view(), 1)
+	for i := range chromeHistoryCap + 5 {
+		url := fmt.Sprintf("http://a/%d", i+1)
+		h.push(url)
+		l.observe("t", []navEvent{same(url)}, h.view())
+	}
+	// Two pushes in one burst, the oldest entries gone by the read.
+	h.push("http://a/x")
+	h.push("http://a/y")
+	l.observe("t", []navEvent{same("http://a/x"), same("http://a/y")}, h.view())
+	if len(h.ids) != chromeHistoryCap {
+		t.Fatalf("the history has %d entries, want the cap", len(h.ids))
 	}
 	entries, _ := l.read(NavigationFilter{})
 	for _, e := range entries[1:] {
@@ -185,9 +271,9 @@ func TestNavLogPastTheHistoryCap(t *testing.T) {
 		}
 	}
 	h.goTo(0)
-	l.observe("t", []navEvent{same("http://a/n")}, viewPtr(h.view("http://a/n")))
-	h.replaceSameEntry()
-	l.observe("t", []navEvent{same("http://a/m")}, viewPtr(h.view("http://a/m")))
+	l.observe("t", []navEvent{same(h.urls[0])}, h.view())
+	h.replaceState("http://a/m")
+	l.observe("t", []navEvent{same("http://a/m")}, h.view())
 	entries, _ = l.read(NavigationFilter{})
 	if got := entries[len(entries)-2].Kind; got != NavigationTraversed {
 		t.Errorf("back past the cap is %s, want traversed", got)
@@ -201,11 +287,11 @@ func TestNavLogPastTheHistoryCap(t *testing.T) {
 // it is a load, not a replacement.
 func TestNavLogFirstDocumentOfABlankTab(t *testing.T) {
 	var l navLog
-	h := newSimHistory()
-	l.baseline("t", viewPtr(h.view("")), 1)
+	h := newChromeHistory("")
+	l.baseline("t", h.view(), 1)
 	want(t, &l) // nothing to log of a blank tab
-	h.replaceNewEntry()
-	l.observe("t", []navEvent{doc("http://a/")}, viewPtr(h.view("http://a/")))
+	h.replaceEntry("http://a/")
+	l.observe("t", []navEvent{doc("http://a/")}, h.view())
 	want(t, &l, "loaded http://a/")
 }
 
@@ -213,19 +299,19 @@ func TestNavLogFirstDocumentOfABlankTab(t *testing.T) {
 // adds one only if the page changed while the log was away.
 func TestNavLogBaseline(t *testing.T) {
 	var l navLog
-	h := newSimHistory()
-	l.baseline("t", viewPtr(h.view("http://a/")), 1)
-	l.baseline("t", viewPtr(h.view("http://a/")), 2)
+	h := newChromeHistory("http://a/")
+	l.baseline("t", h.view(), 1)
+	l.baseline("t", h.view(), 2)
 	want(t, &l, "loaded http://a/")
-	h.push()
-	l.baseline("t", viewPtr(h.view("http://a/next")), 3)
+	h.push("http://a/next")
+	l.baseline("t", h.view(), 3)
 	want(t, &l, "loaded http://a/", "loaded http://a/next")
 	l.baseline("other", nil, 4) // a history that could not be read adds nothing
 	want(t, &l, "loaded http://a/", "loaded http://a/next")
 
 	// A closed tab is forgotten: a new tab with the same id starts over.
 	l.forget("t")
-	l.baseline("t", viewPtr(h.view("http://a/next")), 5)
+	l.baseline("t", h.view(), 5)
 	want(t, &l, "loaded http://a/", "loaded http://a/next", "loaded http://a/next")
 }
 
@@ -233,16 +319,16 @@ func TestNavLogBaseline(t *testing.T) {
 // same-document navigation pushed; the log recovers on the next read.
 func TestNavLogHistoryUnreadable(t *testing.T) {
 	var l navLog
-	h := newSimHistory()
+	h := newChromeHistory("about:blank")
 	l.baseline("t", nil, 1)
-	h.push()
+	h.push("http://a/")
 	l.observe("t", []navEvent{doc("http://a/")}, nil)
-	h.push()
+	h.push("http://a/p")
 	l.observe("t", []navEvent{same("http://a/p")}, nil)
-	h.push()
-	l.observe("t", []navEvent{same("http://a/q")}, viewPtr(h.view("http://a/q")))
-	h.replaceSameEntry()
-	l.observe("t", []navEvent{same("http://a/r")}, viewPtr(h.view("http://a/r")))
+	h.push("http://a/q")
+	l.observe("t", []navEvent{same("http://a/q")}, h.view()) // read again, but nothing to compare with yet
+	h.replaceState("http://a/r")
+	l.observe("t", []navEvent{same("http://a/r")}, h.view())
 	want(t, &l, "loaded http://a/", "pushed http://a/p", "pushed http://a/q", "replaced http://a/r")
 }
 
@@ -311,13 +397,13 @@ func seqs(entries []Navigation) []int {
 // a reload does.
 func TestNavLogSinceNavigation(t *testing.T) {
 	var l navLog
-	h := newSimHistory()
-	l.baseline("t", viewPtr(h.view("http://a/")), 1)
-	h.push()
-	l.observe("t", []navEvent{same("http://a/p")}, viewPtr(h.view("http://a/p")))
-	l.observe("t", []navEvent{doc("http://a/p")}, viewPtr(h.view("http://a/p")))
-	h.push()
-	l.observe("t", []navEvent{same("http://a/q")}, viewPtr(h.view("http://a/q")))
+	h := newChromeHistory("http://a/")
+	l.baseline("t", h.view(), 1)
+	h.push("http://a/p")
+	l.observe("t", []navEvent{same("http://a/p")}, h.view())
+	l.observe("t", []navEvent{doc("http://a/p")}, h.view())
+	h.push("http://a/q")
+	l.observe("t", []navEvent{same("http://a/q")}, h.view())
 	entries, _ := l.read(NavigationFilter{SinceNavigation: true})
 	if !slices.Equal(seqs(entries), []int{3, 4}) {
 		t.Errorf("since navigate = %v, want the reload and the push after it", entries)
