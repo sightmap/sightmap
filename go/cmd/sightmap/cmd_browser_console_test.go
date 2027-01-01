@@ -4,7 +4,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sightmap/sightmap/go/sightmap"
 )
@@ -80,15 +79,6 @@ func TestConsoleCondition(t *testing.T) {
 	}
 }
 
-func TestSinceRun(t *testing.T) {
-	old := runStart
-	defer func() { runStart = old }()
-	runStart = time.Time{}
-	if _, err := sinceQuery("run"); err == nil {
-		t.Error("--since run outside a run script was accepted")
-	}
-}
-
 const consoleFixture = `<!doctype html><title>t</title><body>
 <button data-component="Warn" onclick="console.warn('deprecated: use v2')">warn</button>
 <button data-component="Err" onclick="console.error('Failed to save', 42)">err</button>
@@ -147,17 +137,6 @@ func TestExpectConsoleRealPage(t *testing.T) {
 	s.navigate("/")
 	if err := expect("500", "--console", "error", "--count", "0", "--for", "300"); err != nil {
 		t.Errorf("a reload kept the old errors in the window: %v", err)
-	}
-	// --since run covers a whole script, step by step.
-	f := t.TempDir() + "/j.steps"
-	script := "expect --console error --count 0 --since run\nclick Warn\nexpect --console error --count 0 --since run\nclick Err\nexpect --console error --console-text 'Failed to save' --since run\nexpect --console error --count 0 --since step\n"
-	if err := writeFile(f, script); err != nil {
-		t.Fatal(err)
-	}
-	// ...the last step is in a window that began with `click Err`, so it sees that error.
-	_, _, err = s.run(runRun, f)
-	if err == nil || !strings.Contains(err.Error(), "step 6") {
-		t.Errorf("run = %v; want the last step to fail on the error its own window holds", err)
 	}
 }
 

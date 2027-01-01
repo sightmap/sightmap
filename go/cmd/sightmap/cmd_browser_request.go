@@ -7,7 +7,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -17,25 +16,8 @@ import (
 	"github.com/sightmap/sightmap/go/sightmap"
 )
 
-// stepStart is when the most recent action step of the running `run` script began
-// (zero outside a script). `--since step` counts requests from then, so an
-// `expect --request` right after a `fill` sees what the fill sent.
-var stepStart time.Time
-
-// runStart is when the running `run` script began (zero outside a script):
-// `--since run` is the whole script so far, for "no console errors from here to
-// the end".
-var runStart time.Time
-
-// actionSteps are the run steps that act on the page, and so start a new
-// `--since step` window. Reads (get, expect, eval, wait-for, screenshot) do not.
-var actionSteps = map[string]bool{
-	"navigate": true, "back": true, "forward": true, "click": true, "fill": true, "hover": true, "focus": true, "blur": true, "keypress": true,
-	"keys": true, "scroll": true, "drag": true, "dialog": true,
-}
-
 // sinceHelp describes --since for the commands that take it.
-const sinceHelp = "With --request or --console, only those since: navigate (the tab's last page load, the default), step (the last action step of a run script), run (the start of the run script) or start (this command)"
+const sinceHelp = "With --request or --console, only those since: navigate (the tab's last page load, the default) or start (this command)"
 
 // sinceQuery turns a --since value into the daemon query parameters that bound a
 // network read. `navigate` is the page load of each request's tab (SPA route
@@ -46,20 +28,10 @@ func sinceQuery(since string) (url.Values, error) {
 	switch since {
 	case "", "navigate":
 		q.Set("since", "navigate")
-	case "step":
-		if stepStart.IsZero() {
-			return nil, errors.New("--since step needs a `run` script: it is the window since the last action step began (use navigate or start here)")
-		}
-		q.Set("since_ts", strconv.FormatInt(stepStart.UnixMilli(), 10))
-	case "run":
-		if runStart.IsZero() {
-			return nil, errors.New("--since run needs a `run` script (use navigate or start here)")
-		}
-		q.Set("since_ts", strconv.FormatInt(runStart.UnixMilli(), 10))
 	case "start":
 		q.Set("since_ts", strconv.FormatInt(time.Now().UnixMilli(), 10))
 	default:
-		return nil, fmt.Errorf("--since wants navigate, step, run or start, got %q", since)
+		return nil, fmt.Errorf("--since wants navigate or start, got %q", since)
 	}
 	return q, nil
 }

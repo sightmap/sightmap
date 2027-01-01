@@ -196,25 +196,6 @@ func TestStorageRealPage(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `localStorage prefs .sort.order = "desc"`) {
 		t.Errorf("absent failure = %v", err)
 	}
-
-	// As run steps, with the value kept for later.
-	f := t.TempDir() + "/j.steps"
-	script := "storage get prefs.cols.0 --as FIRST\nexpect --storage prefs.cols.0=$FIRST\nclick Clear\nexpect --storage-absent app.draft\n"
-	if err := writeFile(f, script); err != nil {
-		t.Fatal(err)
-	}
-	if _, stderr, err := s.run(runRun, f); err != nil {
-		t.Fatalf("run: %v\n%s", err, stderr)
-	}
-}
-
-func TestStorageIsARunStep(t *testing.T) {
-	if runSteps["storage"] == nil {
-		t.Error("storage is not a run step")
-	}
-	if actionSteps["storage"] {
-		t.Error("storage reads; it must not start a --since step window")
-	}
 }
 
 // A storage key named __proto__ is an ordinary key: it is listed, read by `storage

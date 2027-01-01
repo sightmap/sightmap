@@ -4,7 +4,7 @@ sidebarTitle: "Interaction"
 description: "Click, fill, scroll, and screenshot a live page by probe ID, component query, or coordinates."
 ---
 
-Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `back`, `forward`, `click`, `fill`, `hover`, `focus`, `blur`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `storage`, `expect`, `watch` and `run` read, check, record and script it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
+Once a session is running ([Browser sessions](/cli/browser)), these commands act on the live page: `back`, `forward`, `click`, `fill`, `hover`, `focus`, `blur`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `dialog`, `screenshot`, `bounds`, and `tabs`. `get`, `storage`, `expect` and `watch` read, check and record it. `intercept` makes the page's requests fail, run slow or answer with a stub. Most commands target a numeric probe ID from [`sightmap snapshot`](/cli/capture) or a component query, a CSS-shaped expression that matches Sightmap component names and properties.
 
 <Note>
 All commands on this page except `tabs` subcommands resolve a session with `--addr` (default `localhost:7892`) and `--tab`. Pass `--tab` whenever two or more content tabs are open. Session lifecycle commands are documented under [Browser sessions](/cli/browser).
@@ -203,7 +203,7 @@ sightmap browser keys f --type Labels Enter --type Bug Enter
 
 ### `browser get`
 
-Prints what the corpus says about the live page, so a check needs no `eval`. Each argument is a component query; each match prints as one JSON line with its component name, extracted properties, text (cut to 80 characters), visibility, and whether it holds keyboard focus. A property the corpus defines wins over a built-in of the same name (`text`, `visible`, `focused`, `value`, `style:…`). `value` is a form control's live value (input, textarea, select, contenteditable), what the user typed rather than the markup's initial attribute (a select reads the text of its selected option, not the option's `value` attribute); a component that wraps a control reads the first control inside it, and a control under `privacy: block` or `mask`, or a password input, reads nothing. A component whose definition declares a `value` property owns that name: if the property resolves to nothing, `value` reads nothing rather than falling back to the control. `style:CSS-PROPERTY` (`style:color`, `style:font-weight`, `style:opacity`, `style:--custom`) is the element's computed style; `expect --prop style:color=red` compares colours by what they are (`red`, `#f00` and `rgb(255 0 0)` are one colour, `bold` is `700`, `0.50` is `0.5`, `16px` is `16`), and the numeric forms (`style:font-size>=14`) read a pixel length as a number. List conditions (`--seq`, `--set`, `--contains`, `--order`) compare `style:` fields as the raw text the page reports, while `--prop` compares by meaning. `get page` prints the URL and title and `get clipboard` the clipboard's text as `{"text": ...}`; neither needs a corpus match. `get clipboard` reads the machine's clipboard through the page, not only text the page copied, and in a `run` script `--as NAME` keeps the text as `$NAME`. A query that matches nothing is an error that says what the page has instead, for example `8 IssueRow on the page; identifier is "WEB-130", ...`.
+Prints what the corpus says about the live page, so a check needs no `eval`. Each argument is a component query; each match prints as one JSON line with its component name, extracted properties, text (cut to 80 characters), visibility, and whether it holds keyboard focus. A property the corpus defines wins over a built-in of the same name (`text`, `visible`, `focused`, `value`, `style:…`). `value` is a form control's live value (input, textarea, select, contenteditable), what the user typed rather than the markup's initial attribute (a select reads the text of its selected option, not the option's `value` attribute); a component that wraps a control reads the first control inside it, and a control under `privacy: block` or `mask`, or a password input, reads nothing. A component whose definition declares a `value` property owns that name: if the property resolves to nothing, `value` reads nothing rather than falling back to the control. `style:CSS-PROPERTY` (`style:color`, `style:font-weight`, `style:opacity`, `style:--custom`) is the element's computed style; `expect --prop style:color=red` compares colours by what they are (`red`, `#f00` and `rgb(255 0 0)` are one colour, `bold` is `700`, `0.50` is `0.5`, `16px` is `16`), and the numeric forms (`style:font-size>=14`) read a pixel length as a number. List conditions (`--seq`, `--set`, `--contains`, `--order`) compare `style:` fields as the raw text the page reports, while `--prop` compares by meaning. `get page` prints the URL and title and `get clipboard` the clipboard's text as `{"text": ...}`; neither needs a corpus match. `get clipboard` reads the machine's clipboard through the page, not only text the page copied. A query that matches nothing is an error that says what the page has instead, for example `8 IssueRow on the page; identifier is "WEB-130", ...`.
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -241,7 +241,7 @@ Waits until every condition holds, then exits `0`. On timeout it exits `1` and p
 | `--gone` | off | No component matches |
 | `--prop` | none | `NAME=VALUE`, or `NAME^=prefix`, `NAME*=substring`, `NAME!=value`; every match must satisfy it. `NAME` may be `style:CSS-PROPERTY`, where `=` and `!=` compare colours, numbers and font weights by meaning, or `Component.property` (`--prop Row.group=todo`), a property of the nearest enclosing component of that name; a match with no such ancestor reads as absent. Repeatable |
 | `--request` | none | `METHOD /path/*`: the page sent a matching request (`*` matches any run). Waits for at least one, or for `--count` |
-| `--since` | `navigate` | With `--request` or `--console`, the window: `navigate` (the tab's last page load), `step` (the last action in a `run` script), `run` (the start of the script) or `start` (this command) |
+| `--since` | `navigate` | With `--request` or `--console`, the window: `navigate` (the tab's last page load) or `start` (this command) |
 | `--session` | off | With `--storage` and `--storage-absent`: read `sessionStorage` instead of `localStorage` |
 | `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir |
 | `--storage` | none | `KEY=VALUE`: web storage holds `VALUE` under `KEY` (`KEY.PATH` reads into a JSON value; `KEY` alone means present). Repeatable |
@@ -263,9 +263,9 @@ sightmap browser expect --request 'PATCH /api/issues/*' --body-has status=done -
 sightmap browser expect --request 'POST /api/*' --count 0 --for 500                                  # nothing sent
 ```
 
-`--request` asserts what the page *sent*, from the session's network collector, so "one write per edit" and "no request when the value did not change" need no `eval`. The collector's buffers are not cleared on navigation, so the window is explicit: by default requests since the tab's last page load (it starts when a main-frame navigation commits, so a client-side route change does not start a new one, and neither does a navigation that is aborted or turns into a download), `--since step` for what the last action of a [`run`](#browser-run) script sent, or `--since run` for everything since the script began. `--count N` passes as soon as N requests match, so `--count 1` is "at least one so far": follow it with `--count 1 --for 500` to see that no second write arrives. Successful scripts, images and fonts count too. If the session's buffer has dropped requests from inside the window (the buffers keep about 1000), a check that only fails on more matches (`--count 0`, `<=N`, an exact count) does not pass: it fails as inconclusive and says how many were dropped; a check the remaining requests already prove (`>=1` found) still passes. A failure lists the requests it did see and says whether the method and URL or the body fell short. It needs a running session (`browser start`).
+`--request` asserts what the page *sent*, from the session's network collector, so "one write per edit" and "no request when the value did not change" need no `eval`. The collector's buffers are not cleared on navigation, so the window is explicit: by default requests since the tab's last page load (it starts when a main-frame navigation commits, so a client-side route change does not start a new one, and neither does a navigation that is aborted or turns into a download), `--since start` for what it sends from the moment of the command. `--count N` passes as soon as N requests match, so `--count 1` is "at least one so far": follow it with `--count 1 --for 500` to see that no second write arrives. Successful scripts, images and fonts count too. If the session's buffer has dropped requests from inside the window (the buffers keep about 1000), a check that only fails on more matches (`--count 0`, `<=N`, an exact count) does not pass: it fails as inconclusive and says how many were dropped; a check the remaining requests already prove (`>=1` found) still passes. A failure lists the requests it did see and says whether the method and URL or the body fell short. It needs a running session (`browser start`).
 
-`--console LEVEL` asserts what the page logged in the same way, from the session's console collector, with the same `--since` windows (the default is the tab's last page load): `expect --console error --count 0 --since run` as the last step of a script is "no console errors anywhere in it", and `--console warn --console-text deprecated --count 1` waits for one message. The same truncated-history rule applies: if the console buffer (about 1000 messages) has dropped messages from the window, `--count 0`, `<=N` and an exact count fail as inconclusive and say how many were dropped, since the message that would have failed the check may be one of them. A failure prints the messages it found.
+`--console LEVEL` asserts what the page logged in the same way, from the session's console collector, with the same `--since` windows (the default is the tab's last page load): `expect --console error --count 0` is "no console errors since the page load", and `--console warn --console-text deprecated --count 1` waits for one message. The same truncated-history rule applies: if the console buffer (about 1000 messages) has dropped messages from the window, `--count 0`, `<=N` and an exact count fail as inconclusive and say how many were dropped, since the message that would have failed the check may be one of them. A failure prints the messages it found.
 
 ---
 
@@ -306,7 +306,7 @@ Every sample of a batch that follows a discontinuity (the very first read, the f
 
 ### `browser storage`
 
-`storage get KEY` prints the value the page's `localStorage` holds under `KEY` (`--session`: `sessionStorage`); with no key it lists them. A stored JSON value can be read into with `KEY.path` (`prefs.sort.order`, `prefs.cols.0`), and a key that itself contains dots (`app.draft`) is tried whole before it is split, so it wins over a path into a shorter key. A missing key is an error that says what is stored. `--as NAME` keeps the value for later `run` steps.
+`storage get KEY` prints the value the page's `localStorage` holds under `KEY` (`--session`: `sessionStorage`); with no key it lists them. A stored JSON value can be read into with `KEY.path` (`prefs.sort.order`, `prefs.cols.0`), and a key that itself contains dots (`app.draft`) is tried whole before it is split, so it wins over a path into a shorter key. A missing key is an error that says what is stored.
 
 `expect --storage KEY=VALUE` and `--storage-absent KEY` wait for it, with the usual timeout, `--for` and `want …; saw …` failure, so a saved draft, a persisted display option or a remembered choice is checked without `eval`.
 
@@ -314,30 +314,6 @@ Every sample of a batch that follows a discontinuity (the very first read, the f
 sightmap browser storage get app.draft
 sightmap browser expect --storage prefs.sort.order=desc --storage-absent app.draft
 sightmap browser expect --session --storage wizard.step=2
-```
-
----
-
-### `browser run`
-
-Runs browser subcommands from a file (or `-` for stdin), one per line, against one session. A step is a subcommand without the `sightmap browser` prefix. Blank lines and `#` comments are skipped; quotes, a trailing `\` continuation and `$VARS` work as in `sh`. A `navigate` path such as `/inbox` resolves against the current page's origin. Every step name is checked before the first one runs. The run stops at the first failing step and prints its line, the failure, and the page's URL and title.
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--addr` | `localhost:7892` | CDP address, passed to every step |
-| `--keep-going` | off | Run every step and report all failures |
-| `--quiet` | off | Print only failures and the summary |
-| `--sightmap-dir` | `.sightmap` | Path to `.sightmap/` dir, passed to every step |
-| `--tab` | the lone content tab | Target tab ID, passed to every step |
-
-Steps: `navigate`, `back`, `forward`, `click`, `fill`, `hover`, `focus`, `blur`, `keypress`, `keys`, `scroll`, `drag`, `wait-for`, `get`, `storage`, `expect`, `eval`, `screenshot`, `dialog`, `intercept`.
-
-```bash
-sightmap browser run - <<'EOF'
-navigate /my-issues/assigned --settle
-keys j
-expect 'IssueRow[identifier=WEB-130]' --prop focused=true
-EOF
 ```
 
 ---
@@ -402,7 +378,7 @@ Drags an element by pixel deltas. The target is a positional probe ID from snaps
 sightmap browser drag 214 --delta-x 120 --delta-y 0
 ```
 
-`--hold` is for what a page shows only *during* a drag: a hint, a highlighted drop column, a drop line. The button stays down in the browser after the command returns, so `expect`, `get` and `screenshot` (separate commands, or steps of a `run` script) see the page as it is mid-drag, and `drag --release` drops it at the held point. A second `--hold` is refused while one is held, as is a plain `drag`, which would press and release under it (`a drag is held; release it first`); a held drag ends when the page reloads. `--hold` takes no `--settle`: put it on `drag --release`. It does not work for a source in a frame of another process.
+`--hold` is for what a page shows only *during* a drag: a hint, a highlighted drop column, a drop line. The button stays down in the browser after the command returns, so `expect`, `get` and `screenshot` (separate commands) see the page as it is mid-drag, and `drag --release` drops it at the held point. A second `--hold` is refused while one is held, as is a plain `drag`, which would press and release under it (`a drag is held; release it first`); a held drag ends when the page reloads. `--hold` takes no `--settle`: put it on `drag --release`. It does not work for a source in a frame of another process.
 
 ```bash
 sightmap browser drag 'IssueCard#0' --to 'Column[group=done]' --hold
@@ -595,15 +571,13 @@ icpt-4  AddTodo       POST /api/todos: answer 500 (33-byte body), skip 1 (1 left
 sightmap browser: intercept: no request named "Nope" in the corpus (known: AddTodo, ListTodos)
 ```
 
-An intercepted request still shows in [`network list`](/cli/devtools) with the status the page saw, marked `intercepted`, so a check can read "`AddTodo` answered 500" from the log. All three verbs are `browser run` steps:
+An intercepted request still shows in [`network list`](/cli/devtools) with the status the page saw, marked `intercepted`, so a check can read "`AddTodo` answered 500" from the log. A fault, the action that meets it, a check and putting things back, one command each:
 
 ```bash
-sightmap browser run - <<'EOF'
-intercept add AddTodo --status 500
-click AddTodoButton --settle
-expect Toast --text 'Could not add'
-intercept clear
-EOF
+sightmap browser intercept add AddTodo --status 500
+sightmap browser click AddTodoButton --settle
+sightmap browser expect Toast --text 'Could not add'
+sightmap browser intercept clear
 ```
 
 ---

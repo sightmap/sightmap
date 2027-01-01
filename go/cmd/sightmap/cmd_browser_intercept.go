@@ -47,8 +47,8 @@ func runIntercept(args []string) error {
 }
 
 // interceptFlags are the session flags every verb takes. --addr and --tab are
-// accepted and ignored: `run` passes its session flags to every step, and rules
-// apply to the whole session, not to one tab.
+// accepted and ignored, so a caller can pass the session flags it gives every
+// command: rules apply to the whole session, not to one tab.
 func interceptFlags(fs *flag.FlagSet) (sightmapDir *string) {
 	fs.String("addr", "", "(ignored: rules apply to the whole session)")
 	fs.String("tab", "", "(ignored: rules apply to every tab)")

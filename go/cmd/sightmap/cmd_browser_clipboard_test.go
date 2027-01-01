@@ -1,13 +1,9 @@
 package main
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
-
-// writeFile writes a `run` script for the tests that feed one to runRun.
-func writeFile(path, content string) error { return os.WriteFile(path, []byte(content), 0o644) }
 
 const clipboardFixture = `<!doctype html><title>t</title><body>
 <button data-component="CopyLink" onclick="setTimeout(() => navigator.clipboard.writeText('https://app.test/issue/WEB-1'), 300)">Copy link</button>
@@ -43,20 +39,9 @@ func TestClipboardRealPage(t *testing.T) {
 	if _, _, err := s.run(runExpect, "--clipboard", "", "--timeout-ms", "2000"); err != nil {
 		t.Errorf("empty clipboard: %v", err)
 	}
-	// It combines with other conditions, in a run script.
-	f := t.TempDir() + "/j.steps"
-	if err := writeFile(f, "click CopyId\nexpect CopyId --text 'Copy ID' --clipboard WEB-1\n"); err != nil {
-		t.Fatal(err)
-	}
-	if _, stderr, err := s.run(runRun, f); err != nil {
-		t.Fatalf("run: %v\n%s", err, stderr)
-	}
-	// get clipboard --as keeps the text for later steps.
-	f = t.TempDir() + "/as.steps"
-	if err := writeFile(f, "click CopyId\nget clipboard --as COPIED\nexpect --clipboard $COPIED\n"); err != nil {
-		t.Fatal(err)
-	}
-	if out, stderr, err := s.run(runRun, f); err != nil || !strings.Contains(out+stderr, "COPIED=WEB-1") {
-		t.Fatalf("run with get clipboard --as: %v\n%s%s", err, out, stderr)
+	// It combines with other conditions.
+	click("CopyId")
+	if _, _, err := s.run(runExpect, "CopyId", "--text", "Copy ID", "--clipboard", "WEB-1"); err != nil {
+		t.Errorf("expect with --text and --clipboard: %v", err)
 	}
 }

@@ -71,8 +71,6 @@ func runBrowser(args []string) error {
 		return runExpect(args[1:])
 	case "watch":
 		return runWatch(args[1:])
-	case "run":
-		return runRun(args[1:])
 	case "scroll":
 		return runScroll(args[1:])
 	case "drag":
@@ -157,8 +155,6 @@ State (component queries against the corpus; use these instead of eval):
                                                stay attached and print a JSON line for every change in the queries' matches (start,
                                                samples, gaps, end), until SIGINT/SIGTERM or --for: a session's state timeline, not a wait
   storage get [KEY[.path]] [--session]         the page's localStorage/sessionStorage value (JSON paths read into it); expect --storage KEY=V checks it
-  run     FILE|- [--keep-going] [--quiet]      browser steps, one per line (navigate /path --settle, keys j, expect ...);
-                                               stops at the first failing step and says which, with the page it was on
 
 Session utilities:
   clear-storage [--origin URL]   wipe cookies + storage (reset session state)
@@ -632,6 +628,9 @@ func runNavigate(args []string) error {
 // history, waiting for the page to arrive, as navigate waits for load. It fails
 // when there is no entry that way, so a script that expects to go back says it
 // could not.
+func runBack(args []string) error    { return runHistory("back", -1, args) }
+func runForward(args []string) error { return runHistory("forward", 1, args) }
+
 func runHistory(name string, delta int, args []string) error {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	addrFlag := fs.String("addr", "", "CDP address (default: the session for --sightmap-dir)")

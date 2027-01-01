@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sightmap/sightmap/go/browser"
 	"github.com/sightmap/sightmap/go/sightmap"
@@ -150,14 +149,14 @@ func TestRequestCondition(t *testing.T) {
 		}
 	}
 	// A failure says what the page did send, and by which part it fell short.
-	cond, _ := requestCondition("PATCH /api/issues/*", []string{"status=blocked"}, "1", "step")
+	cond, _ := requestCondition("PATCH /api/issues/*", []string{"status=blocked"}, "1", "start")
 	obs := cond.observed(st)
 	for _, want := range []string{"0 matching", "2 by method and URL, 0 with that body", "PATCH /api/issues/1", "GET /api/issues"} {
 		if !strings.Contains(obs, want) {
 			t.Errorf("observed %q lacks %q", obs, want)
 		}
 	}
-	if !strings.HasSuffix(cond.desc, "since step") {
+	if !strings.HasSuffix(cond.desc, "since start") {
 		t.Errorf("desc %q does not name its window", cond.desc)
 	}
 	if _, err := requestCondition("PATCH /x", nil, "many", ""); err == nil {
@@ -169,18 +168,13 @@ func TestRequestCondition(t *testing.T) {
 }
 
 func TestSinceQuery(t *testing.T) {
-	old := stepStart
-	defer func() { stepStart = old }()
-	stepStart = time.Time{}
 	if q, err := sinceQuery(""); err != nil || q.Get("since") != "navigate" {
 		t.Errorf("default = %v, %v; want since=navigate", q, err)
 	}
-	if _, err := sinceQuery("step"); err == nil {
-		t.Error("--since step outside a run script was accepted")
-	}
-	stepStart = time.UnixMilli(1234)
-	if q, err := sinceQuery("step"); err != nil || q.Get("since_ts") != "1234" {
-		t.Errorf("step = %v, %v", q, err)
+	for _, gone := range []string{"step", "run"} {
+		if _, err := sinceQuery(gone); err == nil {
+			t.Errorf("--since %s was accepted", gone)
+		}
 	}
 	if q, err := sinceQuery("start"); err != nil || q.Get("since_ts") == "" || q.Get("since") != "" {
 		t.Errorf("start = %v, %v", q, err)
@@ -197,19 +191,6 @@ func TestNetworkFilterSince(t *testing.T) {
 	}
 	if _, err := networkFilterFromQuery(url.Values{"since": {"yesterday"}}); err == nil {
 		t.Error("an unknown since was accepted")
-	}
-}
-
-func TestActionStepsAreRunSteps(t *testing.T) {
-	for name := range actionSteps {
-		if runSteps[name] == nil {
-			t.Errorf("action step %q is not a run step", name)
-		}
-	}
-	for _, name := range []string{"get", "expect", "eval", "wait-for", "screenshot"} {
-		if actionSteps[name] {
-			t.Errorf("%q reads the page; it must not start a --since step window", name)
-		}
 	}
 }
 

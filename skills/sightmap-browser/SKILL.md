@@ -28,9 +28,9 @@ instead of brittle CSS. To build or maintain the corpus itself, see the
   `scroll`: moves, scrolls and types like a person (curved pointer path, held click, eased scroll, typing
   rhythm). Use it only when the session will be watched or replayed as a person's; it is slower and does
   the same thing otherwise.
-- **re-check:** `browser run journey.steps` runs a list of these commands in one call and
-  stops at the first that fails, saying which and what the page showed. Write a journey
-  once, rerun it after every change (see [Journeys as scripts](#journeys-as-scripts-browser-run)).
+- **re-check:** a journey you will run again (after each change, before each commit) is a
+  sightkick signal and check, run with `sightkick signals check`; this CLI drives and reads one
+  session a command at a time.
 - **`back` / `forward`**: step through history and settle, then `expect --url`. Not `eval history.back()`.
 - **`browser screenshot`**: visual evidence; clip to one component with `--component`.
 - **`console` / `network`**: debug what the page logged and requested.
@@ -339,20 +339,19 @@ sightmap browser expect NameField --prop value='Ada'          # what was typed
   `--storage-absent KEY`, `--session` for sessionStorage. `KEY.path` reads into a JSON value
   (`--storage prefs.sort.order=desc`).
 - **Requests** (what the page sent): `expect --request 'PATCH /api/issues/*' [--body-has status=done]
-  [--count N] [--since navigate|step|run|start]`. `*` globs the path; the body (JSON or form) is
+  [--count N] [--since navigate|start]`. `*` globs the path; the body (JSON or form) is
   checked by key (`a.b` nested, `KEY` alone for present). `--count 1` passes as soon as one
   matches, so "exactly one write" is that, then the same with `--for 500` (it must keep holding);
   `--count 0 --for 500` is "nothing was sent". The window defaults to since the page load;
-  `--since step` is since the last action in a `run` script. To list instead:
+  `--since start` is from this command. To list instead:
   `sightmap network list --method POST --path '/api/*' --since navigate`.
-- **Console**: `expect --console error --count 0 --since run` as the last step is "no console
-  errors in this script"; `--console warn --console-text deprecated --count 1` waits for a message.
-  Levels `error warn log info debug any`; `error` includes uncaught exceptions. `--since run` (the
-  script's start) also works for `--request`.
+- **Console**: `expect --console error --count 0` is "no console errors since the page load";
+  `--console warn --console-text deprecated --count 1` waits for a message.
+  Levels `error warn log info debug any`; `error` includes uncaught exceptions.
   If the buffer dropped entries from the window (about 1000 are kept), `--count 0`, `<=N` and an
   exact count fail as inconclusive instead of passing, for `--request` and `--console` alike.
 - **Clipboard**: after a Copy button, `expect --clipboard 'WEB-1'`; `get clipboard` prints `{"text": ...}` like
-  `get page` (`--as NAME` in a `run` script keeps the text). It reads the machine's clipboard, not
+  `get page`. It reads the machine's clipboard, not
   only what the page copied.
 - `Component.property` (`--props Row.group`, `--prop Row.group=todo`) reads a property of the nearest enclosing
   component of that name, so one query can sample a deeper component together with its row; an ancestor that is
@@ -404,46 +403,6 @@ sightmap browser watch IssueRow 'Toast' --props identifier,group,text,value --fo
   the first read, the first after a gap, or a replaced document (a reload, Back or Forward), even with equal rows. Never
   derive an appear, vanish or change across it. Ordinary samples carry neither field.
 - A state shorter than one read (tens of milliseconds) can be missed; every longer one is sampled.
-
-## Journeys as scripts: `browser run`
-
-A journey you will check more than once (after each change, before each commit) goes in a
-file of browser steps, one per line, without the `sightmap browser` prefix:
-
-```bash
-cat > j8.steps <<'STEPS'
-# J8: peek and keyboard navigation
-navigate /?reset --settle
-navigate /my-issues/assigned --settle
-keys j
-expect 'IssueRow[identifier=WEB-130]' --prop focused=focused
-keys Space --settle
-expect IssuePeek --text WEB-130
-keys s 5 --settle
-expect 'IssueRow[identifier=WEB-130]' --prop group=status:done
-keys Escape --settle
-expect IssuePeek --gone
-STEPS
-sightmap browser run j8.steps --quiet     # "all 10 steps passed in 7.2s", or:
-# step 6 (line 7) failed: expect IssuePeek --text WEB-130
-#   want IssuePeek text contains "WEB-130"; saw text "PLT-211 ☆ Status Todo …"
-#   page: http://localhost:5173/my-issues/assigned?peek=PLT-211 ("My issues · Tracker")
-```
-
-- Steps: `navigate back forward click fill hover focus blur keypress keys scroll drag wait-for get storage
-  expect eval screenshot dialog intercept`. A `navigate` path (`/inbox`) resolves against the current page's
-  origin. `--sightmap-dir`, `--addr` and `--tab` given to `run` apply to every step.
-- Quotes, a trailing `\` to continue a line, `# comments` and `$VARS` work as in `sh`;
-  `-` reads the steps from stdin.
-- A step can keep a value for later ones: `get InboxRow --count --as N0`, or `get Board
-  --props width --as W` (one match, one field). Later steps read `$N0`, and `$((...))` does
-  integer arithmetic: `expect InboxRow --count $((N0 - 1))` after archiving one, `expect Board
-  --prop "width>=$((W + 100))"` after hiding a panel. Variables live for one `run`.
-- It stops at the first failing step (exit 1) with the step, its line, the failure and the
-  page's URL and title; `--keep-going` runs them all and lists every failure; `--quiet`
-  prints only failures and the summary.
-- Start a journey from a known state (`navigate /?reset --settle` in a test app): a
-  rerun otherwise starts from whatever the last one left.
 
 ## Console & network — the runtime view of the corpus
 
@@ -526,8 +485,7 @@ navigation and new tabs, and last until `intercept clear`, the end of the
 session, or the `--times N` count runs out (counted after any `--skip N`, which lets
 the first N matches through untouched; an older rule for the same request still
 sees those, and an older rule's own skip is spent only by requests that reach it). They apply to requests made *after*
-`add` returns, so add the rule, then trigger the action. All three verbs are
-`browser run` steps, and `add` prints just the rule id on stdout.
+`add` returns, so add the rule, then trigger the action. `add` prints just the rule id on stdout.
 
 A rule applies at once to every tab open when it is added. A tab opened
 afterwards is covered from the collector's next tab poll, about 2 s later, so its

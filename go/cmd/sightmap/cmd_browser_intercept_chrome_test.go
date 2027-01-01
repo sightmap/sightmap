@@ -1,8 +1,8 @@
 package main
 
 // `browser intercept` end to end: the built binary starts a real detached
-// session, a page's fetch() meets the rules, and the commands are driven both
-// directly and as `browser run` steps.
+// session, a page's fetch() meets the rules, and the commands are driven
+// directly.
 //
 // Opt-in: SIGHTMAP_CHROME_E2E=1 (uses FindChrome, or SIGHTMAP_CHROME). The
 // session's profile is made under $TMPDIR, so point that somewhere disposable.
@@ -353,29 +353,5 @@ func TestBrowserInterceptStubBodyAndURLForm_Chrome(t *testing.T) {
 	}
 	if out := e.b("intercept", "list", "--json"); strings.Count(out, `"id"`) != 3 {
 		t.Errorf("a refused add must leave no rule; list:\n%s", out)
-	}
-}
-
-// The verbs are `browser run` steps too, with the id kept for a later step.
-func TestBrowserInterceptAsRunSteps_Chrome(t *testing.T) {
-	e := newIcptE2E(t)
-	script := fmt.Sprintf(`# a fault, a check, and putting things back
-intercept add AddTodo --status 500
-intercept list
-eval 'call("POST", "/api/todos").then(r => { if (r.status !== 500) throw new Error("saw " + r.status); return r.status })'
-intercept clear
-eval 'call("POST", "/api/todos").then(r => { if (r.status !== 201) throw new Error("saw " + r.status); return r.status })'
-`)
-	out, errOut, err := e.runSplit(script, "browser", "run", "-", "--sightmap-dir", e.dir)
-	if err != nil {
-		t.Fatalf("run: %v\n%s%s", err, out, errOut)
-	}
-	if !strings.Contains(errOut, "all 5 steps passed") {
-		t.Errorf("run output:\n%s%s", out, errOut)
-	}
-	// A step that fails to add stops the script and says which.
-	_, errOut, err = e.runSplit("intercept add Nope --status 500\neval 1\n", "browser", "run", "-", "--sightmap-dir", e.dir)
-	if err == nil || !strings.Contains(err.Error()+errOut, "no request named") {
-		t.Errorf("a bad intercept step: err=%v\n%s", err, errOut)
 	}
 }
