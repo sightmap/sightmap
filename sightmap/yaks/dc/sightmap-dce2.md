@@ -48,3 +48,9 @@ PR opened: https://github.com/sightmap/sightmap/pull/643 (branch navigation-log)
 *sightmap-navlog-2*
 
 Added `sameDocument` to every navigation entry (PR #643, pushed on navigation-log): the entry's flag is the CDP event that produced it (navigatedWithinDocument = true, frameNavigated = false), so it survives burst handling and the fallback kinds. Docs, skill + mirror and changeset say what it means. Tests: per-kind and per-burst unit tests, JSON shape, --after/dropped window test, Chrome tests for back across documents, back between pushState entries, and a same-URL link click. Plain output unchanged.
+
+#### 2027-01-01T21:14:07Z
+
+*poppy-design*
+
+PR [#643](https://github.com/sightmap/sightmap/pull/643): `sightmap navigations list [--tab] [--after SEQ] [--since navigate] [--limit N] [--json]`, a per-tab log of loaded, reloaded, pushed, replaced and traversed with `sameDocument` on every entry (from the CDP event: `navigatedWithinDocument` or `frameNavigated`), sequence numbers so a reader takes what came after its last entry, and drop counts in the window. Classification reads `Page.getNavigationHistory` after each burst of events. Known limit: a traversal undone inside one burst (Back then Forward in one task) is misclassified. The consumer is [sightkick#88](https://github.com/sightmap/sightkick/pull/88). Shearing when #643 merges.
